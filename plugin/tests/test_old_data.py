@@ -77,7 +77,7 @@ def test_a_docker_machine_assay_started_is_stopped_or_reused(monkeypatch):
     monkeypatch.setattr(browser_sessions, "_docker", docker)
     monkeypatch.setattr(browser_sessions, "_wait_port", lambda port, timeout: None)
     monkeypatch.setattr(browser_sessions, "server_version", lambda image: "1.50.0")
-    browser_sessions.ensure_container("m1", {"port": 9333})
+    browser_sessions.ensure_container("m1", {"port": 9333, "image": "mcr.microsoft.com/playwright:v1.50.0-noble"})
     assert ("stop", "assay-m1") in calls  # old name: the old container is stopped before the new one starts
     browser_sessions.stop_container("m1")
     assert ("stop", "evisay-m1") in calls
