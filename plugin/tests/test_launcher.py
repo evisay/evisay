@@ -217,3 +217,44 @@ def test_windows_hint_when_not_on_path(win_plugin, bin_dir, monkeypatch):
     assert hint and str(bin_dir) in hint and "Environment Variables" in hint
     monkeypatch.setenv("PATH", str(bin_dir))
     assert launcher.hint(platform="win32") is None
+
+
+# ---- the old command's launcher (old name: assay) ----
+
+OLD_SH = ("#!/bin/sh\n# Written by Assay; rewritten at each Claude Code start so it follows plugin updates.\n"  # old name
+          "ASSAY_VIA_LAUNCHER=1 exec /x/cache/assay/assay/abc/bin/assay \"$@\"\n")  # old name
+OLD_CMD = ("@echo off\r\nsetlocal\r\nrem Written by Assay; rewritten at each Claude Code start so it follows plugin "  # old name
+           "updates.\r\nset \"ASSAY_VIA_LAUNCHER=1\"\r\n\"C:\\x\\bin\\assay.cmd\" %*\r\n")  # old name
+
+
+def test_evisay_launcher_is_installed(plugin, bin_dir):
+    assert launcher.refresh(plugin, platform="linux")["state"] == "written"
+    assert (bin_dir / "evisay").exists()
+
+
+def test_old_launcher_becomes_a_notice_only_if_it_is_ours(plugin, bin_dir):
+    bin_dir.mkdir()
+    old = bin_dir / launcher.OLD_COMMAND
+    old.write_text(OLD_SH)
+    out = launcher.refresh(plugin, platform="linux")
+    assert out["old_command"] == "notice"
+    text = old.read_text()
+    assert "assay is now evisay: run evisay instead." in text and "exit 1" in text and "exec" not in text  # old name
+    assert old.stat().st_mode & stat.S_IXUSR
+    assert launcher.refresh(plugin, platform="linux")["old_command"] == "notice"  # stays a notice, written once
+    mine = "#!/bin/sh\necho my own assay tool\n"  # old name: a user's own script by that name
+    old.write_text(mine)
+    assert launcher.refresh(plugin, platform="linux")["old_command"] == "foreign" and old.read_text() == mine
+    old.unlink()
+    assert launcher.refresh(plugin, platform="linux")["old_command"] == "none" and not old.exists()
+
+
+def test_windows_old_launcher_becomes_a_notice(plugin, bin_dir, monkeypatch):
+    (plugin / "bin" / "evisay.cmd").write_text("@echo off\r\n")
+    monkeypatch.setattr(launcher, "ensure_on_user_path", lambda folder: "present")
+    bin_dir.mkdir()
+    old = bin_dir / (launcher.OLD_COMMAND + ".cmd")
+    old.write_bytes(OLD_CMD.encode())
+    assert launcher.refresh(plugin, platform="win32")["old_command"] == "notice"
+    data = old.read_bytes()
+    assert b"assay is now evisay: run evisay instead." in data and b"\r\n" in data and b"exit /b 1" in data  # old name

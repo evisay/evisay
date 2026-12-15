@@ -18,6 +18,13 @@ from pathlib import Path
 MARK = "# Written by Evisay;"
 HEADER = "#!/bin/sh\n" + MARK + " rewritten at each Claude Code start so it follows plugin updates.\n"
 WIN_MARK = "rem Written by Evisay;"
+# The command's old name (formerly Assay): its launcher, if Assay wrote it, becomes a notice that names the new one.
+OLD_COMMAND = "assay"  # old name
+OLD_MARKS = ("# Written by Assay;", "rem Written by Assay;")  # old name
+NOTICE_SH = ("#!/bin/sh\n# Written by Evisay; the command assay was renamed to evisay.\n"  # old name
+             "echo 'assay is now evisay: run evisay instead.' >&2\nexit 1\n")  # old name
+NOTICE_CMD = ("@echo off\r\nrem Written by Evisay; the command assay was renamed to evisay.\r\n"  # old name
+              "echo assay is now evisay: run evisay instead. 1>&2\r\nexit /b 1\r\n")  # old name
 
 
 def bin_dir() -> Path:
@@ -192,13 +199,36 @@ def refresh(root: Path | None = None, platform: str | None = None) -> dict:
         if mark not in have:
             return {"state": "foreign", "path": str(path)}
         if have == want:
-            return _with_user_path({"state": "current", "path": str(path)}, win)
+            return _with_user_path({"state": "current", "path": str(path), "old_command": _retire_old(win)}, win)
+    _write(path, want)
+    return _with_user_path({"state": "written", "path": str(path), "old_command": _retire_old(win)}, win)
+
+
+def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(".evisay.tmp")
-    tmp.write_bytes(want.encode())  # bytes: the .cmd keeps its \r\n line ends
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(text.encode())  # bytes: a .cmd keeps its \r\n line ends
     tmp.chmod(0o755)
     os.replace(tmp, path)
-    return _with_user_path({"state": "written", "path": str(path)}, win)
+
+
+def _retire_old(win: bool) -> str:
+    """The old command's launcher (formerly Assay) points at a plugin that is going away: if Assay wrote it, replace it
+    with a notice naming `evisay`. none | notice | foreign. Never raises."""
+    path = bin_dir() / (OLD_COMMAND + (".cmd" if win else ""))
+    notice = NOTICE_CMD if win else NOTICE_SH
+    try:
+        if not (path.exists() or path.is_symlink()):
+            return "none"
+        have = path.read_bytes().decode("utf-8", errors="replace")
+        if have == notice:
+            return "notice"
+        if not any(mark in have for mark in OLD_MARKS):
+            return "foreign"
+        _write(path, notice)
+        return "notice"
+    except OSError:
+        return "foreign"
 
 
 def _with_user_path(out: dict, win: bool) -> dict:
