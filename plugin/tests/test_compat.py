@@ -83,12 +83,13 @@ def test_secrets_file_with_old_names_is_rewritten(tmp_home, monkeypatch):
 
     old = tmp_home / ".assay"  # old name
     old.mkdir()
-    config.set_secret("acme.password", "s3cret") if hasattr(config, "set_secret") else None
+    config.set_secret("acme.password", "s3cret")
     mcp_secrets.path().parent.mkdir(parents=True, exist_ok=True)
     mcp_secrets.path().write_text("ASSAY_SECRET_ACME_PASSWORD=s3cret\n")  # old name
     hooks.refresh_mcp_secrets()
     text = mcp_secrets.path().read_text()
     assert "ASSAY_SECRET_" not in text  # old name
+    assert "EVISAY_SECRET_ACME_PASSWORD=" in text and "s3cret" in text  # rewritten under the new name, not emptied
 
 
 def test_child_processes_get_no_secret_under_either_prefix(monkeypatch):

@@ -190,7 +190,7 @@ function TextEvidence({ ev, failed }) {
     if (ev.media_type === "application/json") {
       try {
         const parsed = JSON.parse(text);
-        if (parsed && parsed.evisay_network === 1) net = parsed;
+        if (parsed && (parsed.evisay_network === 1 || parsed.assay_network === 1)) net = parsed;  // assay_: formerly Assay
       } catch (e) { net = null; }
     }
     content = net ? html`<${Network} data=${net} />` : html`<pre>${text}</pre>`;

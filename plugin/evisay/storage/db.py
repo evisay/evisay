@@ -195,5 +195,8 @@ class Database:
         except psycopg.Error as exc:
             # the archive and retire triggers (migration 0032) refuse writes with their own SQLSTATEs and messages
             if exc.sqlstate in _GUARD_STATES:
-                raise Invalid(str(exc.diag.message_primary)) from None
+                # The database (migration 0032) names the command by its old name; it says evisay to the user. No
+                # migration changes the text, so the old plugin (old name) can still open a database Evisay has used.
+                message = str(exc.diag.message_primary).replace(": assay ", ": evisay ")  # old name
+                raise Invalid(message) from None
             raise

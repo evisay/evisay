@@ -66,6 +66,12 @@ def _when(value) -> str:
     return _e(value)
 
 
+
+
+def is_network_evidence(data) -> bool:
+    """A network capture: written as evisay_network by Evisay, assay_network before the rename (formerly Assay)."""
+    return isinstance(data, dict) and (data.get("evisay_network") == 1 or data.get("assay_network") == 1)
+
 class _Builder:
     def __init__(self, svc, folder: Path):
         self.svc = svc
@@ -109,7 +115,7 @@ class _Builder:
                 data = json.loads(src.read_text(encoding="utf-8", errors="replace"))
             except ValueError:
                 data = None
-            if isinstance(data, dict) and data.get("evisay_network") == 1:
+            if is_network_evidence(data):
                 return self.network(ev.label, data)
         if ev.media_type.startswith("text/") or ev.media_type in ("application/json", "application/xml"):
             text = src.read_text(encoding="utf-8", errors="replace")[:TEXT_LIMIT] if src is not None else "(missing)"

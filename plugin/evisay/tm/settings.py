@@ -36,7 +36,7 @@ def _validate_sync(sync) -> None:
     unknown = sorted(set(sync) - set(SYNC_DEFAULTS))
     if unknown:
         raise Invalid(f"unknown test_management.sync setting {unknown}; known: {list(SYNC_DEFAULTS)}")
-    for key, choices in (("direction", SYNC_DIRECTIONS), ("source_of_truth", SYNC_TRUTH)):
+    for key, choices in (("direction", SYNC_DIRECTIONS), ("source_of_truth", (*SYNC_TRUTH, "assay"))):  # old name
         if key in sync and sync[key] not in choices:
             raise Invalid(f"test_management.sync.{key} must be one of {list(choices)}, not '{sync[key]}'")
     if "enabled" in sync and not isinstance(sync["enabled"], bool):
@@ -68,7 +68,10 @@ def sync_config(settings: dict | None) -> dict:
     raw = ((settings or {}).get("test_management") or {}).get("sync")
     if raw is not None:
         _validate_sync(raw)
-    return {**SYNC_DEFAULTS, **(raw or {}), "configured": bool(raw)}
+    out = {**SYNC_DEFAULTS, **(raw or {}), "configured": bool(raw)}
+    if out["source_of_truth"] == "assay":  # saved before the rename (formerly Assay): the same choice
+        out["source_of_truth"] = "evisay"
+    return out
 
 
 def _server_ids(tool: str) -> list[str]:

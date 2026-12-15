@@ -38,11 +38,8 @@ The command is now `evisay`. Evisay writes `~/.local/bin/evisay` at the first se
 
 ## The data folder
 
-Evisay keeps using `~/.assay` as long as there is no `~/.evisay` with data in it. If you want the folder to carry the
-new name, quit every Claude Code session first (the local database runs from that folder), then move `~/.assay` to
-`~/.evisay`. There is no need to.
-
-`ASSAY_HOME` is still read when it is set; `EVISAY_HOME` wins when both are set.
+Evisay keeps using `~/.assay` for good; there is nothing to move. (`ASSAY_HOME` is still read when it is set;
+`EVISAY_HOME` wins when both are set.)
 
 ## CI (the PR check)
 

@@ -53,6 +53,14 @@ with cur as (
 """
 
 
+
+def is_network_evidence(data) -> bool:
+    """A network capture under its key from either name (assay_network: formerly Assay)."""
+    from evisay.report import is_network_evidence as check
+
+    return check(data)
+
+
 def _like(text: str) -> str | None:
     text = (text or "").strip()
     if not text:
@@ -1248,7 +1256,7 @@ def _network_counts(svc, evidence) -> dict[str, int]:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (NotFound, OSError, ValueError):
             continue
-        if not isinstance(data, dict) or data.get("evisay_network") != 1 or not isinstance(data.get("requests"), list):
+        if not is_network_evidence(data) or not isinstance(data.get("requests"), list):
             continue
         for req in data["requests"]:
             step = req.get("step") if isinstance(req, dict) else None

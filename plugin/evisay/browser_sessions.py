@@ -164,9 +164,17 @@ def container_name(machine_name: str) -> str:
     return f"evisay-{machine_name}"
 
 
+def _old_container_name(machine_name: str) -> str:
+    return f"assay-{machine_name}"  # old name: a machine container started before the rename
+
+
 def ensure_container(machine_name: str, machine: dict) -> str:
-    """Start the machine's Playwright server container unless it runs; its endpoint."""
+    """Start the machine's Playwright server container unless it runs; its endpoint. A container started under the
+    old name (formerly Assay) holds the machine's port: it is stopped first."""
     name, port = container_name(machine_name), int(machine.get("port") or CONTAINER_PORT)
+    old = _old_container_name(machine_name)
+    if old in _docker("ps", "--filter", f"name=^{old}$", "--format", "{{.Names}}").split():
+        _docker("stop", old, check=False)
     running = _docker("ps", "--filter", f"name=^{name}$", "--format", "{{.Names}}").split()
     if name not in running:
         image = machine.get("image") or default_image()
@@ -180,6 +188,7 @@ def ensure_container(machine_name: str, machine: dict) -> str:
 
 def stop_container(machine_name: str) -> None:
     _docker("stop", container_name(machine_name), check=False)
+    _docker("stop", _old_container_name(machine_name), check=False)
 
 
 def app_executable(build: str) -> str:

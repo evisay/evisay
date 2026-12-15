@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-VENDOR_CLIS = frozenset(("glab", "gh", "az", "evisay"))
+VENDOR_CLIS = frozenset(("glab", "gh", "az", "evisay", "assay"))  # old name: a still-installed Assay is gated too
 # Programs that run the command after them, with the flags of theirs that take a value (the value is skipped too).
 _WRAPPERS = {
     "env": frozenset(("-u", "--unset", "-C", "--chdir", "-S", "--split-string", "-P")),

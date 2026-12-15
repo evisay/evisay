@@ -31,7 +31,6 @@ NO_TRANSFORM_NEEDED: dict[int, str] = {
     40: "new empty table (test_reviews) and the archive guard's lookup; no existing row changes",
     42: "wider origin and source-kind checks and new nullable tm_links columns (origin defaults to published); "
         "no existing row changes",
-    43: "the database's two own messages name the evisay command; functions only, no row changes",
     41: "new empty tables (anomalies, anomaly_evidence), a wider key_aliases kind check and the archive guard's "
         "lookup; no existing row changes",
 }

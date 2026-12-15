@@ -297,7 +297,8 @@ def remap(conn, staging: Staging, plan: Plan, pairs: dict[str, str], identities:
 
 def _derived_id(seed: str) -> str:
     """A uuid derived from `seed` (md5, as `_fresh_ids` derives them in SQL)."""
-    return str(uuid.UUID(hashlib.md5(f"evisay-import:{seed}".encode()).hexdigest()))
+    # the seed is a stored identifier: it keeps the old name (formerly Assay), so a later import finds an earlier copy
+    return str(uuid.UUID(hashlib.md5(f"assay-import:{seed}".encode()).hexdigest()))
 
 
 def _fresh_ids(conn, staging: Staging, plan: Plan) -> dict[str, str]:
@@ -323,7 +324,7 @@ def _fresh_ids(conn, staging: Staging, plan: Plan) -> dict[str, str]:
         # later bundle's row finds the copy an earlier import made
         conn.execute(f"""insert into {s}._fresh (old, new)
                          select q.ident,
-                                md5('evisay-import:' || %(t)s || ':' || q.pid::text || ':' || q.ident::text)::uuid
+                                md5('assay-import:' || %(t)s || ':' || q.pid::text || ':' || q.ident::text)::uuid
                          from (
                            select distinct i.ident, i.pid from {s}._scope i
                            where i.side = 'in' and i.tbl = %(t)s

@@ -212,11 +212,23 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _old_plugin_installed() -> bool:
+    import json
+
+    try:
+        plugins = json.loads(_installed_file().read_text(encoding="utf-8")).get("plugins", {})
+    except (OSError, ValueError, AttributeError):
+        return False
+    return any(str(key).startswith(OLD_COMMAND + "@") for key in plugins)
+
+
 def _retire_old(win: bool) -> str:
     """The old command's launcher (formerly Assay) points at a plugin that is going away: if Assay wrote it, replace it
-    with a notice naming `evisay`. none | notice | foreign. Never raises."""
+    with a notice naming `evisay`, once the old plugin is uninstalled. none | kept | notice | foreign. Never raises."""
     path = bin_dir() / (OLD_COMMAND + (".cmd" if win else ""))
     notice = NOTICE_CMD if win else NOTICE_SH
+    if _old_plugin_installed():  # going back to Assay must still find its own command
+        return "kept"
     try:
         if not (path.exists() or path.is_symlink()):
             return "none"

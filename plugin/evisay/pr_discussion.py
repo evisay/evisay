@@ -326,7 +326,7 @@ def collect(source: DiscussionSource | GitHubPR, pr: int, on_reply: str = "keep"
     login = (gh.me() or "").lower()
 
     # The previous review: the newest marker comment written by a bot or by this token's own user.
-    marker_comments = [c for c in raw if ci.COMMENT_MARKER in c["body"]]
+    marker_comments = [c for c in raw if ci.is_review_comment(c["body"])]
     ours = [c for c in marker_comments if _is_bot(c["_user"]) or (login and c["author"].lower() == login)]
     last = max(ours, key=lambda c: _when(c["created_at"]), default=None)
     previous, commits = None, []
@@ -339,13 +339,13 @@ def collect(source: DiscussionSource | GitHubPR, pr: int, on_reply: str = "keep"
     cutoff = _when(last["updated_at"]) if last else None
 
     # The questions comment: the newest one carrying its marker, by the same ownership rule as the review.
-    asked = [c for c in raw if ci.QUESTIONS_MARKER in c["body"]
+    asked = [c for c in raw if ci.is_questions_comment(c["body"])
              and (_is_bot(c["_user"]) or (login and c["author"].lower() == login))]
     last_questions = max(asked, key=lambda c: _when(c["created_at"]), default=None)
     questions_asked = ([{**q, "status": "open"} for q in ci.parse_questions(last_questions["body"])]
                        + ci.parse_answered_questions(last_questions["body"])) if last_questions else []
 
-    comments = [c for c in raw if ci.COMMENT_MARKER not in c["body"] and ci.QUESTIONS_MARKER not in c["body"]
+    comments = [c for c in raw if not ci.is_review_comment(c["body"]) and not ci.is_questions_comment(c["body"])
                 and not _is_bot(c["_user"])]
     comments.sort(key=lambda c: (_when(c["created_at"]), c["id"] or 0))
 

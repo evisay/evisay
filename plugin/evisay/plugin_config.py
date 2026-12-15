@@ -535,7 +535,7 @@ def plugin_stamp() -> str:
     else:  # running from an installed package (tests in CI, or a plain pip install)
         from importlib import metadata
 
-        dist = metadata.distribution("evisay-qa")
+        dist = metadata.distribution("evisay")
         data = json.dumps([dist.version, sorted(dist.requires or [])]).encode()
     return hashlib.sha256(data).hexdigest()
 

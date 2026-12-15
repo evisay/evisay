@@ -20,6 +20,7 @@ def plugin(tmp_path):
 def bin_dir(tmp_path, monkeypatch):
     d = tmp_path / "local-bin"
     monkeypatch.setenv("EVISAY_LAUNCHER_DIR", str(d))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude-config"))  # not this machine's real plugin list
     monkeypatch.delenv("EVISAY_CI", raising=False)
     return d
 
@@ -258,3 +259,21 @@ def test_windows_old_launcher_becomes_a_notice(plugin, bin_dir, monkeypatch):
     assert launcher.refresh(plugin, platform="win32")["old_command"] == "notice"
     data = old.read_bytes()
     assert b"assay is now evisay: run evisay instead." in data and b"\r\n" in data and b"exit /b 1" in data  # old name
+
+
+def test_old_launcher_is_left_while_the_old_plugin_is_installed(plugin, bin_dir, tmp_path, monkeypatch):
+    """Going back to the old plugin must find its own command (old name): the notice comes once it is gone."""
+    import json
+
+    config = tmp_path / "claude"
+    (config / "plugins").mkdir(parents=True)
+    listed = config / "plugins" / "installed_plugins.json"
+    listed.write_text(json.dumps({"version": 2, "plugins": {"assay@assay": [{"installPath": "/x"}]}}))  # old name
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    bin_dir.mkdir()
+    old = bin_dir / launcher.OLD_COMMAND
+    old.write_text(OLD_SH)
+    assert launcher.refresh(plugin, platform="linux")["old_command"] == "kept"
+    assert old.read_text() == OLD_SH
+    listed.write_text(json.dumps({"version": 2, "plugins": {"evisay@evisay": [{"installPath": "/y"}]}}))
+    assert launcher.refresh(plugin, platform="linux")["old_command"] == "notice"

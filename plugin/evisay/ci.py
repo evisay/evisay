@@ -287,6 +287,22 @@ def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_s
 
 COMMENT_MARKER = "<!-- evisay:pr-check -->"
 QUESTIONS_MARKER = "<!-- evisay:pr-questions -->"
+# The same comments as Assay wrote them (formerly Assay): a pull request open during the rename has those.
+OLD_COMMENT_MARKER = "<!-- assay:pr-check -->"  # old name
+OLD_QUESTIONS_MARKER = "<!-- assay:pr-questions -->"  # old name
+
+
+def is_review_comment(body: str | None) -> bool:
+    return COMMENT_MARKER in (body or "") or OLD_COMMENT_MARKER in (body or "")
+
+
+def is_questions_comment(body: str | None) -> bool:
+    return QUESTIONS_MARKER in (body or "") or OLD_QUESTIONS_MARKER in (body or "")
+
+
+def find_comment(client, pr, new: str, old: str):
+    """The comment with the marker, as Evisay writes it or under the old name (formerly Assay)."""
+    return client.find(pr, new) or client.find(pr, old)
 QUESTIONS_HEADING = "### Evisay — open questions"
 QUESTIONS_DONE_HEADING = "### Evisay — questions"
 QUESTIONS_CLOSING = "Reply here and include evisay: to re-check."
@@ -366,7 +382,7 @@ def _post_questions(client, pr: int, version) -> dict | None:
     if open_count:
         return {"state": "open", "count": open_count, "answered": len(questions) - open_count,
                 "url": client.upsert(pr, render_questions(questions), QUESTIONS_MARKER)}
-    found = client.find(pr, QUESTIONS_MARKER)
+    found = find_comment(client, pr, QUESTIONS_MARKER, OLD_QUESTIONS_MARKER)
     if not found:  # nothing was ever asked on this pull request
         return {"state": "none", "count": 0, "answered": 0, "url": None}
     body = render_questions(questions) if questions else f"{QUESTIONS_ANSWERED}\n\n{QUESTIONS_MARKER}"
@@ -383,7 +399,7 @@ DISCLAIMER = ("> ⚠️ **Not knowledge-aware.** This check ran without Evisay's
               "diff, the code and the tracker item only.")
 
 
-FINDINGS_RE = re.compile(r"<!-- evisay:findings (?P<b64>[A-Za-z0-9+/=]+) -->")
+FINDINGS_RE = re.compile(r"<!-- (?:evisay|assay):findings (?P<b64>[A-Za-z0-9+/=]+) -->")  # assay: formerly Assay
 FINDINGS_VERSION = 1
 
 
@@ -406,7 +422,7 @@ def _findings_block(comment_body: str):
     """(the block's match, its decoded data) for the last findings block above the marker; None when absent or
     unreadable."""
     body = comment_body or ""
-    end = body.rfind(COMMENT_MARKER)
+    end = max(body.rfind(COMMENT_MARKER), body.rfind(OLD_COMMENT_MARKER))
     matches = list(FINDINGS_RE.finditer(body if end < 0 else body[:end]))
     if not matches:
         return None
@@ -624,7 +640,7 @@ def post_review(client, svc, version, state: dict, out_dir: Path, failure: str |
         at = text.rfind(f"\n{COMMENT_MARKER}\n")
         text = f"{text[:at]}\n{block}{text[at:]}"
     else:  # a failed run keeps the previous review's findings block, so the next review and `ci outdated` still work
-        previous = client.find(state["pr"], COMMENT_MARKER)
+        previous = find_comment(client, state["pr"], COMMENT_MARKER, OLD_COMMENT_MARKER)
         if previous:
             text = _keep_previous(text, previous.get("body") or "")
     (out_dir / "pr-check.md").write_bytes(text.encode("utf-8"))
@@ -695,7 +711,8 @@ def _one_posting_identity(client, pr: int) -> None:
         return
     for c in client.comments(pr):
         author = (c.get("user") or {}).get("login")
-        if author and author != login and f"{COMMENT_MARKER}\n<sub>Evisay reviewed" in (c.get("body") or ""):
+        if author and author != login and (f"{COMMENT_MARKER}\n<sub>Evisay reviewed" in (c.get("body") or "")
+                                          or f"{OLD_COMMENT_MARKER}\n<sub>Assay reviewed" in (c.get("body") or "")):  # old name
             raise Invalid(f"This pull request's Evisay review is posted by {author}; comment /evisay review to "
                           "re-review it there.")
 
@@ -711,7 +728,7 @@ def outdated(token: str, repo: str, pr: int, transport=None) -> dict:
     from evisay.connectors.github_pr import GitHubPR
 
     client = GitHubComments(token, repo, transport=transport)
-    found = client.find(pr, COMMENT_MARKER)
+    found = find_comment(client, pr, COMMENT_MARKER, OLD_COMMENT_MARKER)
     if not found:
         return {"ok": True, "skipped": "no review yet"}
     body = found.get("body") or ""
@@ -874,7 +891,7 @@ def resolve(event: dict, event_name: str, token: str | None = None, api_key: boo
     body = item.get("body") or ""
     if user.get("type") == "Bot":
         return skip("comment by a bot")
-    if COMMENT_MARKER in body or QUESTIONS_MARKER in body:
+    if is_review_comment(body) or is_questions_comment(body):
         return skip("comment is Evisay's own")
     if not (TRIGGER_COMMAND_RE.match(body.lstrip()) or TRIGGER_KEYWORD in body.casefold() or _quotes(body)):
         return skip("no trigger (/evisay review, evisay: or a quote of Evisay's comment)")
@@ -889,7 +906,7 @@ def resolve(event: dict, event_name: str, token: str | None = None, api_key: boo
     repo = (event.get("repository") or {}).get("full_name")
 
     def ours() -> list[str]:
-        found = GitHubComments(token, repo, transport=transport).find_many(pr, [COMMENT_MARKER, QUESTIONS_MARKER])
+        found = GitHubComments(token, repo, transport=transport).find_many(pr, [COMMENT_MARKER, QUESTIONS_MARKER, OLD_COMMENT_MARKER, OLD_QUESTIONS_MARKER])
         return [(c or {}).get("body") or "" for c in found.values()]
 
     if not _trigger(body, ours):

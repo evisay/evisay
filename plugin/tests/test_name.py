@@ -9,8 +9,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 # Names inside the database: renaming them gains nothing and would break a database an older version still uses.
-KEPT = ("assay_refuse_archived", "assay_archived_guard", "assay_check_archived", "assay_guards_bypassed",
-        "assay_refuse_retired", "assay_retired_guard", "assay_meta", "assay.bypass_guards")
+DB_NAMES = ("assay_refuse_archived", "assay_archived_guard", "assay_check_archived", "assay_guards_bypassed",
+            "assay_refuse_retired", "assay_retired_guard", "assay_meta", "assay.bypass_guards")
+# Identifiers stored outside the database's schema that data written before the rename carries: still read.
+STORED = ("assay-import:", "assay_network", "assay:pr-check", "assay:pr-questions", "assay:findings")
+KEPT = DB_NAMES + STORED
 # Files whose job is to know the old name: they read what Assay left behind, or tell people about the move.
 COMPAT_FILES = ("plugin/evisay/compat.py", "plugin/evisay/paths.py", "plugin/evisay/policy/gates.yml",
                 "plugin/evisay/launcher.py", "plugin/bin/evisay", "plugin/bin/evisay.cmd", "plugin/bin/evisay-setup",
@@ -72,7 +75,7 @@ def test_plugin_and_marketplace_are_evisay():
 def test_the_database_keeps_its_own_names():
     migrations = (REPO / "plugin/evisay/storage/migrations")
     sql = "".join(p.read_text(encoding="utf-8") for p in sorted(migrations.glob("*.sql")))
-    for name in KEPT:
+    for name in DB_NAMES:
         assert name in sql, name
     code = "".join(p.read_text(encoding="utf-8") for p in (REPO / "plugin/evisay").rglob("*.py"))
     for wrong in ("evisay_refuse_archived", "evisay_guards_bypassed", "evisay_meta", "evisay_check_archived",
