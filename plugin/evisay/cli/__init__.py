@@ -94,6 +94,9 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from evisay import compat
+
+    compat.adopt_old_environment()  # ASSAY_* (formerly Assay) still work: read once here, for everything below
     _utf8_stdio()
     _load_groups()
     argv = list(sys.argv[1:] if argv is None else argv)

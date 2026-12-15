@@ -1,5 +1,9 @@
 import sys
 
+from evisay import compat
+
+compat.adopt_old_environment()  # ASSAY_* (formerly Assay) still work: before the hooks and the CLI read anything
+
 if sys.argv[1:2] == ["hook"]:
     # Hooks must work on a bare python3 (3.9, no venv): avoid importing the CLI and its dependencies.
     from evisay.hooks import main as hook_main

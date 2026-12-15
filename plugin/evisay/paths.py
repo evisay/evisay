@@ -1,13 +1,37 @@
-"""Locations under EVISAY_HOME (default ~/.evisay)."""
+"""Locations under the home folder: EVISAY_HOME, else ASSAY_HOME, else ~/.evisay — or ~/.assay (formerly Assay) when
+that holds a machine's data and ~/.evisay does not. The old folder is used in place, never copied or moved: its local
+database may be running from it."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
 
+def _holds_data(folder: Path) -> bool:
+    return (folder / "config.yml").exists() or (folder / "data").exists()
+
+
+def _home() -> tuple[Path, bool]:
+    """(home, is it the old name's)."""
+    if os.environ.get("EVISAY_HOME"):
+        return Path(os.environ["EVISAY_HOME"]).expanduser(), False
+    if os.environ.get("ASSAY_HOME"):  # old name
+        return Path(os.environ["ASSAY_HOME"]).expanduser(), True
+    new, old = Path.home() / ".evisay", Path.home() / ".assay"  # old name
+    if _holds_data(new):
+        return new, False
+    if old.exists():
+        return old, True
+    return new, False
+
+
 def home() -> Path:
-    env = os.environ.get("EVISAY_HOME")
-    return Path(env).expanduser() if env else Path.home() / ".evisay"
+    return _home()[0]
+
+
+def home_is_old() -> bool:
+    """The home in use is the one Assay made (formerly Assay)."""
+    return _home()[1]
 
 
 def config_file() -> Path:

@@ -94,12 +94,20 @@ def _var(alias: str, field: str | None) -> str:
     return re.sub("[^A-Z0-9]", "_", _key(alias, field).replace(".", "_").upper())
 
 
+def environment_without_secrets(environ) -> dict:
+    """The environment for a child process: no secret variable under either prefix (EVISAY_SECRET_*, and
+    ASSAY_SECRET_* from before the rename: old name)."""
+    from evisay import compat
+
+    return {k: v for k, v in environ.items() if not compat.is_secret_variable(k)}
+
+
 def run_with_env(alias: str, fields: list[str], command: list[str]) -> dict:
     """Run `command` with every registered field of credential `alias` in its environment."""
     if not command:
         raise Invalid("no command to run; use: evisay secret env <alias> -- <command…>")
     keys = [(alias, f) for f in fields]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("EVISAY_SECRET_")}
+    env = environment_without_secrets(os.environ)
     names = []
     for a, f in keys:
         name = _var(a, f)

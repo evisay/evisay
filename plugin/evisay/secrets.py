@@ -5,6 +5,8 @@ import base64
 import html
 import json
 import os
+
+from evisay import compat
 import urllib.parse
 from typing import Protocol
 
@@ -73,7 +75,7 @@ def known_values() -> list[str]:
             values.add(value)
     values.update(getattr(prov, "stored_values", lambda: [])())
     for name, value in os.environ.items():
-        if name.startswith("EVISAY_SECRET_") and value:
+        if compat.is_secret_variable(name) and value:
             values.add(value)
     raw = {v for v in values if len(v) >= MIN_SCRUB_LENGTH}
     out = set(raw)

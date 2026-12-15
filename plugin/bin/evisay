@@ -4,7 +4,13 @@
 # tool calls are blocked (exit 2) rather than silently allowed.
 case "$0" in */*|*\\*) BIN_DIR="${0%[/\\]*}" ;; *) BIN_DIR="." ;; esac  # Git Bash may pass a backslash path
 PLUGIN_ROOT="$(cd "$BIN_DIR/.." && pwd)"
-QA_HOME="${EVISAY_HOME:-$HOME/.evisay}"
+# The home folder, as paths.home() finds it: EVISAY_HOME, else ASSAY_HOME, else ~/.evisay when it holds data, else
+# ~/.assay when it exists (formerly Assay: used in place, never copied), else ~/.evisay.
+if [ -n "${EVISAY_HOME:-}" ]; then QA_HOME="$EVISAY_HOME"
+elif [ -n "${ASSAY_HOME:-}" ]; then QA_HOME="$ASSAY_HOME"
+elif [ -e "$HOME/.evisay/config.yml" ] || [ -e "$HOME/.evisay/data" ]; then QA_HOME="$HOME/.evisay"
+elif [ -e "$HOME/.assay" ]; then QA_HOME="$HOME/.assay"
+else QA_HOME="$HOME/.evisay"; fi
 # Git Bash on Windows (Claude Code runs hooks and its Bash tool there): the venv keeps python.exe in Scripts, and
 # Python wants PYTHONPATH as Windows paths joined by ";". EVISAY_UNAME only lets tests fake the platform.
 case "${EVISAY_UNAME:-$(uname -s 2>/dev/null)}" in

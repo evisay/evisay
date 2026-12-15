@@ -909,6 +909,17 @@ def import_legacy_marker(backend_factory: Callable[[], Any]) -> None:
         return
 
 
+def refresh_mcp_secrets() -> None:
+    """Playwright MCP does not start when the file its env variable names is missing; a file written before the
+    rename names the secrets ASSAY_SECRET_* (formerly Assay) while the skills now type EVISAY_SECRET_*: write it
+    again in both cases."""
+    from evisay import mcp_secrets
+
+    p = mcp_secrets.path()
+    if not p.exists() or "ASSAY_SECRET_" in p.read_text(encoding="utf-8", errors="replace"):  # old name
+        mcp_secrets.write()
+
+
 def session_start(env=None) -> str:
     from evisay import plugin_config
 
@@ -933,10 +944,7 @@ def session_start(env=None) -> str:
         except Exception:
             pass
     try:  # Playwright MCP does not start when the file its env variable names is missing
-        from evisay import mcp_secrets
-
-        if not mcp_secrets.path().exists():
-            mcp_secrets.write()
+        refresh_mcp_secrets()
     except Exception:
         pass
     if plugin_config.bootstrap_needed():

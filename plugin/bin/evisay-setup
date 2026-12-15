@@ -4,7 +4,13 @@
 # Runs in the background on the first Claude Code start after install or update, and on
 # demand from /evisay:setup. A failure is recorded in $QA_HOME/state/setup.failed.
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-QA_HOME="${EVISAY_HOME:-$HOME/.evisay}"
+# The home folder, as paths.home() finds it: EVISAY_HOME, else ASSAY_HOME, else ~/.evisay when it holds data, else
+# ~/.assay when it exists (formerly Assay: used in place, never copied), else ~/.evisay.
+if [ -n "${EVISAY_HOME:-}" ]; then QA_HOME="$EVISAY_HOME"
+elif [ -n "${ASSAY_HOME:-}" ]; then QA_HOME="$ASSAY_HOME"
+elif [ -e "$HOME/.evisay/config.yml" ] || [ -e "$HOME/.evisay/data" ]; then QA_HOME="$HOME/.evisay"
+elif [ -e "$HOME/.assay" ]; then QA_HOME="$HOME/.assay"
+else QA_HOME="$HOME/.evisay"; fi
 STATE="$QA_HOME/state"
 mkdir -p "$STATE"
 echo "$$" > "$STATE/setup.lock"
