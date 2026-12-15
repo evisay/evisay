@@ -230,12 +230,17 @@ def launch_app(build: str) -> tuple[int, int, str]:
     timeout it is killed with its helpers."""
     import urllib.request
 
+    import tempfile
+
     exe, port = validate_build(build), _free_port()
     no_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    # What the app writes to stderr while it starts, kept (bounded) so a failure can say what the app said.
+    said = tempfile.TemporaryFile()
     try:
         proc = subprocess.Popen([exe, f"--remote-debugging-port={port}"], stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, **procs.detached())
+                                stderr=said, **procs.detached())
     except OSError as exc:
+        said.close()
         raise Invalid(f"could not start {build}: {exc.strerror or exc}", code="app_did_not_start") from None
     deadline = time.monotonic() + LAUNCH_TIMEOUT
     while time.monotonic() < deadline:
@@ -246,13 +251,23 @@ def launch_app(build: str) -> tuple[int, int, str]:
                 return proc.pid, port, exe
         except OSError:
             time.sleep(0.3)
-    if proc.poll() is None:
+    exited = proc.poll()
+    if exited is None:
         procs.stop(proc.pid, force=True)
         if proc.poll() is None:
             proc.kill()
         proc.wait(timeout=5)
+    said.seek(0)
+    tail = said.read()[-600:].decode("utf-8", errors="replace").strip()
+    said.close()
+    from evisay.service.anomalies import redact_anomaly_text
+
+    tail = f" It said: {redact_anomaly_text(tail)}" if tail else ""
+    if exited is not None:
+        raise Invalid(f"{build} exited with code {exited} before it opened its debugging port.{tail} Is it a "
+                      "Chromium-based app (Electron, WebView2) and the right path?", code="app_did_not_start")
     raise Invalid(f"{build} did not open its debugging port within {LAUNCH_TIMEOUT} s; is it a Chromium-based app "
-                  "(Electron, WebView2) and the right path?", code="app_did_not_start")
+                  f"(Electron, WebView2) and the right path?{tail}", code="app_did_not_start")
 
 
 def open_desktop(session: str, app: str, machine_name: str, machine: dict | None, build: str | None) -> dict:

@@ -184,3 +184,22 @@ def test_proxy_settings_do_not_break_the_readiness_check(run_cli, pw, desktop, m
     monkeypatch.setattr(browser_sessions, "LAUNCH_TIMEOUT", 5)
     run_cli("browser", "open", "--session", "s-client", "--env", "dev1", "--app", "client")
     run_cli("browser", "close", "--session", "s-client")
+
+
+def test_an_app_that_exits_at_once_says_so_with_its_code(run_cli, pw, desktop, svc, tmp_path):
+    quits = _exe(tmp_path / "quits", "#!/bin/sh\necho 'cannot open display' >&2\nexit 3\n")
+    run_cli("env", "app-set", "dev1", "client", "--build", str(quits), "--base-version",
+            svc.get_project("ACME").settings_version)
+    err = run_cli("browser", "open", "--session", "s-client", "--env", "dev1", "--app", "client", ok=False)["error"]
+    assert err["code"] == "app_did_not_start"
+    assert "exited with code 3 before it opened its debugging port" in err["message"]
+    assert "cannot open display" in err["message"]  # the last thing it said
+
+
+def test_an_app_that_never_answers_says_it_timed_out(run_cli, pw, desktop, svc, tmp_path, monkeypatch):
+    monkeypatch.setattr(browser_sessions, "LAUNCH_TIMEOUT", 1)
+    silent = _exe(tmp_path / "silent", SILENT_APP)
+    run_cli("env", "app-set", "dev1", "client", "--build", str(silent), "--base-version",
+            svc.get_project("ACME").settings_version)
+    err = run_cli("browser", "open", "--session", "s-client", "--env", "dev1", "--app", "client", ok=False)["error"]
+    assert "did not open its debugging port within 1 s" in err["message"] and "exited" not in err["message"]

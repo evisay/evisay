@@ -381,16 +381,12 @@ def test_plain_reads_pass_for_tech_analyst_and_ci(gitlab, monkeypatch):
 
 
 def test_new_glab_write_denies_everything_the_old_one_denied():
-    import subprocess
+    import json
     from pathlib import Path
 
-    import yaml
-
-    root = Path(hooks.__file__).resolve().parents[2]
-    # old name: the policy file's path at that commit
-    old_path = "fa5a323:plugin/assay/policy/gates.yml"  # old name: the path at that commit
-    old = yaml.safe_load(subprocess.run(["git", "show", old_path], cwd=root,
-                                        capture_output=True, text=True, check=True).stdout)["bash_patterns"]["glab_write"]
+    # The rule as it was at commit fa5a323, saved with the tests: a checkout without history (CI's macOS job) has it too.
+    fixture = Path(__file__).parent / "fixtures" / "glab_write_fa5a323.json"
+    old = json.loads(fixture.read_text(encoding="utf-8"))["glab_write"]
     new = POLICY["patterns"]["glab_write"]
     commands = ALL_WRITES + PLAIN_READS + (
         "glab mr create --title x", "glab issue note 5 -m hi", "glab issue create -t x", "glab ci run",

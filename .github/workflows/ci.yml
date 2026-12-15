@@ -44,8 +44,9 @@ jobs:
 
   # Hosted macOS runners are scarce: queued jobs get cancelled after ~15 min without starting. One macOS job, on
   # pushes to main only, keeps PRs reliably green and still checks main on a Mac.
+  # macOS minutes cost more: main only, or any branch by hand (Actions → ci → Run workflow).
   test-macos:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
