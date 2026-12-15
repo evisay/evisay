@@ -38,8 +38,9 @@ def test_concurrent_open_shares_one_server(tmp_path):
             assert c.execute("select 1 as one").fetchone()["one"] == 1
         print("ok")
     """)
-    procs = [subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-             for _ in range(2)]
+    plugin = Path(__file__).resolve().parents[1]  # import evisay from here, whether it is installed or not
+    procs = [subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              cwd=plugin) for _ in range(2)]
     results = [p.communicate(timeout=120) for p in procs]
     try:
         for p, (out, err) in zip(procs, results):

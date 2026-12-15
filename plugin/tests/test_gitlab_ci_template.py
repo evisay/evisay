@@ -51,17 +51,17 @@ def test_runner_arguments_map_the_gitlab_variables():
         assert arg in command, arg
     assert command.startswith('python -P "$CI_BUILDS_DIR/.evisay/plugin/evisay/ci_runner.py" all ')
     text = script_text(template()["evisay-pr-check"])
-    assert ('git clone --depth 1 --branch "${EVISAY_REF:-${ASSAY_REF:-main}}" https://github.com/evisay/evisay '
+    assert ('git clone --depth 1 --branch "$EVISAY_REF" https://github.com/evisay/evisay '
             '"$CI_BUILDS_DIR/.evisay"') in text
     assert "nodejs npm" in text
-    assert template()[".evisay-pr-check"]["variables"]["EVISAY_REF"] == ""  # empty: ASSAY_REF (old name), else main
+    assert template()[".evisay-pr-check"]["variables"]["EVISAY_REF"] == "main"
 
 
 def test_variables_are_scoped_to_the_evisay_jobs():
     """A copied or included template must not change the rest of the user's pipeline."""
     data = template()
     assert "variables" not in data
-    assert data[".evisay-pr-check"]["variables"] == {"EVISAY_REF": "", "GIT_DEPTH": 0}
+    assert data[".evisay-pr-check"]["variables"] == {"EVISAY_REF": "main", "GIT_DEPTH": 0}
     for job in ("evisay-pr-check", "evisay-pr-check-windows"):
         assert data[job]["extends"] == ".evisay-pr-check"
 

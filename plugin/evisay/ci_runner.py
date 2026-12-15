@@ -376,17 +376,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def adopt_old_environment(environ=None) -> None:
-    """ASSAY_* variables (formerly Assay) are read as EVISAY_* where those are not set: a CI configured before the
-    rename keeps working. The runner cannot import Evisay, so this repeats compat.adopt_old_environment."""
-    environ = os.environ if environ is None else environ
-    for name, value in list(environ.items()):
-        if name.startswith("ASSAY_") and "EVISAY_" + name[len("ASSAY_"):] not in environ:  # old name
-            environ["EVISAY_" + name[len("ASSAY_"):]] = value  # old name
-
-
 def main(argv: list[str] | None = None) -> int:
-    adopt_old_environment()
     args = _parser().parse_args(argv)
     if getattr(args, "repo", None) is not None:
         args.repo = host_repo(args.host, args.repo)  # one encoded form for prepare, the prompt and the discussion

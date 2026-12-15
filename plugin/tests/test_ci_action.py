@@ -26,7 +26,6 @@ def test_action_inputs():
     assert set(inputs) == {
         "anthropic-api-key", "github-token", "database-url", "tracker", "tracker-access",
         "tracker-url", "tracker-email", "tracker-token", "project", "max-turns", "evisay-ref",
-        "assay-ref",  # old name: kept so a workflow written before the rename still works
         "on-reply", "accept-from", "discussion-token", "discussion-authors", "tracker-project",
     }
     assert inputs["anthropic-api-key"]["required"] is True
@@ -41,7 +40,6 @@ def test_action_inputs_include_tracker_repo():
     assert set(inputs) == {
         "anthropic-api-key", "github-token", "database-url", "tracker", "tracker-access",
         "tracker-url", "tracker-email", "tracker-token", "project", "max-turns", "evisay-ref",
-        "assay-ref",  # old name: kept so a workflow written before the rename still works
         "on-reply", "accept-from", "discussion-token", "discussion-authors", "tracker-project", "tracker-repo",
     }
     assert inputs["anthropic-api-key"]["required"] is True

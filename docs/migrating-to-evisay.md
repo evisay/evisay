@@ -46,16 +46,9 @@ new name, quit every Claude Code session first (the local database runs from tha
 
 ## CI (the PR check)
 
-- **Nothing breaks on its own.** Pipelines and workflows that use the old repository's action or templates keep
-  running the old version, because `assay-qa-helper/assay-qa` stays readable.
-- **Switch when convenient** to the new action (`evisay/evisay/.github/actions/pr-check@<tag>`) or templates
-  (`https://github.com/evisay/evisay`):
-  - **GitHub Actions:** the old `assay-ref` input still works; the new one is `evisay-ref`.
-  - **GitLab CI:** every `ASSAY_*` variable you set (for example ASSAY_DATABASE_URL, ASSAY_GITLAB_TOKEN,
-    ASSAY_REF) is still read; rename them to `EVISAY_*` (for example EVISAY_DATABASE_URL) when convenient.
-  - **Azure Pipelines:** the template passes variables to the job by name, so rename your pipeline variables from
-    `ASSAY_*` to `EVISAY_*` (ASSAY_DATABASE_URL becomes EVISAY_DATABASE_URL, and so on) when you switch to the new
-    template.
+The PR check's own CI setups (GitHub Actions, GitLab CI, Azure Pipelines) were moved to the new names together with
+the rename. If you set one up yourself, point it at `evisay/evisay` and rename its `ASSAY_*` variables to `EVISAY_*`
+(for example `ASSAY_DATABASE_URL` becomes `EVISAY_DATABASE_URL`); see [the PR check](pr-check.md).
 
 ## Skills and agents
 

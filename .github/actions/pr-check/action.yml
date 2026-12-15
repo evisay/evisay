@@ -41,9 +41,6 @@ inputs:
   evisay-ref:
     description: Optional override. A git ref of Evisay to install instead of the action's own checkout.
     default: ""
-  assay-ref:  # old name
-    description: The same as evisay-ref, under its name from before the rename (formerly Assay); evisay-ref wins.
-    default: ""
   on-reply:
     description: >-
       Whose replies may answer earlier findings: keep (nobody; the review re-judges every finding), accept (anyone
@@ -84,7 +81,7 @@ runs:
       if: steps.guard.outputs.skip != 'true'
       shell: bash
       env:
-        EVISAY_REF: ${{ inputs.evisay-ref || inputs.assay-ref }}  # old name: a workflow written before the rename
+        EVISAY_REF: ${{ inputs.evisay-ref }}
         GH_TOKEN: ${{ inputs.github-token }}
         ACTION_PATH: ${{ github.action_path }}
       run: |

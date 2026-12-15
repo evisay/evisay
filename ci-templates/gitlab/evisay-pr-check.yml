@@ -17,7 +17,7 @@
 # Only the Evisay jobs get these variables; the rest of your pipeline is unchanged.
 .evisay-pr-check:
   variables:
-    EVISAY_REF: ""   # the Evisay branch or tag to run (empty: ASSAY_REF if set, as before the rename — formerly Assay — else main)
+    EVISAY_REF: "main"   # the Evisay branch or tag to run
     GIT_DEPTH: 0        # the review needs the full history
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -43,8 +43,7 @@ evisay-pr-check:
     # Debian bookworm's Node is 18, enough for Claude Code.
     - apt-get update && apt-get install -y --no-install-recommends nodejs npm
     - rm -rf "$CI_BUILDS_DIR/.evisay"
-    # EVISAY_REF, else ASSAY_REF (old name: a pipeline set up before the rename), else main
-    - git clone --depth 1 --branch "${EVISAY_REF:-${ASSAY_REF:-main}}" https://github.com/evisay/evisay "$CI_BUILDS_DIR/.evisay"
+    - git clone --depth 1 --branch "$EVISAY_REF" https://github.com/evisay/evisay "$CI_BUILDS_DIR/.evisay"
     - |
       python -P "$CI_BUILDS_DIR/.evisay/plugin/evisay/ci_runner.py" all \
         --evisay-src "$CI_BUILDS_DIR/.evisay/plugin" \
@@ -79,8 +78,7 @@ evisay-pr-check-windows:
       $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
     - |
       if (Test-Path "$env:CI_BUILDS_DIR/.evisay") { Remove-Item -Recurse -Force "$env:CI_BUILDS_DIR/.evisay" }
-      $ref = if ($env:EVISAY_REF) { $env:EVISAY_REF } elseif ($env:ASSAY_REF) { $env:ASSAY_REF } else { "main" }  # old name
-      git clone --depth 1 --branch "$ref" https://github.com/evisay/evisay "$env:CI_BUILDS_DIR/.evisay"
+      git clone --depth 1 --branch "$env:EVISAY_REF" https://github.com/evisay/evisay "$env:CI_BUILDS_DIR/.evisay"
     - |
       python -P "$env:CI_BUILDS_DIR/.evisay/plugin/evisay/ci_runner.py" all `
         --evisay-src "$env:CI_BUILDS_DIR/.evisay/plugin" `
