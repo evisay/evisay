@@ -153,7 +153,8 @@ them the prepare step fails and the comment says the check could not complete. T
 | `tracker-repo` | empty | the tracker's default project where the tracker has one (`group/project` for GitLab) |
 | `project` | empty | Evisay project key; **required for the check to run** |
 | `max-turns` | `80` | maximum Claude Code turns |
-| `evisay-ref` | empty | git ref of evisay-qa to install instead of the action's own checkout |
+| `evisay-ref` | empty | git ref of Evisay to install instead of the action's own checkout |
+| `assay-ref` | empty | the same, under its name from before the rename (formerly Assay); `evisay-ref` wins |
 | `on-reply` | `keep` | whose replies may answer earlier findings: `keep`, `accept` or `accept-from` |
 | `accept-from` | empty | comma-separated logins and `team:ORG/SLUG` entries whose replies count, for `on-reply: accept-from` |
 | `discussion-token` | empty | token for reading the PR discussion (team membership needs `read:org`); empty uses `github-token` |

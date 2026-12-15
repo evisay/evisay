@@ -1,5 +1,7 @@
 # Evisay
 
+Evisay (formerly Assay). Moving from Assay? See [docs/migrating-to-evisay.md](docs/migrating-to-evisay.md).
+
 **The QA engineer's AI partner that learns your product, proves what it tested, and never decides for you.**
 
 [![CI](https://github.com/evisay/evisay/actions/workflows/ci.yml/badge.svg)](https://github.com/evisay/evisay/actions/workflows/ci.yml)

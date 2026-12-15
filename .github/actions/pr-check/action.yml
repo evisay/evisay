@@ -39,7 +39,10 @@ inputs:
     description: Maximum Claude Code turns.
     default: "80"
   evisay-ref:
-    description: Optional override. A git ref of evisay-qa to install instead of the action's own checkout.
+    description: Optional override. A git ref of Evisay to install instead of the action's own checkout.
+    default: ""
+  assay-ref:  # old name
+    description: The same as evisay-ref, under its name from before the rename (formerly Assay); evisay-ref wins.
     default: ""
   on-reply:
     description: >-
@@ -81,7 +84,7 @@ runs:
       if: steps.guard.outputs.skip != 'true'
       shell: bash
       env:
-        EVISAY_REF: ${{ inputs.evisay-ref }}
+        EVISAY_REF: ${{ inputs.evisay-ref || inputs.assay-ref }}  # old name: a workflow written before the rename
         GH_TOKEN: ${{ inputs.github-token }}
         ACTION_PATH: ${{ github.action_path }}
       run: |

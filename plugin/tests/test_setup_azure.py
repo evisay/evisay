@@ -58,8 +58,8 @@ def test_tracker_project_option_applies(svc):
 def test_version_is_bumped_to_0_10_0():
     import evisay
 
-    assert evisay.__version__ == "0.15.0"
-    assert 'version = "0.15.0"' in (PLUGIN / "pyproject.toml").read_text()
+    assert evisay.__version__ == "0.16.0"
+    assert 'version = "0.16.0"' in (PLUGIN / "pyproject.toml").read_text()
 
 
 # --- the setup check -----------------------------------------------------------------------------------------------
