@@ -17,7 +17,8 @@ KEPT = DB_NAMES + STORED
 # Files whose job is to know the old name: they read what Assay left behind, or tell people about the move.
 COMPAT_FILES = ("plugin/evisay/compat.py", "plugin/evisay/paths.py", "plugin/evisay/policy/gates.yml",
                 "plugin/evisay/launcher.py", "plugin/bin/evisay", "plugin/bin/evisay.cmd", "plugin/bin/evisay-setup",
-                "docs/migrating-to-evisay.md", "plugin/tests/test_name.py")
+                "docs/migrating-to-evisay.md", "plugin/tests/test_name.py",
+                "plugin/tests/test_old_data.py")  # tests that what the old name wrote still reads
 # Text that names the old name on purpose: a note, a pattern for both commands, a shell fallback to an old variable.
 MARKERS = ("formerly Assay", "old name", "(?:evisay|assay)", "(?:EVISAY|ASSAY)", "${ASSAY_")
 
