@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from assay import report
-from assay.errors import Invalid, NotApproved
-from assay.models import Step
-from assay.ui import queries as q
+from evisay import report
+from evisay.errors import Invalid, NotApproved
+from evisay.models import Step
+from evisay.ui import queries as q
 
 BASE = "https://app.local"
 

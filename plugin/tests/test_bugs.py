@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from assay import connectors, hooks
-from assay.errors import Conflict, Invalid, NotFound
-from assay.models import Step
+from evisay import connectors, hooks
+from evisay.errors import Conflict, Invalid, NotFound
+from evisay.models import Step
 from conftest import pass_step, start_video
 
 
@@ -99,12 +99,12 @@ def test_only_the_main_session_files_links_or_dismisses(svc):
     def denied(cmd):
         return any(re.search(p, cmd) for p in rules["deny_bash"])
 
-    for cmd in ("assay bug create ACME-B1", "assay bug link ACME-B1 --tracker-key X", "assay bug dismiss ACME-B1"):
+    for cmd in ("evisay bug create ACME-B1", "evisay bug link ACME-B1 --tracker-key X", "evisay bug dismiss ACME-B1"):
         assert denied(cmd), cmd
-    assert not denied("assay bug draft --file b.json") and not denied("assay bug list")
+    assert not denied("evisay bug draft --file b.json") and not denied("evisay bug list")
 
 
-def test_import_keeps_bugs_filed_before_assay_kept_them(svc, acme, run_cli):
+def test_import_keeps_bugs_filed_before_evisay_kept_them(svc, acme, run_cli):
     """Bug triage fetched each new issue as a source; one that says "Found by <test>" becomes a filed bug with that
     test and its last mismatched or failed run. Running it again adds nothing."""
     content = ("# SHOP-7: Coupon gives no discount\n\nStatus: To Do\nURL: https://yt.example.test/issue/SHOP-7\n\n"
@@ -128,7 +128,7 @@ def test_import_keeps_bugs_filed_before_assay_kept_them(svc, acme, run_cli):
 def test_a_partly_created_issue_is_kept_and_never_filed_twice(run_cli, svc, acme, monkeypatch):
     """The tracker made the issue but an attachment or link failed: the bug is filed with that key, the failed steps
     are reported (and kept in its note), and a second `bug create` is refused instead of making a duplicate."""
-    from assay.errors import PartiallyCreated
+    from evisay.errors import PartiallyCreated
 
     calls = []
 
@@ -176,12 +176,12 @@ def test_bug_create_refuses_page_html_attachment(run_cli, svc, acme, tmp_path, m
     f = tmp_path / "bug.json"
     f.write_text(json.dumps({"summary": "S", "description": "D", "attachments": [ev.path]}))
     out = run_cli("bug", "create", "--file", str(f), ok=False)
-    assert out["error"]["code"] == "invalid" and "page HTML stays in Assay" in out["error"]["message"]
+    assert out["error"]["code"] == "invalid" and "page HTML stays in Evisay" in out["error"]["message"]
     assert run_cli("bug", "draft", "--file", str(f), ok=False)["error"]["code"] == "invalid"
 
 
 def test_bug_create_refuses_tmp_html_attachment(run_cli, svc, acme, tmp_path, monkeypatch):
-    from assay import paths
+    from evisay import paths
     paths.tmp_dir().mkdir(parents=True, exist_ok=True)
     page = paths.tmp_dir() / "dump.html"
     page.write_text("<p>x</p>")
@@ -190,7 +190,7 @@ def test_bug_create_refuses_tmp_html_attachment(run_cli, svc, acme, tmp_path, mo
     f = tmp_path / "bug.json"
     f.write_text(json.dumps({"summary": "S", "description": "D", "attachments": [str(page)]}))
     out = run_cli("bug", "create", "--file", str(f), ok=False)
-    assert out["error"]["code"] == "invalid" and "page HTML stays in Assay" in out["error"]["message"]
+    assert out["error"]["code"] == "invalid" and "page HTML stays in Evisay" in out["error"]["message"]
 
 
 def test_bug_create_refuses_kind_null_html_evidence(run_cli, svc, acme, tmp_path, monkeypatch):
@@ -203,7 +203,7 @@ def test_bug_create_refuses_kind_null_html_evidence(run_cli, svc, acme, tmp_path
     f = tmp_path / "bug.json"
     f.write_text(json.dumps({"summary": "S", "description": "D", "attachments": [ev.path]}))
     out = run_cli("bug", "create", "--file", str(f), ok=False)
-    assert out["error"]["code"] == "invalid" and "page HTML stays in Assay" in out["error"]["message"]
+    assert out["error"]["code"] == "invalid" and "page HTML stays in Evisay" in out["error"]["message"]
 
 
 # ---- bugs linked to a run by hand ----
@@ -237,7 +237,7 @@ def test_link_two_bugs_to_passed_run_keeps_verdict(svc, acme, passed):
     assert svc.get_run(passed).verdict == "pass"
 
 
-def test_link_by_assay_key_and_existing_tracker_key(svc, acme, passed):
+def test_link_by_evisay_key_and_existing_tracker_key(svc, acme, passed):
     draft = svc.draft_bug("ACME", "A draft")
     filed = svc.record_filed_bug("ACME", "WEB-9", "Already kept")
     got = svc.link_run_bugs(passed, [draft.key, "WEB-9"])
@@ -265,17 +265,17 @@ def test_duplicate_in_one_call_links_once(svc, acme, passed):
     ("https://x.atlassian.net/browse/WEB-12", ("tracker", "WEB-12")),
     ("https://yt.example/issue/WEB-7/some-title", ("tracker", "WEB-7")),
     ("  WEB-3 ", ("tracker", "WEB-3")),
-    ("ACME-B3", ("assay", "ACME-B3")),
+    ("ACME-B3", ("evisay", "ACME-B3")),
 ])
 def test_link_parsing(text, expected):
-    from assay.service.bugs import parse_bug_link
+    from evisay.service.bugs import parse_bug_link
 
     assert parse_bug_link(text) == expected
 
 
 @pytest.mark.parametrize("text", ["hello", "", "https://x.example/other/WEB-1", "web-1"])
 def test_link_parsing_refuses(text):
-    from assay.service.bugs import parse_bug_link
+    from evisay.service.bugs import parse_bug_link
 
     with pytest.raises(Invalid, match="not a tracker link or key"):
         parse_bug_link(text)

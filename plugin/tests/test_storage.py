@@ -8,9 +8,9 @@ import psycopg.errors
 import pytest
 
 from conftest import pass_steps
-from assay.errors import QAError
-from assay.storage import migrate
-from assay.storage.db import Database
+from evisay.errors import QAError
+from evisay.storage import migrate
+from evisay.storage.db import Database
 
 
 def test_migrate_is_idempotent(db):
@@ -31,8 +31,8 @@ def test_concurrent_open_shares_one_server(tmp_path):
     home = tmp_path / "home"
     script = textwrap.dedent(f"""
         import os
-        os.environ["ASSAY_HOME"] = {str(home)!r}
-        from assay.storage.db import Database
+        os.environ["EVISAY_HOME"] = {str(home)!r}
+        from evisay.storage.db import Database
         db = Database.open({{}})
         with db.connect() as c:
             assert c.execute("select 1 as one").fetchone()["one"] == 1
@@ -107,7 +107,7 @@ def test_gate_approval_needs_a_target(svc, project):
 
 
 def test_migration_0004_wraps_existing_official_runs(svc, project):
-    from assay.models import Step
+    from evisay.models import Step
     t1 = svc.draft_test("ACME", "One", "", [Step("a", "b")]); svc.approve_test(t1.key, 1)
     t2 = svc.draft_test("ACME", "Two", "", [Step("a", "b")]); svc.approve_test(t2.key, 1)
     r1 = svc.start_run(t1.key, 1, "local")
@@ -316,8 +316,8 @@ def test_0021_kind_and_status_checked(db):
 
 
 def test_0022_refs_all_carries_step(db):
-    from assay.models import Step
-    from assay.service import Service
+    from evisay.models import Step
+    from evisay.service import Service
 
     svc = Service.for_local_user(db, "tester")
     svc.create_project("ACME", "Acme", {"environments": {"staging": "https://s.example.test"}})

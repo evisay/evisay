@@ -15,7 +15,7 @@ Increment 1 grows only by the transitive-evidence rules it needs. It still adds 
 
 ## 0. Summary
 
-Assay already has the building blocks:
+Evisay already has the building blocks:
 - the tech analyst reads repos at pinned SHAs and cites `repo@ref (sha) — path:line`
 - knowledge has proposed/confirmed status
 - tests, knowledge and areas are versioned and append-only
@@ -28,7 +28,7 @@ Accepted direction:
 1. **Persist facts, derive semantics.** Store only mechanical facts (identities, inventory snapshots,
    attempts) and human-confirmed links. Derive semantics on demand at a pinned SHA.
 2. **Import before execute.** CI results first. Local execution comes later, behind approvals.
-3. **Git is the version store** for automation code. Assay pins SHAs.
+3. **Git is the version store** for automation code. Evisay pins SHAs.
 4. **automation-handoff stays a complete capability on its own.** Implementation is an optional
    continuation of an approved handoff.
 
@@ -69,12 +69,12 @@ story challenge are "not available yet". Fix it in Increment 0.
 
 1. **Clone paths live in project settings.** This breaks the Stage 2 team server.
    - The project keeps repo identity, suites and commands.
-   - Personal config (`~/.assay/config.yml`) maps `remote → local clone`.
+   - Personal config (`~/.evisay/config.yml`) maps `remote → local clone`.
    - The old `path` key stays as a fallback.
-2. **`runs` is shaped for manual tests.** Automated results get their own tables and link to Assay
+2. **`runs` is shaped for manual tests.** Automated results get their own tables and link to Evisay
    tests rather than being forced into `runs`.
 3. **Acceptance criteria are not entities. Business rules are** (`knowledge_items` of type
-   `domain_rule` / `check`, versioned). Coverage maps to rules and Assay tests. No AC table.
+   `domain_rule` / `check`, versioned). Coverage maps to rules and Evisay tests. No AC table.
 4. **Only the tech analyst is denied repo writes.** The engineer needs its own profile with a write
    allowlist.
 5. **Single active-agent marker.** Only one dispatched agent at a time. Acceptable for now.
@@ -87,7 +87,7 @@ story challenge are "not available yet". Fix it in Increment 0.
 
 | Capability | Decision |
 |---|---|
-| Inventory: mechanical part | CLI (`assay automation import / inventory`), no agent. |
+| Inventory: mechanical part | CLI (`evisay automation import / inventory`), no agent. |
 | Discovery: semantic part, impact, coverage links | **Tech analyst** (`impact`, `pr`, later `coverage` mode). It already owns read-only code truth with citations and "never infer absence". |
 | Implementation | **Automation Engineer**: separate skill and profile, because it is the only actor allowed to write and gates are per profile. |
 | automation-handoff | **Unchanged role, broader entry points** (§6). Complete on its own; the engineer may continue from an approved handoff. |
@@ -273,11 +273,11 @@ CREATE TABLE coverage_waivers (                    -- append-only; newest row pe
 The analyst records what it actually read. It is cheap to capture and makes potential staleness
 computable.
 
-**Freshness, computed by `assay automation stale` with git (cached per link and current SHA):**
+**Freshness, computed by `evisay automation stale` with git (cached per link and current SHA):**
 
 | State | Rule |
 |---|---|
-| **directly outdated** | the test file (`role=test`) changed since `at_sha`; **or** the linked Assay test has a newer approved version than `test_version`; **or** the knowledge item has a newer confirmed revision than `knowledge_version`; **or** the test was removed (§4.4) |
+| **directly outdated** | the test file (`role=test`) changed since `at_sha`; **or** the linked Evisay test has a newer approved version than `test_version`; **or** the knowledge item has a newer confirmed revision than `knowledge_version`; **or** the test was removed (§4.4) |
 | **potentially outdated** | any `infra` file changed since `at_sha`, or any `app` file since `app_sha` (`git diff --name-only`); **or** the definition became skipped or quarantined |
 | **current** | none of the above |
 
@@ -378,7 +378,7 @@ in the spec header:
 
 | Basis | Typical use | Manual run needed? |
 |---|---|---|
-| approved Assay test version (today's only basis) | e2e/API automation of a manual scenario | no; a latest run is read *if one exists* |
+| approved Evisay test version (today's only basis) | e2e/API automation of a manual scenario | no; a latest run is read *if one exists* |
 | confirmed business rule (knowledge revision) | unit/integration tests of a rule | no |
 | approved story analysis (its criteria) | TDD before or while the feature is built | no |
 | bug with confirmed expected behaviour (draft or filed) | defect regression test | no |
@@ -409,7 +409,7 @@ Validation depends on the basis:
 
 ### 6.1 Repo rules: the engineer follows the repository strictly
 
-Decided 2026-12-07: Assay writes automation code, strictly by the target repository's own rules.
+Decided 2026-12-07: Evisay writes automation code, strictly by the target repository's own rules.
 "Strictly" means the repository's rules and existing patterns decide every choice they cover. The
 engineer never adds its own style, structure, tooling or dependencies.
 
@@ -417,7 +417,7 @@ engineer never adds its own style, structure, tooling or dependencies.
 1. **Explicit instructions:**
    - `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md` and similar
    - test READMEs and ADRs under the test paths
-   - the `conventions` text in the repo's Assay config
+   - the `conventions` text in the repo's Evisay config
 2. **Machine-checked rules:**
    - formatter, linter and type-checker config: `.editorconfig`, ruff/flake8/black, eslint/prettier,
      tsconfig, checkstyle/spotless
@@ -446,7 +446,7 @@ engineer never adds its own style, structure, tooling or dependencies.
   linter, its type checker and the new tests themselves, run with the repo's configured commands.
   - Running them locally is execution (decision 2, §11).
   - Without local execution: the user approves a push of the work branch (main session), CI runs, and
-    Assay imports the results (Increment 2). The code is not offered for review as done until the
+    Evisay imports the results (Increment 2). The code is not offered for review as done until the
     checks have passed one way or the other.
   - "Passes the linter" is necessary, not sufficient. The human review checks the digest too.
 - **Diff-check additions:**
@@ -460,7 +460,7 @@ engineer never adds its own style, structure, tooling or dependencies.
 
 **When rules conflict:**
 - Repo rules win on style, structure and tooling.
-- Assay's integrity rules win on what a test must prove: no weakened assertions, no skips to go
+- Evisay's integrity rules win on what a test must prove: no weakened assertions, no skips to go
   green, no expectations copied from current behaviour. Example: a repo whose sibling tests retry
   three times by default keeps that default, but the engineer never raises it to hide a failure.
 - A conflict the engineer cannot settle (two instruction files disagree, or the siblings contradict
@@ -489,15 +489,15 @@ repo's agent setup is not loaded automatically.
    Skills and instructions go into the rules digest (§6.1). Each hook is translated into the check it
    enforces: for example, "PostToolUse Edit → `prettier --write`" becomes "format with prettier", and
    "pre-commit: ruff, mypy" becomes "ruff and mypy must pass". Repo-supplied text becomes binding only
-   once the user approves the digest. It can add rules but never loosen Assay's gates.
+   once the user approves the digest. It can add rules but never loosen Evisay's gates.
 2. **Implement only in a session started in the repo (location-aware; preferred once decision 2
    allows execution).** Implementation always happens in a Claude Code session whose working
    directory is the target repo, so the repo's `CLAUDE.md`, skills, agents, hooks and plugins load
-   natively. The Assay plugin, which is user-scoped, loads with them and keeps its gates; hooks
-   combine, so a deny from Assay still blocks.
+   natively. The Evisay plugin, which is user-scoped, loads with them and keeps its gates; hooks
+   combine, so a deny from Evisay still blocks.
 
    **Detect where we are.** On "automate / implement …", the orchestrator runs
-   `assay automation where KEY`, which compares the session's working directory (hook input `cwd`,
+   `evisay automation where KEY`, which compares the session's working directory (hook input `cwd`,
    `CLAUDE_PROJECT_DIR`) with:
    - the task's workspace worktree, by path
    - the target repo's clones, by `git rev-parse --show-toplevel` and the remote matching
@@ -509,16 +509,16 @@ repo's agent setup is not loaded automatically.
      `.claude/`, but not untracked `settings.local.json` / `CLAUDE.local.md`, so say so if they exist.
      Implement after the user switches into it (`EnterWorktree` if the spike confirms it loads the
      repo's settings), or implement in a new session there.
-   - **Elsewhere** (an Assay or docs folder, another repo): do everything that does not need the repo's
+   - **Elsewhere** (an Evisay or docs folder, another repo): do everything that does not need the repo's
      own setup in this session: handoff, rules digest (layer 1), scope approval and workspace
      creation. Then stop and offer two choices:
-     1. *Restart here*: `cd ~/.assay/work/ACME-H3 && claude`, then say "implement ACME-H3".
+     1. *Restart here*: `cd ~/.evisay/work/ACME-H3 && claude`, then say "implement ACME-H3".
      2. *Open a parallel session* there with the same line, and keep this one for other QA work.
 
-   **Pull, not push.** The task is handed over as an **approved record in Assay's database**: the
+   **Pull, not push.** The task is handed over as an **approved record in Evisay's database**: the
    handoff, the digest, the `automation_scope` gate and the workspace path. It is not handed over as
    a message telling another session what to do.
-   - When a session starts inside a workspace, Assay's SessionStart hook finds the pending approved
+   - When a session starts inside a workspace, Evisay's SessionStart hook finds the pending approved
      task for that path. It shows it: "Approved automation task ACME-H3 for this repo. Say 'implement
      ACME-H3' to start."
    - The user's own prompt in that session is the trigger.
@@ -526,11 +526,11 @@ repo's agent setup is not loaded automatically.
      receiving session rightly treats another session's message as information, not as the user's
      instruction, and the authority is the approved record.
    - Results flow back the same way: the workspace state (diff ready, check results, diff-check
-     findings) goes to the database. The originating session's UserPromptSubmit hook or `assay ui`
+     findings) goes to the database. The originating session's UserPromptSubmit hook or `evisay ui`
      shows "ACME-H3 ready for review". Review and commit can happen in either session, because the
      gates are in the database, not in a session.
 
-   **Enforced, not just advised.** `assay automation start KEY` and the engineer profile refuse to run
+   **Enforced, not just advised.** `evisay automation start KEY` and the engineer profile refuse to run
    unless the working directory is that task's workspace. The refusal message is the restart line.
 
    Other notes:
@@ -545,10 +545,10 @@ repo's agent setup is not loaded automatically.
 
 **Spike before Increment 4.** The design is decided: implementation happens in a session started in
 the repo. The spike only confirms that it works as expected and finds out whether it can be smoother:
-- **Must hold:** a session started in `~/.assay/work/<key>` (a worktree of the user's clone) loads
+- **Must hold:** a session started in `~/.evisay/work/<key>` (a worktree of the user's clone) loads
   the repo's `CLAUDE.md`, `.claude/skills`, agents, hooks and project plugins, and shows the trust
   prompt for the new path.
-- **Must hold:** the user-scoped Assay plugin loads there too, and its hook denies still block.
+- **Must hold:** the user-scoped Evisay plugin loads there too, and its hook denies still block.
 - **Nice to have:** can `EnterWorktree` move an *existing* session into a worktree of another repo
   and load that repo's settings? If yes, the "in your clone" case needs no new session.
 - **Nice to have:** do nested `.claude/skills` under suite paths load when the engineer works there?
@@ -557,7 +557,7 @@ the repo. The spike only confirms that it works as expected and finds out whethe
 - File writes only inside the workspace worktree and the suite and helper paths.
 - Manifests, lockfiles, CI config and `shared` paths need `deps` / `ci` / `infra` gates.
 - `git commit|push` and `gh` writes are denied to the engineer.
-- `assay automation diffcheck` flags added skip/only/disable markers, expected-failure markers,
+- `evisay automation diffcheck` flags added skip/only/disable markers, expected-failure markers,
   removed or loosened assertions, raised retries or timeouts, and deleted tests. The main session
   refuses to commit while an unacknowledged finding remains.
 
@@ -579,7 +579,7 @@ the repo. The spike only confirms that it works as expected and finds out whethe
 ## 8. Security
 
 Gates, allowlists and approvals are **defence in depth, not a security boundary.** Running a
-repository's tests means running code that its authors and dependencies control. Assay can reduce
+repository's tests means running code that its authors and dependencies control. Evisay can reduce
 and reveal that risk; it cannot contain it without a real sandbox.
 
 ### 8.0 Execution modes: both designed, chosen per repo
@@ -590,8 +590,8 @@ back ends implement it, and both write `automation_runs` (§4.3), so everything 
 
 | | `ci` (default) | `local` (opt-in) |
 |---|---|---|
-| How results arrive | The user approves pushing the work branch (main session commits and pushes, as today's "after yes" pattern). CI runs. `assay automation import --ci-run` fetches the reports. | `assay automation run` executes the configured commands in the worktree under §8.1 |
-| Assay executes repo code | no | yes: listing, tests, linters, formatters |
+| How results arrive | The user approves pushing the work branch (main session commits and pushes, as today's "after yes" pattern). CI runs. `evisay automation import --ci-run` fetches the reports. | `evisay automation run` executes the configured commands in the worktree under §8.1 |
+| Evisay executes repo code | no | yes: listing, tests, linters, formatters |
 | Red-to-green on the pre-fix SHA | via a CI run on a branch at that SHA, if the CI allows manual dispatch; otherwise only the green half, and say so | yes, both halves in worktrees |
 | Negative control | no (it would mean pushing a mutated app) | yes, optional |
 | Feedback loop | minutes per round trip; each push needs a yes | seconds |
@@ -599,11 +599,11 @@ back ends implement it, and both write `automation_runs` (§4.3), so everything 
 
 Claude Code project hooks are separate from both modes. When the engineer runs in a session started
 in the repo (§6.2), Claude Code runs the repo's own hooks. The user consented to that through the
-folder-trust prompt, so it happens in both modes. `execution` governs only what **Assay** runs.
+folder-trust prompt, so it happens in both modes. `execution` governs only what **Evisay** runs.
 
 ### 8.1 Local execution (`execution: local`)
 
-- **Only configured commands run, only through `assay automation run`.** `{ids}` / `{paths}` are
+- **Only configured commands run, only through `evisay automation run`.** `{ids}` / `{paths}` are
   expanded with shell quoting. Subagent profiles deny raw `pytest|mvn|gradle|npm (run )?test|npx
   (playwright|jest|vitest|cypress)`.
 - **The approval is bound to more than the command.** It covers the command template **plus an
@@ -618,7 +618,7 @@ folder-trust prompt, so it happens in both modes. `execution` governs only what 
   trusted list, are not executed locally. Import their CI results instead.
 - **Isolation that actually helps:**
   - Always run in a fresh worktree at the pinned SHA, never in the user's working tree.
-  - Scrub the environment: pass only configured env names, and never Assay, tracker or `GH_TOKEN`
+  - Scrub the environment: pass only configured env names, and never Evisay, tracker or `GH_TOKEN`
     credentials.
   - Optional `run.sandbox: container` (no home mount, network limited to the target environment).
   - Without a sandbox, the README states that local execution trusts the repo like `make test` does.
@@ -635,7 +635,7 @@ folder-trust prompt, so it happens in both modes. `execution` governs only what 
     and attribute length.
   - Consider vendoring `defusedxml`, the same pattern as the vendored PyYAML.
 - **Artifacts (`gh run download`, zips):**
-  - Download and extract into a fresh, empty directory under `~/.assay/tmp/import-<id>`.
+  - Download and extract into a fresh, empty directory under `~/.evisay/tmp/import-<id>`.
   - Reject absolute paths, `..`, symlinks and device files.
   - Limit total size, file count and compression ratio.
   - Extract only files matching the suite's configured report globs.
@@ -644,7 +644,7 @@ folder-trust prompt, so it happens in both modes. `execution` governs only what 
   - Do **not** keep `system-out` / `system-err` by default (`keep_output: false`). Pattern redaction
     (today's `network.py`: JWT and Bearer in free text) catches too little for logs.
   - Failure messages and stack traces are truncated (head and tail, default 8 KB) and redacted. The
-    redaction uses `network.py`'s patterns plus **literal scrubbing of every secret value Assay holds**
+    redaction uses `network.py`'s patterns plus **literal scrubbing of every secret value Evisay holds**
     (`secrets.yml`, keychain; done by the CLI process, never by an agent) plus configured extra
     patterns.
   - The stored evidence is the **redacted re-serialisation**, never the raw file. The raw download is
@@ -700,7 +700,7 @@ Add the "0" fixtures above and fix `orchestrator/SKILL.md:103`.
 ### 9.2 Increment 1: automation-aware tech analyst (no migration; scope unchanged in kind)
 - Settings: `code.repos.<name>.suites` (`level`, `framework`, `paths`, `shared` paths, `run`
   template) plus `impact.max_hops`; personal `clones` map, with `path` as a fallback. Validation in
-  `assay project show`.
+  `evisay project show`.
 - Tech analyst `impact` and `pr`: a new **Automated tests** section following §5.3:
   - evidence kinds with citation chains
   - the three-way partition
@@ -712,7 +712,7 @@ Add the "0" fixtures above and fix `orchestrator/SKILL.md:103`.
 
 ### 9.3 Increment 2: results import
 - Migration for definitions, variants, runs, snapshots, observations and attempts.
-- `assay automation import`: files and `--ci-run`, with §8.2 hardening and §4.4 completeness rules.
+- `evisay automation import`: files and `--ci-run`, with §8.2 hardening and §4.4 completeness rules.
   Allowlist `gh run download`.
 - Predicted vs confirmed side by side in impact and PR checks.
 - `historical` evidence from attempts and co-change.
@@ -740,7 +740,7 @@ Add the "0" fixtures above and fix `orchestrator/SKILL.md:103`.
   - **acceptance without substantial rewriting**
 
 ### 9.6 Increment 5: continuous
-- `assay automation stale` + SessionStart nudge. CI integration together with Stage 2 (team server).
+- `evisay automation stale` + SessionStart nudge. CI integration together with Stage 2 (team server).
 
 ## 10. Challenges to the original proposal (still standing)
 
@@ -762,12 +762,12 @@ Add the "0" fixtures above and fix `orchestrator/SKILL.md:103`.
 
 ## 11. Decisions needed
 
-1. ~~Does Assay write automation code at all?~~ **Decided 2026-12-07: yes, strictly following the
+1. ~~Does Evisay write automation code at all?~~ **Decided 2026-12-07: yes, strictly following the
    target repository's rules** (§6.1). The handoff stays a complete capability on its own.
-2. ~~Does Assay execute repository commands locally?~~ **Decided 2026-12-07: both modes are designed,
+2. ~~Does Evisay execute repository commands locally?~~ **Decided 2026-12-07: both modes are designed,
    chosen per repo** (§8.0). `ci` is the default and `local` is opt-in. `ci` comes first (it rides on
    Increment 2's import); `local` comes with Increment 4.
 3. ~~Ordering against Stage 2?~~ **Not a blocker.** Build the automation increments now. The design
    already keeps per-person things out of shared project data: clone paths go in personal config, and
-   approvals are per user. Only Increment 5's CI integration, where CI calls Assay, waits for the team
+   approvals are per user. Only Increment 5's CI integration, where CI calls Evisay, waits for the team
    server.

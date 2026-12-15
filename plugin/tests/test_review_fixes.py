@@ -7,9 +7,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay import cli, dispatch, hooks, paths
-from assay.connectors.youtrack import YouTrackConnector
-from assay.errors import Unavailable
+from evisay import cli, dispatch, hooks, paths
+from evisay.connectors.youtrack import YouTrackConnector
+from evisay.errors import Unavailable
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
@@ -35,7 +35,7 @@ def test_marker_cannot_claim_main_or_unknown_profile():
     for agent in ("main", "foo"):
         dispatch.write_marker(agent, "ACME-1", None)
         assert hooks.resolve_profile(SUB) == "subagent-unknown"
-        assert not decide({"tool_name": "Bash", "tool_input": {"command": "assay gate approve ACME-1 tracker_write"}, **SUB}).allow
+        assert not decide({"tool_name": "Bash", "tool_input": {"command": "evisay gate approve ACME-1 tracker_write"}, **SUB}).allow
         assert not decide({"tool_name": "mcp__playwright__browser_click", "tool_input": {}, **SUB}).allow
     dispatch.clear_marker()
 
@@ -52,8 +52,8 @@ def test_subagent_cannot_write_qa_home_or_read_secrets():
 
 # I2
 @pytest.mark.parametrize("cmd", [
-    "assay project set ACME tracker.base_url https://elsewhere --base-version 2",
-    "assay config set user.name someone", "assay secret set youtrack",
+    "evisay project set ACME tracker.base_url https://elsewhere --base-version 2",
+    "evisay config set user.name someone", "evisay secret set youtrack",
     "python3 - <<EOF\nprint(1)\nEOF", "python3 -"])
 def test_subagent_denied_configuration_and_stdin_python(cmd):
     assert not decide({"tool_name": "Bash", "tool_input": {"command": cmd}, **SUB}).allow
@@ -61,12 +61,12 @@ def test_subagent_denied_configuration_and_stdin_python(cmd):
 
 # I3
 def test_shim_without_python_blocks_pre_tool_use(tmp_path):
-    env = {"ASSAY_HOME": str(tmp_path), "PATH": "/nonexistent"}
-    p = subprocess.run(["/bin/sh", str(PLUGIN / "bin" / "assay"), "hook", "pre-tool-use"], env=env,
+    env = {"EVISAY_HOME": str(tmp_path), "PATH": "/nonexistent"}
+    p = subprocess.run(["/bin/sh", str(PLUGIN / "bin" / "evisay"), "hook", "pre-tool-use"], env=env,
                        input=json.dumps({"tool_name": "mcp__yt__add_issue_comment", "tool_input": {}}),
                        capture_output=True, text=True)
     assert p.returncode == 2 and "setup" in p.stderr
-    p = subprocess.run(["/bin/sh", str(PLUGIN / "bin" / "assay"), "hook", "session-start"], env=env,
+    p = subprocess.run(["/bin/sh", str(PLUGIN / "bin" / "evisay"), "hook", "session-start"], env=env,
                        input="", capture_output=True, text=True)
     assert p.returncode == 0
 

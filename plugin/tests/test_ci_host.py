@@ -1,11 +1,11 @@
-"""`assay ci prepare` and `ci publish` are host-neutral: the host is recorded in the state and picks the client."""
+"""`evisay ci prepare` and `ci publish` are host-neutral: the host is recorded in the state and picks the client."""
 import json
 
 import pytest
 
-from assay import ci, code_hosts, plugin_config, trackers
-from assay.service import Service
-from assay.trackers import TrackerType
+from evisay import ci, code_hosts, plugin_config, trackers
+from evisay.service import Service
+from evisay.trackers import TrackerType
 
 REPO = "o/app.js"
 OPTS = {"CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME", "CLAUDE_PLUGIN_OPTION_TRACKER_URL": "https://yt.example.test",

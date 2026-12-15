@@ -7,10 +7,10 @@ from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 
-from assay import config, dbswitch, paths
-from assay.models import Step
-from assay.storage import blobs
-from assay.ui.server import UIServer
+from evisay import config, dbswitch, paths
+from evisay.models import Step
+from evisay.storage import blobs
+from evisay.ui.server import UIServer
 from test_ui_server import get, js, login
 
 PNG_A = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f"
@@ -42,10 +42,10 @@ def test_evidence_served_from_db_and_switch(svc, project, db, pg_uri, run_cli, t
         conn.execute("delete from evidence_blobs where sha256 = %s", (loose_ev.sha256,))
         assert not blobs.has(conn, loose_ev.sha256) and blobs.has(conn, run_ev.sha256)
 
-    other_url = _other_database(pg_uri, "assay_b")
+    other_url = _other_database(pg_uri, "evisay_b")
     with psycopg.connect(pg_uri, autocommit=True) as admin:
-        admin.execute("drop database if exists assay_b")
-        admin.execute("create database assay_b")
+        admin.execute("drop database if exists evisay_b")
+        admin.execute("create database evisay_b")
     try:
         switched = dbswitch.use("remote", url=other_url)
         # it synced first: the blob is back in the database we left
@@ -79,7 +79,7 @@ def test_evidence_served_from_db_and_switch(svc, project, db, pg_uri, run_cli, t
             srv.stop()
     finally:
         with psycopg.connect(pg_uri, autocommit=True) as admin:
-            admin.execute("drop database if exists assay_b with (force)")
+            admin.execute("drop database if exists evisay_b with (force)")
 
 
 # ---- Part B: backup on one server, restore into another, the UI on the second ----------------------------------------
@@ -123,10 +123,10 @@ def _table_state(database):
 
 
 def test_spec_acceptance_round_trip_two_servers(svc, db, db_b, pg_uri, pg_uri_b, run_cli, tmp_path):
-    from assay.service import Service
+    from evisay.service import Service
 
     runs, loose, question = _seed_two_projects(svc, db, tmp_path)
-    bundle = tmp_path / "x.assay"
+    bundle = tmp_path / "x.evisay"
     backed = run_cli("backup", "--all", "--out", bundle)
     assert bundle.is_file() and {p["key"] for p in backed["projects"]} == {"ACME", "BETA"}
     state_a = _table_state(db)
@@ -179,7 +179,7 @@ def test_spec_acceptance_round_trip_two_servers(svc, db, db_b, pg_uri, pg_uri_b,
 
 def test_spec_acceptance_non_empty_refused(svc, db, db_b, pg_uri_b, run_cli, tmp_path):
     _seed_two_projects(svc, db, tmp_path)
-    bundle = tmp_path / "x.assay"
+    bundle = tmp_path / "x.evisay"
     run_cli("backup", "--all", "--out", bundle)
     run_cli("db", "use", "remote", "--url", pg_uri_b)
     run_cli("restore", bundle)
@@ -190,7 +190,7 @@ def test_spec_acceptance_non_empty_refused(svc, db, db_b, pg_uri_b, run_cli, tmp
 
 
 def test_spec_acceptance_secret_refused(svc, project, db, run_cli, tmp_path):
-    from assay.models import Citation
+    from evisay.models import Citation
 
     src = svc.add_source("ACME", "document", "Spec", "Only the owner can share", "spec.md")
     svc.propose_knowledge("ACME", "domain_rule", "Sharing", "Owners share", [Citation(src.id, "Only the owner can share")])
@@ -198,7 +198,7 @@ def test_spec_acceptance_secret_refused(svc, project, db, run_cli, tmp_path):
     config.set_secret("tracker_token", secret)
     with db.connect() as conn:  # a quote that carries the secret (it was stored before the secret was known)
         conn.execute("update citations set quote = quote || %s", (" " + secret,))
-    out = tmp_path / "x.assay"
+    out = tmp_path / "x.evisay"
     refused = run_cli("backup", "--all", "--out", out, ok=False)
     assert "citations.quote" in json.dumps(refused) and secret not in json.dumps(refused)
-    assert not list(tmp_path.glob("x.assay*"))
+    assert not list(tmp_path.glob("x.evisay*"))

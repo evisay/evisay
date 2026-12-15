@@ -1,7 +1,7 @@
 # Acme Notes demo — answer key
 
-**For people grading Assay, not for agents.** Never ingest this file, never point an agent at it. The
-app lives in its own repository (`assay-qa-helper/acme-notes-demo`); this key stays here so
+**For people grading Evisay, not for agents.** Never ingest this file, never point an agent at it. The
+app lives in its own repository (`evisay/acme-notes-demo`); this key stays here so
 nothing that checks the app can read it.
 
 Expected behaviour: `docs/notes.md` and `docs/sharing.md`; story ACME-12 (`youtrack-ACME-12.json`).
@@ -37,7 +37,7 @@ Not a finding: members cannot add notes (the add form is owner-only) — consist
 
 ## Knowledge check (Phase 4)
 
-Seeded in `plugin/tests/test_phase4_e2e.py` from `docs/sharing.md`; `assay kb check` reports exactly these:
+Seeded in `plugin/tests/test_phase4_e2e.py` from `docs/sharing.md`; `evisay kb check` reports exactly these:
 
 | Finding | What it is |
 |---|---|

@@ -1,4 +1,4 @@
-"""`assay ci prepare`: pick the knowledge database or a throwaway one, and configure Assay for a headless CI run."""
+"""`evisay ci prepare`: pick the knowledge database or a throwaway one, and configure Evisay for a headless CI run."""
 import itertools
 import json
 import os
@@ -7,10 +7,10 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from assay import ci, config, hooks, plugin_config
-from assay.service import Service
-from assay.storage import migrate
-from assay.storage.db import Database
+from evisay import ci, config, hooks, plugin_config
+from evisay.service import Service
+from evisay.storage import migrate
+from evisay.storage.db import Database
 
 _counter = itertools.count()
 REPO = "o/app.js"
@@ -21,7 +21,7 @@ OPTS = {"CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME", "CLAUDE_PLUGIN_OPTION_TRACKE
 def env_with(url=None, **extra):
     env = dict(OPTS)
     if url is not None:
-        env["ASSAY_DATABASE_URL"] = url
+        env["EVISAY_DATABASE_URL"] = url
     env.update(extra)
     return env
 
@@ -53,13 +53,13 @@ def prepare(env, tmp_path):
 
 def test_absent_url_is_throwaway(local, tmp_path):
     state = prepare(env_with(), tmp_path)
-    assert state["mode"] == "throwaway" and state["reason"] == "no ASSAY_DATABASE_URL"
+    assert state["mode"] == "throwaway" and state["reason"] == "no EVISAY_DATABASE_URL"
     assert not config.load().get("database_url")
 
 
 def test_empty_url_is_throwaway(local, tmp_path):
     state = prepare(env_with(url=""), tmp_path)
-    assert state["mode"] == "throwaway" and state["reason"] == "no ASSAY_DATABASE_URL"
+    assert state["mode"] == "throwaway" and state["reason"] == "no EVISAY_DATABASE_URL"
 
 
 def test_unreachable_url_is_throwaway_with_redacted_reason(local, tmp_path, monkeypatch, capsys):
@@ -76,21 +76,21 @@ def test_unreachable_url_is_throwaway_with_redacted_reason(local, tmp_path, monk
 @pytest.mark.parametrize("message, category", [
     ('connection to server at "db.corp.example" (10.0.0.5), port 5432 failed: timeout expired', "timeout"),
     ('connection to server at "db.corp.example" (10.0.0.5), port 5432 failed: FATAL:  password authentication '
-     'failed for user "assay_admin"', "authentication failed"),
+     'failed for user "evisay_admin"', "authentication failed"),
     ('connection to server at "db.corp.example" (10.0.0.5), port 5432 failed: Connection refused',
      "connection refused"),
     ('could not translate host name "db.corp.example" to address: nodename nor servname provided', "unreachable"),
 ])
 def test_unreachable_reason_is_a_short_category(local, tmp_path, monkeypatch, capsys, message, category):
-    from assay.storage import db as dbmod
+    from evisay.storage import db as dbmod
 
     def boom(*a, **k):
-        raise dbmod.Unavailable(f"database unreachable: {message}; run /assay:setup")
+        raise dbmod.Unavailable(f"database unreachable: {message}; run /evisay:setup")
 
     monkeypatch.setattr(dbmod.Database, "open", boom)
-    state = prepare(env_with(url="postgresql://assay_admin:pw@db.corp.example/x"), tmp_path)
+    state = prepare(env_with(url="postgresql://evisay_admin:pw@db.corp.example/x"), tmp_path)
     assert state["reason"] == f"database not reachable: {category}"
-    assert "db.corp.example" not in ci.state_file().read_text() and "assay_admin" not in state["reason"]
+    assert "db.corp.example" not in ci.state_file().read_text() and "evisay_admin" not in state["reason"]
     assert "db.corp.example" in capsys.readouterr().err
 
 
@@ -147,7 +147,7 @@ def test_knowledge_mode_does_not_overwrite_shared_settings(qa_home, remote, tmp_
 
 
 def test_knowledge_mode_stores_token_under_the_shared_alias(qa_home, remote, tmp_path):
-    from assay import secrets
+    from evisay import secrets
 
     shared = Service.for_local_user(Database.open({"database_url": remote}), "t")
     shared.create_project("ACME", "Acme", {"tracker": {"type": "youtrack", "access": "api",
@@ -165,7 +165,7 @@ def test_throwaway_clears_a_stale_shared_url(local, tmp_path):
 
 
 def test_empty_shared_database_is_throwaway_under_ci(local, pg_uri_b, tmp_path, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     name = f"ciprep_empty_{next(_counter)}"
     with psycopg.connect(pg_uri_b, autocommit=True) as conn:
         conn.execute(f"create database {name}")
@@ -187,7 +187,7 @@ def test_throwaway_writes_repo_into_project(local, tmp_path):
 
 
 def test_missing_project_key_fails_naming_variable(local, tmp_path):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     env = {k: v for k, v in OPTS.items() if "PROJECT_KEY" not in k}
     with pytest.raises(Invalid) as exc:
@@ -202,7 +202,7 @@ def test_missing_project_key_fails_naming_variable(local, tmp_path):
 
 
 def test_prepare_creates_the_tmp_dir(local, tmp_path):
-    from assay import paths
+    from evisay import paths
 
     prepare(env_with(), tmp_path)
     assert paths.tmp_dir().is_dir()
@@ -242,7 +242,7 @@ def test_cli_prepare_missing_setting_fails(local, tmp_path, run_cli, monkeypatch
 
 
 def test_ci_marker_skips_bootstrap_and_apply(qa_home, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     assert plugin_config.bootstrap_needed() is False
     calls = []
     monkeypatch.setattr(plugin_config, "save_options", lambda o: calls.append("save"))

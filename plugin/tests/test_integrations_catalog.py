@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import integrations, trackers
-from assay.errors import Invalid
+from evisay import integrations, trackers
+from evisay.errors import Invalid
 
 
 def test_catalog_schema():

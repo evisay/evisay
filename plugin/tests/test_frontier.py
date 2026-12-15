@@ -2,8 +2,8 @@ import threading
 
 import pytest
 
-from assay.errors import NotApproved
-from assay.service.frontier import normalise_locator
+from evisay.errors import NotApproved
+from evisay.service.frontier import normalise_locator
 
 BASE = "https://app.local"
 
@@ -36,7 +36,7 @@ def test_outside_origin_is_off_limits(svc, active):
 
 
 def test_concurrent_claims_never_overlap(svc, active, db):
-    from assay.service import Service
+    from evisay.service import Service
     for i in range(10):
         svc.add_frontier(active.id, f"/p{i}", f"p{i}")
     results, errors = [], []

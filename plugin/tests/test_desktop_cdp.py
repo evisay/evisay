@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from assay import browser_sessions
+from evisay import browser_sessions
 
 FAKE_APP = '''#!{py}
 import http.server, json, sys

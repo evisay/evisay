@@ -8,18 +8,18 @@ import uuid
 
 import pytest
 
-from assay.bundle import staging
-from assay.bundle.backup import backup
-from assay.bundle.merge_plan import Plan, PlanRow, build_plan, resolve_mapping
-from assay.bundle.restore import restore
-from assay.errors import Invalid
-from assay.storage import registry
+from evisay.bundle import staging
+from evisay.bundle.backup import backup
+from evisay.bundle.merge_plan import Plan, PlanRow, build_plan, resolve_mapping
+from evisay.bundle.restore import restore
+from evisay.errors import Invalid
+from evisay.storage import registry
 
 
 @pytest.fixture
 def svc_b(db_b):
     """A Service on server B: the source database the bundles come from."""
-    from assay.service import Service
+    from evisay.service import Service
 
     return Service.for_local_user(db_b, "tester")
 
@@ -28,7 +28,7 @@ def svc_b(db_b):
 def _no_leftover_schemas(db):
     yield
     with db.connect() as conn:
-        for r in conn.execute(r"select nspname from pg_namespace where nspname like 'assay\_import\_%'").fetchall():
+        for r in conn.execute(r"select nspname from pg_namespace where nspname like 'evisay\_import\_%'").fetchall():
             conn.execute(f'drop schema "{r["nspname"]}" cascade')
         conn.commit()
 
@@ -56,7 +56,7 @@ def _populate(svc, db, key):
     return pid
 
 
-def make_bundle(svc_src, tmp_path, key="ACME", name="bundle.assay"):
+def make_bundle(svc_src, tmp_path, key="ACME", name="bundle.evisay"):
     """A bundle of one fully populated project `key`, from the source service's database."""
     _populate(svc_src, svc_src.db, key)
     out = tmp_path / name
@@ -154,7 +154,7 @@ def test_same_db_merge_gets_fresh_uuids(db, svc, tmp_path):
     old = _populate(svc, db, "OLD")
     svc.create_project("TARGET", "Target", {})
     target = _pid(db, "TARGET")
-    out = tmp_path / "old.assay"
+    out = tmp_path / "old.evisay"
     backup(svc, out, ["OLD"], False)
     plan, staged = _plan(db, out, {"OLD": "TARGET"})
 
@@ -261,7 +261,7 @@ def test_unmapped_project_refused(db, svc, svc_b, tmp_path):
 def test_into_project_needs_a_one_project_bundle(db, svc, svc_b, tmp_path):
     _populate(svc_b, svc_b.db, "ONE")
     _populate(svc_b, svc_b.db, "TWO")
-    out = tmp_path / "two.assay"
+    out = tmp_path / "two.evisay"
     backup(svc_b, out, ["ONE", "TWO"], False)
     with db.connect() as conn:
         st = staging.stage(conn, out)
@@ -269,7 +269,7 @@ def test_into_project_needs_a_one_project_bundle(db, svc, svc_b, tmp_path):
             resolve_mapping(st, into_project="ACME")
         assert resolve_mapping(st, maps={"ONE": "new", "TWO": "new"}) == {"ONE": "new", "TWO": "new"}
         conn.rollback()
-    file = tmp_path / "one.assay"
+    file = tmp_path / "one.evisay"
     backup(svc_b, file, ["ONE"], False)
     with db.connect() as conn:
         st = staging.stage(conn, file)
@@ -280,7 +280,7 @@ def test_into_project_needs_a_one_project_bundle(db, svc, svc_b, tmp_path):
 def test_every_uuid_reference_is_rewritten(db):
     """Guard: a uuid column with no foreign key is a row identity, a polymorphic reference the remap rewrites, or
     one of the known non-references. A new one must be classified here."""
-    from assay.bundle import merge_plan
+    from evisay.bundle import merge_plan
 
     # project uids name a project across databases (the import_id columns have a foreign key since 0035)
     not_refs = {("projects", "uid"), ("imports", "source_project_uid")}
@@ -326,7 +326,7 @@ def _insert(svc, table, **vals):
 
 
 def _bundle(svc, tmp_path, keys):
-    out = tmp_path / "b.assay"
+    out = tmp_path / "b.evisay"
     return out, backup(svc, out, keys, False)
 
 
@@ -496,7 +496,7 @@ def test_exploration_area_ids_follow_a_fresh_uuid(db, svc, tmp_path):
 
 def test_every_jsonb_column_is_classified(db):
     """Guard: a jsonb column may hold ids the remap must rewrite; each one is listed or known to hold none."""
-    from assay.bundle import merge_plan
+    from evisay.bundle import merge_plan
 
     with db.connect() as conn:
         rows = conn.execute("""select c.table_name t, c.column_name c from information_schema.columns c

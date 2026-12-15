@@ -32,7 +32,7 @@ failing or mismatching step this is part of the failure evidence.
 ## Choosing elements
 
 Prefer accessible name or label, then test id, then role with visible text, then CSS. Use
-knowledge items of type `locator` and `flow` (`assay kb list --type locator`) when they exist; when
+knowledge items of type `locator` and `flow` (`evisay kb list --type locator`) when they exist; when
 one no longer matches the page, record an observation ("locator drift: …") instead of silently
 working around it.
 

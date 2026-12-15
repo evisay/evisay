@@ -13,12 +13,12 @@ catalog are `known`: read their own tool list before the first call, and never g
   return. Usually `custom_preconds` holds preconditions, `custom_steps_separated` holds the steps as
   `[{content, expected}]` with the steps template, and `refs` holds References. Never invent a field name; an unknown
   one is an error.
-- Status ids: `get_statuses`. Map the status names from `assay tm results` (`passed`, `failed`, `blocked`, or the
+- Status ids: `get_statuses`. Map the status names from `evisay tm results` (`passed`, `failed`, `blocked`, or the
   project's `test_management.statuses`) to their ids.
 
 ## Contract operations
 - Create test: `add_case {section_id, title, fields: {template_id, custom_preconds, custom_steps_separated, refs}}`, then
-  `assay tm link --tool testrail --kind test --assay <KEY> --tool-key C<id> --version <N>`.
+  `evisay tm link --tool testrail --kind test --evisay <KEY> --tool-key C<id> --version <N>`.
 - Update test: `update_case {case_id: "C<id>", fields: {...}}` through the existing link. Steps are replaced in full by
   sending the whole `custom_steps_separated` list.
 - Story link: the story key goes into `refs` (comma-separated). Keep keys already there: read the case with `get_case`
@@ -26,9 +26,9 @@ catalog are `known`: read their own tool list before the first call, and never g
 - Sets and plans: not available through this server (a case lives in one suite, and no tool creates a test plan).
   The preview says so; publish the tests, and a plan's execution as a run.
 - Execution: `mutate_run {payload: {action: "create", project_id, suite_id?, name, description, case_ids: [ids]}}`, then
-  `assay tm link --tool testrail --kind execution --assay <EKEY> --tool-key R<id>`. A republish after a rerun updates
+  `evisay tm link --tool testrail --kind execution --evisay <EKEY> --tool-key R<id>`. A republish after a rerun updates
   that run (`action: "update", run_id`) and adds new results to it.
-- Results: `assay tm results --execution <EKEY> --format testrail --out <file>` writes `results` (`case_id`, status name,
+- Results: `evisay tm results --execution <EKEY> --format testrail --out <file>` writes `results` (`case_id`, status name,
   comment) and `attachments` (`case_id`, `path`). This file holds no evidence bytes, so read it. Send
   `add_results_for_cases {run_id, results: [{case_id, status_id, comment}]}` with the status ids from `get_statuses`.
   `not_run` items are not in the file: they stay Untested.
@@ -44,7 +44,7 @@ catalog are `known`: read their own tool list before the first call, and never g
 
 ## Reading tests (import and sync)
 
-Assay's own code makes these read calls (assay:test-sync); in the carried way you make exactly the calls it names
+Evisay's own code makes these read calls (evisay:test-sync); in the carried way you make exactly the calls it names
 and save each answer unchanged.
 
 - `query_project {payload: {action: "one", project_id}}` → the project and its `suite_mode`.

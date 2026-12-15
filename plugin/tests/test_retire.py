@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from assay.errors import Invalid
+from evisay.errors import Invalid
 
 RULE = "A notebook title may not be longer than 80 characters and may not be empty when saving a notebook"
 

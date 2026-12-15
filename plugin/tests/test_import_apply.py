@@ -6,17 +6,17 @@ import json
 import psycopg
 import pytest
 
-from assay.bundle import importer, merge_apply
-from assay.bundle.restore import restore
-from assay.errors import Invalid, NotFound
-from assay.storage import registry
+from evisay.bundle import importer, merge_apply
+from evisay.bundle.restore import restore
+from evisay.errors import Invalid, NotFound
+from evisay.storage import registry
 from tests.test_merge_plan import (_insert, _mk, _no_leftover_schemas, _pid, _plan, _public_digest,  # noqa: F401
                                    make_bundle, svc_b)
 from tests.test_merge_plan_knowledge import _file, _item, _pid_of, _question, _rev, _test
 
 
 def _sha(file):
-    from assay.bundle.staging import _file_sha
+    from evisay.bundle.staging import _file_sha
 
     return _file_sha(file)
 
@@ -35,7 +35,7 @@ def _digest(db):
 def _schemas(db):
     with db.connect() as conn:
         return [r["nspname"] for r in conn.execute(
-            r"select nspname from pg_namespace where nspname like 'assay\_import\_%'")]
+            r"select nspname from pg_namespace where nspname like 'evisay\_import\_%'")]
 
 
 def _counts(db, pid) -> dict[str, int]:
@@ -106,7 +106,7 @@ def test_reimport_is_noop(db, svc, svc_b, tmp_path):
     assert _digest(db) == before
 
     # mapped to 'new' twice: the second run finds the project the first one created, and creates no other
-    other = make_bundle(svc_b, tmp_path, key="BETA", name="beta.assay")
+    other = make_bundle(svc_b, tmp_path, key="BETA", name="beta.evisay")
     assert _project(importer.import_bundle(svc, other, {"BETA": "new"}, False, None), "BETA")["status"] == "applied"
     before = _digest(db)
     p = _project(importer.import_bundle(svc, other, {"BETA": "new"}, False, None), "BETA")
@@ -118,7 +118,7 @@ def test_reimport_is_noop(db, svc, svc_b, tmp_path):
 def _two_projects(svc_b, tmp_path):
     for key in ("ACME", "BETA"):
         _item(svc_b, _mk(svc_b, key), f"{key} rule", f"a rule only {key} has")
-    return _file(svc_b, tmp_path, ["ACME", "BETA"], "two.assay")
+    return _file(svc_b, tmp_path, ["ACME", "BETA"], "two.evisay")
 
 
 def test_two_bundle_projects_into_one_target(db, svc, svc_b, tmp_path):
@@ -144,7 +144,7 @@ def test_carried_import_history_never_counts_as_imported(db, svc, svc_b, tmp_pat
     """An imports row that arrived with an earlier import (the source's history) never makes a bundle look applied."""
     src = _mk(svc_b, "SHOP")
     _item(svc_b, src, "Coupons", "two coupons per order")
-    file = _file(svc_b, tmp_path, ["SHOP"], "shop.assay")
+    file = _file(svc_b, tmp_path, ["SHOP"], "shop.evisay")
     tgt = _mk(svc, "WEBSHOP")
     with svc_b.db.connect() as conn:
         uid = conn.execute("select uid from projects where key = 'SHOP'").fetchone()["uid"]
@@ -267,7 +267,7 @@ def test_aliases_written_and_resolve(db, svc, svc_b, tmp_path):
     _test(svc, tgt, "WEBSHOP-T1", 1, "Log in with a password", [("enter the password", "logged in")])
     _insert(svc, "artifacts", project_id=tgt, kind="note", key="WEBSHOP-D1", seq=1)
 
-    file = _file(svc_b, tmp_path, ["SHOP"], "shop.assay")
+    file = _file(svc_b, tmp_path, ["SHOP"], "shop.evisay")
     result = importer.import_bundle(svc, file, {"SHOP": "WEBSHOP"}, dry_run=False, decisions_path=None)
     p = _project(result, "SHOP")
     assert {(r["kind"], r["old_key"], r["new_key"]) for r in p["renumbered"]} == {
@@ -292,7 +292,7 @@ def _renumbered_source(svc, svc_b, tmp_path):
     t = _test(svc_b, src, "SHOP-T1", 1, "Pay by card", [("pay", "paid")])
     tgt = _mk(svc, "WEBSHOP")
     _test(svc, tgt, "WEBSHOP-T1", 1, "Log in with a password", [("enter the password", "logged in")])
-    first = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.assay"), {"SHOP": "WEBSHOP"},
+    first = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.evisay"), {"SHOP": "WEBSHOP"},
                                    False, None)
     assert _project(first, "SHOP")["renumbered"] == [{"kind": "test", "old_key": "SHOP-T1", "new_key": "WEBSHOP-T2"}]
     return src, tgt, t
@@ -301,7 +301,7 @@ def _renumbered_source(svc, svc_b, tmp_path):
 def test_later_bundle_renumbered_rows_already_present(db, svc, svc_b, tmp_path):
     src, _tgt, t = _renumbered_source(svc, svc_b, tmp_path)
     item, _ = _item(svc_b, src, "Returns", "returns are accepted for thirty days after delivery")
-    file = _file(svc_b, tmp_path, ["SHOP"], "second.assay")
+    file = _file(svc_b, tmp_path, ["SHOP"], "second.evisay")
     p = _project(importer.import_bundle(svc, file, {"SHOP": "WEBSHOP"}, True, None), "SHOP")
     assert p["conflicts"] == [] and p["renumbered"] == []
     assert p["tables"]["tests"] == {"already_present": 1}
@@ -319,7 +319,7 @@ def test_take_incoming_never_rewrites_keys(db, svc, svc_b, tmp_path):
     with svc_b.db.connect() as conn:
         conn.execute("update tests set origin = 'exploration' where id = %s", (t,))
         conn.commit()
-    file = _file(svc_b, tmp_path, ["SHOP"], "second.assay")
+    file = _file(svc_b, tmp_path, ["SHOP"], "second.evisay")
     conflicts = _project(importer.import_bundle(svc, file, {"SHOP": "WEBSHOP"}, True, None), "SHOP")["conflicts"]
     assert [(c["table"], c["row"], c["columns"]) for c in conflicts] == [("tests", t, ["origin"])]
     dec = _decisions(tmp_path, file, {conflicts[0]["id"]: "take_incoming"})
@@ -339,7 +339,7 @@ def _reworded(svc, svc_b):
 
 def test_marks_written_with_import_origin(db, svc, svc_b, tmp_path):
     tgt, _src, t_item, a = _reworded(svc, svc_b)
-    result = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "shop.assay"), {"SHOP": "ACME"},
+    result = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "shop.evisay"), {"SHOP": "ACME"},
                                     dry_run=False, decisions_path=None)
     assert _project(result, "SHOP")["marks"] == 1
     with db.connect() as conn:
@@ -354,12 +354,12 @@ def test_marks_written_with_import_origin(db, svc, svc_b, tmp_path):
 
 def test_dismissed_mark_not_recreated_on_reimport_of_new_bundle(db, svc, svc_b, tmp_path):
     tgt, src, t_item, a = _reworded(svc, svc_b)
-    importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.assay"), {"SHOP": "ACME"}, False, None)
+    importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.evisay"), {"SHOP": "ACME"}, False, None)
     mark = svc.list_pair_marks("ACME")[0]
     svc.dismiss_pair_mark(mark["id"], "not the same rule")
     # the source moves on: a later bundle, another sha, still carrying the item that was marked
     _item(svc_b, src, "Returns", "returns are accepted for thirty days after delivery")
-    result = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "second.assay"), {"SHOP": "ACME"},
+    result = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "second.evisay"), {"SHOP": "ACME"},
                                     False, None)
     assert _project(result, "SHOP")["status"] == "applied"
     with db.connect() as conn:
@@ -376,7 +376,7 @@ def test_import_into_archived_project_refused(db, svc, svc_b, tmp_path):
     _mk(svc, "WEBSHOP")
     svc.archive_project("WEBSHOP", "frozen for audit")
     before = _digest(db)
-    msg = "project WEBSHOP is archived (frozen for audit); unarchive it with: assay project unarchive WEBSHOP"
+    msg = "project WEBSHOP is archived (frozen for audit); unarchive it with: evisay project unarchive WEBSHOP"
     for dry in (False, True):
         with pytest.raises(Invalid) as e:
             importer.import_bundle(svc, file, {"SHOP": "WEBSHOP"}, dry_run=dry, decisions_path=None)
@@ -387,7 +387,7 @@ def test_import_into_archived_project_refused(db, svc, svc_b, tmp_path):
 def test_interrupted_between_projects(db, svc, svc_b, tmp_path, monkeypatch):
     for key in ("ACME", "BETA"):
         _item(svc_b, _mk(svc_b, key), f"{key} rule", f"a rule only {key} has")
-    file = _file(svc_b, tmp_path, ["ACME", "BETA"], "two.assay")
+    file = _file(svc_b, tmp_path, ["ACME", "BETA"], "two.evisay")
     real = merge_apply.apply_plan
 
     def boom(*args, **kwargs):
@@ -455,7 +455,7 @@ def test_any_failure_in_a_later_project_keeps_the_committed_list(db, svc, svc_b,
 def test_bundle_changed_mid_run_refused(db, svc, svc_b, tmp_path, monkeypatch):
     from dataclasses import replace
 
-    from assay.bundle import staging
+    from evisay.bundle import staging
 
     file = _two_projects(svc_b, tmp_path)
     real, calls = staging.stage, []
@@ -488,10 +488,10 @@ def test_cross_project_ref_follows_the_fresh_id(db, svc, svc_b, tmp_path):
     here (in WEBSHOP), so it comes in with a fresh id; ACME's ref must point at that new row, not at WEBSHOP's."""
     _a, b, a_item, b_item = _cross_project_bundle(svc_b)
     _mk(svc, "WEBSHOP")
-    first = _file(svc_b, tmp_path, ["ACME", "BETA"], "first.assay")
+    first = _file(svc_b, tmp_path, ["ACME", "BETA"], "first.evisay")
     importer.import_bundle(svc, first, {"ACME": "WEBSHOP", "BETA": "WEBSHOP"}, False, None)
     _item(svc_b, b, "BETA later", "a later rule")
-    second = _file(svc_b, tmp_path, ["ACME", "BETA"], "second.assay")
+    second = _file(svc_b, tmp_path, ["ACME", "BETA"], "second.evisay")
     result = importer.import_bundle(svc, second, {"ACME": "new", "BETA": "new"}, False, None)
     assert [p["status"] for p in result["projects"]] == ["applied", "applied"]
     with db.connect() as conn:
@@ -517,7 +517,7 @@ def test_import_artifacts_keep_counts_and_capped_rows(db, svc, svc_b, tmp_path, 
     for seq in (1, 2, 3):
         _insert(svc_b, "tests", project_id=src, key=f"ACME-T{seq}", seq=seq, origin="story")
     web = _mk(svc, "WEBSHOP")
-    file = _file(svc_b, tmp_path, ["ACME"], "acme.assay")
+    file = _file(svc_b, tmp_path, ["ACME"], "acme.evisay")
     dry = importer.import_bundle(svc, file, {"ACME": "WEBSHOP"}, True, None)
     done = importer.import_bundle(svc, file, {"ACME": "WEBSHOP"}, False, None)
     assert dry["projects"][0]["tables"]["tests"] == {"create": 3}
@@ -532,7 +532,7 @@ def test_import_artifacts_keep_counts_and_capped_rows(db, svc, svc_b, tmp_path, 
 def test_preview_ids_are_the_applied_ids(db, svc, svc_b, tmp_path):
     """Fresh ids are deterministic: the preview's planned ids are the ids the import writes."""
     _item(svc_b, _mk(svc_b, "ACME"), "Coupons", "two coupons per order")
-    file = _file(svc_b, tmp_path, ["ACME"], "acme.assay")
+    file = _file(svc_b, tmp_path, ["ACME"], "acme.evisay")
     restore(svc, file)  # its rows exist here, in ACME: into WEBSHOP they get fresh ids
     web = _mk(svc, "WEBSHOP")
     plan, _staged = _plan(db, file, {"ACME": "WEBSHOP"})
@@ -551,7 +551,7 @@ def test_cross_project_foreign_key_applies_the_referenced_project_first(db, svc,
     t = _test(svc_b, b, "BETA-T1", 1, "Pay by card", [("pay", "paid")])
     s = _insert(svc_b, "test_sets", project_id=a, key="ACME-S1", seq=1, created_by=svc_b.actor.id)
     _insert(svc_b, "test_set_members", set_id=s["id"], test_id=t, added_by=svc_b.actor.id)
-    file = _file(svc_b, tmp_path, ["ACME", "BETA"], "two.assay")
+    file = _file(svc_b, tmp_path, ["ACME", "BETA"], "two.evisay")
     restore(svc, file)  # both exist here already: into new projects every row gets a fresh id
     svc.archive_project("ACME", "old")
     svc.archive_project("BETA", "old")
@@ -572,7 +572,7 @@ def test_cross_project_foreign_key_cycle_refused(db, svc, svc_b, tmp_path):
     for pid, key, test in ((a, "ACME-S1", tb), (b, "BETA-S1", ta)):
         s = _insert(svc_b, "test_sets", project_id=pid, key=key, seq=1, created_by=svc_b.actor.id)
         _insert(svc_b, "test_set_members", set_id=s["id"], test_id=test, added_by=svc_b.actor.id)
-    file = _file(svc_b, tmp_path, ["ACME", "BETA"], "two.assay")
+    file = _file(svc_b, tmp_path, ["ACME", "BETA"], "two.evisay")
     before = _digest(db)
     with pytest.raises(Invalid, match="point at each other"):
         importer.import_bundle(svc, file, {"ACME": "new", "BETA": "new"}, False, None)
@@ -586,7 +586,7 @@ def test_concurrent_import_skipped_inside_the_transaction(db, svc, svc_b, tmp_pa
     importer.import_bundle(svc, file, {"ACME": "new", "BETA": "new"}, False, None)
     with db.connect() as conn:  # undo BETA only, as if the other run had imported just ACME
         beta = conn.execute("select id from projects where key = 'BETA'").fetchone()["id"]
-        conn.execute("set local assay.bypass_guards = 'on'")
+        conn.execute("set local evisay.bypass_guards = 'on'")
         conn.execute("delete from artifact_versions where artifact_id in (select id from artifacts "
                      "where project_id = %s)", (beta,))
         for t in ("artifacts", "imports", "knowledge_revisions", "knowledge_items", "projects"):
@@ -620,7 +620,7 @@ def test_dry_run_changes_nothing_but_the_preview(db, svc, svc_b, tmp_path):
     _insert(svc_b, "knowledge_revisions", item_id=item["id"], version=1, title="Rita's rule", body="b",
             status="confirmed", author_id=rita)
     tgt = _mk(svc, "WEBSHOP")
-    file = _file(svc_b, tmp_path, ["SHOP"], "shop.assay")
+    file = _file(svc_b, tmp_path, ["SHOP"], "shop.evisay")
     before = _digest(db)
     result = importer.import_bundle(svc, file, {"SHOP": "WEBSHOP"}, dry_run=True, decisions_path=None)
     after = _digest(db)
@@ -640,7 +640,7 @@ def test_dry_run_changes_nothing_but_the_preview(db, svc, svc_b, tmp_path):
 def _shared(db, svc, svc_b, tmp_path):
     src = _mk(svc_b, "ACME")
     item, r1 = _item(svc_b, src, "Coupons stack", "Two coupons can be combined on one order.")
-    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.assay"))
+    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.evisay"))
     return item, r1
 
 
@@ -653,7 +653,7 @@ def test_fast_forward_appended_and_current(db, svc, svc_b, tmp_path):
     item, r1 = _shared(db, svc, svc_b, tmp_path)
     r2 = _rev(svc_b, item, 2, "Coupons stack", "At most two coupons per order.", supersedes=r1)
     _rev(svc_b, item, 3, "Coupons stack", "At most two coupons, never on sale items.", supersedes=r2)
-    importer.import_bundle(svc, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"}, False, None)
+    importer.import_bundle(svc, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"}, False, None)
     cur = _current(db, item)
     assert (cur["version"], cur["body"], cur["status"]) == (3, "At most two coupons, never on sale items.", "confirmed")
 
@@ -664,7 +664,7 @@ def test_diverged_confirmed_intermediate_never_current(db, svc, svc_b, tmp_path)
     s2 = _rev(svc_b, item, 2, "Coupons stack", "Source: two coupons per order.", supersedes=r1)  # confirmed
     s3 = _rev(svc_b, item, 3, "Coupons stack", "Source: three coupons per order.", supersedes=s2)
     q = _question(svc_b, _pid_of(svc_b, "ACME"), s2)
-    importer.import_bundle(svc, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"}, False, None)
+    importer.import_bundle(svc, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"}, False, None)
 
     cur = _current(db, item)
     assert (str(cur["id"]), cur["body"], cur["status"]) == (t2, "Target: one coupon per order.", "confirmed")
@@ -684,35 +684,35 @@ def test_diverged_confirmed_intermediate_never_current(db, svc, svc_b, tmp_path)
 def test_reimport_after_an_area_was_folded_is_a_no_op(db, svc, svc_b, tmp_path):
     """An incoming area folded onto a target area is not in the target; rows that point at it (a test's area event,
     which is append-only) must still compare equal to what the first import wrote, or a later bundle is refused."""
-    from assay.models import Step
+    from evisay.models import Step
 
     svc_b.create_project("SHOP", "Shop", {})
     area = svc_b.create_area("SHOP", "Check  Out")
     svc_b.draft_test("SHOP", "Pay", "", [Step("pay", "paid")], area_ref=area.key, story_ref="S-1")
     svc.create_project("WEBSHOP", "Web shop", {})
     target_area = svc.create_area("WEBSHOP", "check out")
-    first = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.assay"), {"SHOP": "WEBSHOP"}, False, None)
+    first = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.evisay"), {"SHOP": "WEBSHOP"}, False, None)
     assert _project(first, "SHOP")["status"] == "applied"
     svc_b.draft_test("SHOP", "Refund", "", [Step("refund", "refunded")], area_ref=area.key, story_ref="S-1")
-    later = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "later.assay"), {"SHOP": "WEBSHOP"}, False, None)
+    later = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "later.evisay"), {"SHOP": "WEBSHOP"}, False, None)
     p = _project(later, "SHOP")
     assert p["status"] == "applied" and p["tables"]["tests"] == {"already_present": 1, "create": 1}
     assert [t.key for t in svc.list_tests("WEBSHOP", area=target_area.key)] == ["WEBSHOP-T1", "WEBSHOP-T2"]
-    again = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "again.assay"), {"SHOP": "WEBSHOP"}, False, None)
+    again = importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "again.evisay"), {"SHOP": "WEBSHOP"}, False, None)
     assert "create" not in _project(again, "SHOP")["counts"]
 
 
 def test_row_pointing_at_a_folded_area_with_another_changed_column_is_still_refused(db, svc, svc_b, tmp_path):
     """The provisional refusal is only lifted when the folded area explains the difference."""
-    from assay.models import Step
+    from evisay.models import Step
 
     svc_b.create_project("SHOP", "Shop", {})
     area = svc_b.create_area("SHOP", "Check  Out")
     svc_b.draft_test("SHOP", "Pay", "", [Step("pay", "paid")], area_ref=area.key, story_ref="S-1")
     svc.create_project("WEBSHOP", "Web shop", {})
     svc.create_area("WEBSHOP", "check out")
-    importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.assay"), {"SHOP": "WEBSHOP"}, False, None)
+    importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "first.evisay"), {"SHOP": "WEBSHOP"}, False, None)
     with db.connect() as conn:
         conn.execute("update test_area_events set action = 'removed'")  # another content column now differs
     with pytest.raises(Invalid, match="refusing the import.*test_area_events.*action"):
-        importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "again.assay"), {"SHOP": "WEBSHOP"}, False, None)
+        importer.import_bundle(svc, _file(svc_b, tmp_path, ["SHOP"], "again.evisay"), {"SHOP": "WEBSHOP"}, False, None)

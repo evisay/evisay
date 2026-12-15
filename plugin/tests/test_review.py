@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Conflict
-from assay.models import Citation, Step
+from evisay.errors import Conflict
+from evisay.models import Citation, Step
 
 
 @pytest.fixture

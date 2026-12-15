@@ -1,12 +1,12 @@
-# Assay
+# Evisay
 
 **The QA engineer's AI partner that learns your product, proves what it tested, and never decides for you.**
 
-[![CI](https://github.com/assay-qa-helper/assay-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/assay-qa-helper/assay-qa/actions/workflows/ci.yml)
+[![CI](https://github.com/evisay/evisay/actions/workflows/ci.yml/badge.svg)](https://github.com/evisay/evisay/actions/workflows/ci.yml)
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE)
 ![Free](https://img.shields.io/badge/price-free-brightgreen)
 
-Assay is a free plugin for Claude Code. You talk to it in plain language — "analyse ACME-12", "explore the sharing
+Evisay is a free plugin for Claude Code. You talk to it in plain language — "analyse ACME-12", "explore the sharing
 dialog", "check PR 45" — and it does the slow parts of QA: reads the story and the docs, explores the app, designs
 and reviews test cases, runs them in a real browser or desktop app, and reviews pull requests against the story.
 
@@ -21,11 +21,11 @@ What makes it different from asking a chatbot to "write some tests":
 - **You decide.** Knowledge, tests, bugs, tracker writes and PR comments all wait for your yes. This is enforced by
   hooks, not by good intentions: a helper agent cannot approve its own work.
 - **Your data stays yours.** Tests, runs, evidence and knowledge live in a database on your machine (or a
-  PostgreSQL you run). No Assay cloud, no account.
+  PostgreSQL you run). No Evisay cloud, no account.
 
 ## What you can ask it
 
-| You say | Assay does |
+| You say | Evisay does |
 |---|---|
 | "analyse ACME-12" | Reads the story from your tracker, checks it against what it knows, lists ambiguities and risks, opens questions |
 | "load docs from ./specs", "interview me about sharing" | Turns documents, Confluence pages and expert answers into sourced product rules you confirm |
@@ -39,13 +39,13 @@ What makes it different from asking a chatbot to "write some tests":
 | "publish ACME-T1 to Xray" | Sends approved tests and results to Xray, TestRail or Allure TestOps |
 | "import the tests from TestRail" | Brings your existing tests in from Xray, TestRail or Allure TestOps, linked and word for word; you map the tool's statuses and folders once |
 
-More: [Using Assay](docs/using-assay.md).
+More: [Using Evisay](docs/using-evisay.md).
 
 ## A look inside
 
-`assay ui` opens a local page in your own browser — served only on `127.0.0.1` — where you browse, review and
+`evisay ui` opens a local page in your own browser — served only on `127.0.0.1` — where you browse, review and
 decide. The screenshots below are from a real project: a notes web app and its Windows desktop client, explored and
-tested by Assay in one go.
+tested by Evisay in one go.
 
 **Tests, organised by area.** Search titles, steps and expected results; group by area, set or plan; see each test's
 version and last result.
@@ -69,7 +69,7 @@ and where the app did something else.
 
 ![A trial round: 19 runnable, 5 mismatch](docs/images/trial-rounds.png)
 
-**Questions instead of assumptions.** Where the app contradicts a confirmed rule, Assay asks — and shows the rule,
+**Questions instead of assumptions.** Where the app contradicts a confirmed rule, Evisay asks — and shows the rule,
 the run and the screenshots side by side. Your answer becomes knowledge, with its source.
 
 ![Questions with the contradicted rule and the evidence](docs/images/questions.png)
@@ -99,7 +99,7 @@ found, what you decided.
 
 ## See it on a real pull request
 
-Assay reviews a pull request against its story and posts one short comment — only what is wrong:
+Evisay reviews a pull request against its story and posts one short comment — only what is wrong:
 
 ```markdown
 ## ❌ Needs QA or changes — RND-915
@@ -115,21 +115,21 @@ Assay reviews a pull request against its story and posts one short comment — o
 **1.** PUT with `{"title": "   "}` returns 200 and saves an empty title; this commit removed the check (`server.py:253`)
 ```
 
-Developers can answer in the thread. Assay reads the replies on the next run — and even a reply from a trusted
+Developers can answer in the thread. Evisay reads the replies on the next run — and even a reply from a trusted
 teammate does not wave a finding away when the code says otherwise. See the review, the answered question and the
-re-review after a fix on the [demo pull request](https://github.com/assay-qa-helper/acme-notes-demo/pull/7).
+re-review after a fix on the [demo pull request](https://github.com/evisay/acme-notes-demo/pull/7).
 
 Run it by hand ("check PR 45") or on every pull request in CI — GitHub Actions, Azure Pipelines or GitLab CI. The check is
 advisory: it never blocks a merge. [PR check in CI →](docs/pr-check.md)
 
 ## Knowledge that does not rot
 
-Most QA tools forget everything between sessions. Assay treats product knowledge like code: sourced, reviewed,
+Most QA tools forget everything between sessions. Evisay treats product knowledge like code: sourced, reviewed,
 versioned and checked.
 
 - A story that changes behaviour gets a *planned* revision of the rule; it becomes current when the story ships.
 - Every change is a new revision; nothing is overwritten.
-- `assay kb check` flags duplicates, contradictions, rules whose source has a newer version, and tests that cite
+- `evisay kb check` flags duplicates, contradictions, rules whose source has a newer version, and tests that cite
   retired rules — for a person to resolve.
 - Parts of the app that changed are explored again.
 
@@ -146,7 +146,7 @@ versioned and checked.
 | **CI** | GitHub Actions, Azure Pipelines, GitLab CI — hosted or self-hosted runners |
 | **Test management** | Xray Cloud, TestRail, Allure TestOps, or another tool with an MCP server |
 | **Knowledge sources** | Markdown, text, CSV, HTML and Word files; Confluence pages; YouTrack articles |
-| **Database** | Built-in local PostgreSQL, or any PostgreSQL you run; verified `.assay` backups you can move and merge |
+| **Database** | Built-in local PostgreSQL, or any PostgreSQL you run; verified `.evisay` backups you can move and merge |
 | **Runs on** | macOS, Linux and Windows |
 
 Details and what is coming: [Integrations](docs/integrations.md).
@@ -156,33 +156,33 @@ Details and what is coming: [Integrations](docs/integrations.md).
 In Claude Code:
 
 ```
-/plugin marketplace add assay-qa-helper/assay-qa
-/plugin install assay@assay
+/plugin marketplace add evisay/evisay
+/plugin install evisay@evisay
 ```
 
 Answer the install questions (your tracker, browser driver, test environments), start a new session, then say
 "analyse <a story key>" — or, with no story at hand, "explore the app".
 
-Tokens and passwords never go into the chat: you store them yourself in a terminal with `assay secret set <alias>`,
-and Assay types them into login forms without showing them to the agent. Details: [Install](docs/install.md).
+Tokens and passwords never go into the chat: you store them yourself in a terminal with `evisay secret set <alias>`,
+and Evisay types them into login forms without showing them to the agent. Details: [Install](docs/install.md).
 
 **Just want to try it?** The [Acme Notes example](examples/acme-notes/README.md) is a small runnable app with known
-bugs, a half-done pull request and an answer key for grading what Assay finds.
+bugs, a half-done pull request and an answer key for grading what Evisay finds.
 
 ## Safe by default
 
 - Exploration looks but never deletes, pays, sends or invites; it refuses production unless you open it, and stops
   after 20 minutes or 40 pages.
-- Each role logs in once; Assay reuses the saved session and never sees the password.
-- Environment rules ("reserve dev1 first", "no runs 12:00–13:00") are kept by Assay and checked before every run.
+- Each role logs in once; Evisay reuses the saved session and never sees the password.
+- Environment rules ("reserve dev1 first", "no runs 12:00–13:00") are kept by Evisay and checked before every run.
 - The local UI never runs anything; it gives you the command to paste.
 
 ## Read more
 
-- [Using Assay](docs/using-assay.md) — stories, tests, runs, bugs, exploration, the local UI
-- [How knowledge grows](docs/how-knowledge-grows.md) — where Assay's knowledge comes from and how it stays current
+- [Using Evisay](docs/using-evisay.md) — stories, tests, runs, bugs, exploration, the local UI
+- [How knowledge grows](docs/how-knowledge-grows.md) — where Evisay's knowledge comes from and how it stays current
 - [PR check in CI](docs/pr-check.md) — the GitHub Action, the Azure Pipelines and GitLab CI templates, triggers, replies and verdicts
-- [Integrations](docs/integrations.md) — what Assay works with today, and what is coming
+- [Integrations](docs/integrations.md) — what Evisay works with today, and what is coming
 - [Install](docs/install.md) — prerequisites, setup, tokens
 - [Your data](docs/your-data.md) — where it lives, shared databases, backups, moving between machines
 - [Develop](docs/develop.md) — run the tests, contribute
@@ -190,9 +190,9 @@ bugs, a half-done pull request and an answer key for grading what Assay finds.
 
 ## Free, and fair source
 
-Assay is free to use, including at work. It is fair source under the
+Evisay is free to use, including at work. It is fair source under the
 [Functional Source License 1.1, Apache 2.0 future license](LICENSE) (FSL-1.1-ALv2): use, modify and share it for any
 purpose except offering a competing commercial product or service. Each release becomes Apache 2.0 two years after
 it is published.
 
-Something missing? [Open an issue](https://github.com/assay-qa-helper/assay-qa/issues).
+Something missing? [Open an issue](https://github.com/evisay/evisay/issues).

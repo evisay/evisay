@@ -1,6 +1,6 @@
 import copy
 
-from assay import repo_paths
+from evisay import repo_paths
 
 
 def _settings():

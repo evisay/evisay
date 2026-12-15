@@ -8,17 +8,17 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from assay import hooks
-from assay.bundle.backup import backup
-from assay.bundle.restore import restore
-from assay.errors import Invalid
-from assay.models import Citation, Step
-from assay.storage import registry
+from evisay import hooks
+from evisay.bundle.backup import backup
+from evisay.bundle.restore import restore
+from evisay.errors import Invalid
+from evisay.models import Citation, Step
+from evisay.storage import registry
 from test_restore import db_b_uri, svc_b  # noqa: F401  (fixtures: a second, empty database)
 
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
 NOTE = "replaced by SHOP"
-MSG = f"project ACME is archived ({NOTE}); unarchive it with: assay project unarchive ACME"
+MSG = f"project ACME is archived ({NOTE}); unarchive it with: evisay project unarchive ACME"
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_archived_project_reads_and_backup_work(svc, acme, tmp_path):
     svc.archive_project("ACME", NOTE)
     assert svc.get_test(acme["test"], 1).title == "Owner pays"
     svc.kb_check("ACME")
-    manifest = backup(svc, tmp_path / "acme.assay", ["ACME"], False)
+    manifest = backup(svc, tmp_path / "acme.evisay", ["ACME"], False)
     assert manifest["counts"]["tests"] == 1
 
 
@@ -173,27 +173,27 @@ def test_gates_deny_archive_for_subagents():
         return hooks.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": cmd}, **extra}, policy,
                                   lambda: None)
 
-    for cmd in ["assay project archive ACME --note x", "assay project unarchive ACME",
-                '"${CLAUDE_PLUGIN_ROOT}/bin/assay" project archive ACME --note x',
-                "assay mark dismiss M1", "assay mark close M1", "assay mark add A B",
-                "assay kb retire K1 --note x", "assay kb unretire K1"]:
+    for cmd in ["evisay project archive ACME --note x", "evisay project unarchive ACME",
+                '"${CLAUDE_PLUGIN_ROOT}/bin/evisay" project archive ACME --note x',
+                "evisay mark dismiss M1", "evisay mark close M1", "evisay mark add A B",
+                "evisay kb retire K1 --note x", "evisay kb unretire K1"]:
         assert not decide(cmd, **SUB).allow, cmd
-    assert decide("assay project list", **SUB).allow
+    assert decide("evisay project list", **SUB).allow
 
 
 def test_bypass_guards_only_in_allowed_modules():
     """Only these modules may switch the guards off (restore, and the import's apply step)."""
     allowed = {"bundle/restore.py", "bundle/merge_apply.py", "storage/db.py"}  # db.py only clears it per connection
-    root = Path(__file__).resolve().parents[1] / "assay"
+    root = Path(__file__).resolve().parents[1] / "evisay"
     found = {p.relative_to(root).as_posix() for p in root.rglob("*.py")
-             if "assay.bypass_guards" in p.read_text(encoding="utf-8")}
+             if "assay.bypass_guards" in p.read_text(encoding="utf-8")}  # the database's own setting name
     assert found <= allowed, found - allowed
     assert "bundle/restore.py" in found
 
 
 def test_restore_archived_project_roundtrip(svc, acme, tmp_path):
     svc.archive_project("ACME", NOTE)
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     backup(svc, out, ["ACME"], False)
     result = restore(svc, out, replace_project="ACME", confirm="ACME")
     assert result["replaced"] == "ACME"
@@ -206,7 +206,7 @@ def test_restore_archived_project_roundtrip(svc, acme, tmp_path):
 
 def test_restore_archived_project_into_empty_db(svc, acme, tmp_path, svc_b):
     svc.archive_project("ACME", NOTE)
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     backup(svc, out, ["ACME"], False)
     restore(svc_b, out)
     assert svc_b.get_project("ACME").archive_note == NOTE
@@ -226,7 +226,7 @@ def test_revision_for_retired_item_refused(svc, acme):
     # the retire service (and its refusal in the service layer) comes later; the trigger refuses on its own
     with pytest.raises(Invalid, match="is retired") as exc, svc.db.connect() as conn:
         conn.execute(copy, (item,))
-    assert str(exc.value) == f"knowledge item {item} is retired (merged); unretire it with: assay kb unretire {item}"
+    assert str(exc.value) == f"knowledge item {item} is retired (merged); unretire it with: evisay kb unretire {item}"
 
 
 def test_knowledge_current_excludes_retired(svc, acme):
@@ -240,6 +240,6 @@ def test_knowledge_current_excludes_retired(svc, acme):
 
 def test_session_level_bypass_in_the_environment_does_not_carry_into_a_connection(svc, acme, monkeypatch):
     svc.archive_project("ACME", NOTE)
-    monkeypatch.setenv("PGOPTIONS", "-c assay.bypass_guards=on")
+    monkeypatch.setenv("PGOPTIONS", "-c evisay.bypass_guards=on")
     with pytest.raises(Invalid, match="is archived"):
         WRITES["draft_test"](svc, acme)

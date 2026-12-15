@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from assay import integrations
-from assay.errors import Invalid
-from assay.tm import results
+from evisay import integrations
+from evisay.errors import Invalid
+from evisay.tm import results
 from test_tm_results import VERDICTS, world  # noqa: F401
 from test_tm_results_generic import STATUSES, _qase
 
@@ -17,12 +17,12 @@ LIMIT = 25 * 1024 * 1024
 
 
 def test_status_line_warns_about_missing_statuses_for_an_other_tool(qa_home, monkeypatch):
-    from assay import plugin_config
+    from evisay import plugin_config
 
     monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [("qase-mcp", "npx qase-mcp")])
     integrations.save_custom("test_management", "qase", "qase-mcp", {"create_test": "create_case"})
     line = integrations.status_line({"tool": "qase", "server": "qase-mcp", "statuses": {"pass": "Passed"}})
-    assert "statuses missing: fail, blocked" in line and "/assay:setup test-management" in line
+    assert "statuses missing: fail, blocked" in line and "/evisay:setup test-management" in line
     full = integrations.status_line({"tool": "qase", "server": "qase-mcp", "statuses": STATUSES})
     assert "missing" not in full
     assert "missing" not in integrations.status_line({"tool": "testrail"})  # catalog tools know their statuses

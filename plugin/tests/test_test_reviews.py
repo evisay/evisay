@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from assay.errors import Invalid, NotFound
-from assay.models import Step
+from evisay.errors import Invalid, NotFound
+from evisay.models import Step
 
 
 @pytest.fixture
@@ -109,7 +109,7 @@ def test_cli(run_cli, db, tmp_path):
     assert (row["test_key"], row["state"], row["note"]) == (key, "skipped", "said so")
     err = run_cli("test", "reviewed", key, "--agent-run", "not-a-run", ok=False)["error"]
     assert err["code"] in ("invalid", "not_found")
-    from assay.service import Service
+    from evisay.service import Service
 
     run_id = str(_reviewer_run(Service.for_local_user(db, "tester")).id)
     (row,) = run_cli("test", "reviewed", key, "--agent-run", run_id)["reviews"]

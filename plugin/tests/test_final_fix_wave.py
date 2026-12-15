@@ -2,9 +2,9 @@
 import pytest
 from conftest import pass_steps
 
-from assay import export_md
-from assay.models import Step
-from assay.ui import queries
+from evisay import export_md
+from evisay.models import Step
+from evisay.ui import queries
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def test_dispatch_on_closed_story_session_points_at_reopening(svc, proj, run_cli
     svc.close_session(s.key)
     err = run_cli("dispatch", "start", "test-reviewer", "ACME-12", "--project", "ACME", ok=False)
     msg = err["error"]["message"]
-    assert "--new" not in msg and "assay session init ACME-12 --flow" in msg
+    assert "--new" not in msg and "evisay session init ACME-12 --flow" in msg
     again = run_cli("session", "init", "ACME-12", "--project", "ACME", "--flow", "story", "--mode", "analysis")
     assert again["session"]["key"] == s.key and again["session"]["lifecycle"] == "open"
 

@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Conflict, Invalid
-from assay.models import Citation
+from evisay.errors import Conflict, Invalid
+from evisay.models import Citation
 
 UNICODE = "Fehler: „Notizbuch“ nicht gefunden\nПовторите попытку"
 

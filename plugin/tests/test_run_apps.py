@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from assay.models import Step
+from evisay.models import Step
 
 HOST_OS = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
 
@@ -62,7 +62,7 @@ def test_run_step_records_app(run_cli, svc, cross):
 
 
 def test_run_doc_shows_step_app(svc, cross):
-    from assay.export_md import _run_doc
+    from evisay.export_md import _run_doc
     run = svc.start_run(cross, 1, "dev1", method="manual")
     text = _run_doc(svc, run.id, datetime.now(timezone.utc), None)[1]
     assert "### Step 1: [client] Create notebook" in text and "### Step 2: Open shared" in text
@@ -78,7 +78,7 @@ def test_run_json_unchanged_without_apps(svc, project):
 
 
 def test_where_lines_say_address_system_and_driver():
-    from assay import apps
+    from evisay import apps
     assert apps.where_lines({
         "web": {"driver": "mcp", "machine_kind": "local", "os": "macos", "url": "https://acme.cool.com"},
         "sender": {"driver": "flaui", "machine_kind": "local", "os": "windows", "build": "4.2.0",
@@ -94,6 +94,6 @@ def test_where_lines_say_address_system_and_driver():
 
 def test_run_export_says_where_each_app_was(run_cli, svc, cross):
     run = run_cli("run", "start", cross, "--version", 1, "--env", "dev1", "--driver", "cli")["run"]
-    from assay import export_md
+    from evisay import export_md
     text = "\n".join(export_md.render(svc, "run", run["id"]).values())
     assert "- Where: " in text and "web: https://dev1.acme.test" in text

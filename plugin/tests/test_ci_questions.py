@@ -3,12 +3,12 @@ import json
 
 import httpx
 
-from assay import ci
+from evisay import ci
 
 from test_ci_publish import MARKER, TOKEN, TITLE, Fake, comment, pr_session, state  # noqa: F401
 from test_ci_outdated import Api, review
 
-QMARKER = "<!-- assay:pr-questions -->"
+QMARKER = "<!-- evisay:pr-questions -->"
 QUESTIONS = [{"id": "Q1", "text": "Is the limit 50 or 100?"}, {"id": "Q3", "text": "Who may unpin?\nOnly admins?"}]
 
 
@@ -36,18 +36,18 @@ def test_questions_comment_created_with_one_line_per_question(svc, pr_session, t
     assert len(posts) == 2
     review_body, questions_body = posts[0][2], posts[1][2]
     assert MARKER in review_body and QMARKER not in review_body
-    assert questions_body.startswith("### Assay — open questions\n")
+    assert questions_body.startswith("### Evisay — open questions\n")
     assert "**Question 1** Is the limit 50 or 100?" in questions_body
     assert "**Question 3** Who may unpin? Only admins?" in questions_body
-    assert "Reply here and include assay: to re-check." in questions_body
+    assert "Reply here and include evisay: to re-check." in questions_body
     assert questions_body.rstrip().endswith(QMARKER)
-    assert MARKER not in questions_body and "assay:findings" not in questions_body
+    assert MARKER not in questions_body and "evisay:findings" not in questions_body
     assert result["questions"]["state"] == "open" and result["questions"]["count"] == 2
 
 
 def test_questions_comment_edited_in_place(svc, pr_session, tmp_path):
     _save(svc, pr_session, QUESTIONS[:1])
-    fake = Fake([[comment(3, "old review\n" + MARKER), comment(4, "### Assay — open questions\n\n**Q1** old\n" + QMARKER)]])
+    fake = Fake([[comment(3, "old review\n" + MARKER), comment(4, "### Evisay — open questions\n\n**Q1** old\n" + QMARKER)]])
     ci.publish(svc, state(), TOKEN, tmp_path, transport=httpx.MockTransport(fake))
     patches = _bodies(fake, "PATCH")
     assert [p for _, p, _ in patches] == ["/repos/o/app/issues/comments/3", "/repos/o/app/issues/comments/4"]
@@ -57,11 +57,11 @@ def test_questions_comment_edited_in_place(svc, pr_session, tmp_path):
 
 def test_no_open_questions_edits_earlier_comment_to_all_answered(svc, pr_session, tmp_path):
     _save(svc, pr_session, [])
-    fake = Fake([[comment(3, "old review\n" + MARKER), comment(4, "### Assay — open questions\n\n**Q1** old\n" + QMARKER)]])
+    fake = Fake([[comment(3, "old review\n" + MARKER), comment(4, "### Evisay — open questions\n\n**Q1** old\n" + QMARKER)]])
     result = ci.publish(svc, state(), TOKEN, tmp_path, transport=httpx.MockTransport(fake))
     patches = _bodies(fake, "PATCH")
     assert patches[1][1] == "/repos/o/app/issues/comments/4"
-    assert patches[1][2].startswith("### Assay — open questions\n✅ All questions answered.")
+    assert patches[1][2].startswith("### Evisay — open questions\n✅ All questions answered.")
     assert patches[1][2].rstrip().endswith(QMARKER)
     assert result["questions"]["state"] == "answered"
 
@@ -82,7 +82,7 @@ def test_a_humans_questions_marker_comment_is_not_ours(svc, pr_session, tmp_path
 
 
 def test_could_not_complete_leaves_questions_alone(svc, project, tmp_path):
-    fake = Fake([[comment(4, "### Assay — open questions\n\n**Q1** old\n" + QMARKER)]])
+    fake = Fake([[comment(4, "### Evisay — open questions\n\n**Q1** old\n" + QMARKER)]])
     result = ci.publish(svc, state(), TOKEN, tmp_path, failure="timed out", transport=httpx.MockTransport(fake))
     assert result["questions"] is None
     assert [p for _, p, _ in _bodies(fake)] == ["/repos/o/app/issues/7/comments"]
@@ -110,22 +110,22 @@ def test_compact_review_verdict_status_carries_the_verdict_and_links_the_review(
 
 def test_parse_questions_round_trips():
     assert ci.parse_questions(ci.render_questions(QUESTIONS[:1])) == [{"id": "Q1", "text": "Is the limit 50 or 100?"}]
-    assert ci.parse_questions("### Assay — open questions\n✅ All questions answered.\n" + QMARKER) == []
+    assert ci.parse_questions("### Evisay — open questions\n✅ All questions answered.\n" + QMARKER) == []
 
 
 def test_questions_are_named_and_old_comments_still_parse():
     body = ci.render_questions([{"id": "Q3", "text": "Who unpins?"}])
     assert "**Question 3** Who unpins?" in body and "**Q3**" not in body
     assert "#" not in body.split("\n", 1)[1]  # GitHub would autolink "#3" to issue 3
-    hashed = "### Assay — open questions\n\n**Question #1** Limit 50 or 100?\n\n**Question 2** Who unpins?\n\n" + QMARKER
+    hashed = "### Evisay — open questions\n\n**Question #1** Limit 50 or 100?\n\n**Question 2** Who unpins?\n\n" + QMARKER
     assert ci.parse_questions(hashed) == [{"id": "Q1", "text": "Limit 50 or 100?"}, {"id": "Q2", "text": "Who unpins?"}]
-    old ="### Assay — open questions\n\n**Q1** Limit 50 or 100?\n\n**Q2** Who unpins?\n\n" + QMARKER
+    old ="### Evisay — open questions\n\n**Q1** Limit 50 or 100?\n\n**Q2** Who unpins?\n\n" + QMARKER
     assert ci.parse_questions(old) == [{"id": "Q1", "text": "Limit 50 or 100?"}, {"id": "Q2", "text": "Who unpins?"}]
 
 
 def test_outdated_ignores_the_questions_comment():
     questions = {"id": 9, "user": {"type": "Bot", "login": "github-actions[bot]"},
-                 "body": "### Assay — open questions\n\n**Q1** q\n\n" + QMARKER}
+                 "body": "### Evisay — open questions\n\n**Q1** q\n\n" + QMARKER}
     api = Api([questions, review()])
     api.run()
     assert not api.writes("/comments/9")
@@ -173,7 +173,7 @@ def test_answered_line_without_safe_link_or_login():
 def test_post_edits_to_all_answered_with_the_ticked_list(svc, pr_session, tmp_path):
     _save(svc, pr_session, [MIXED[0]])
     fake = Fake([[comment(3, "old review\n" + MARKER),
-                  comment(4, "### Assay — open questions\n\n**Question 1** Is re-pinning allowed?\n\n" + QMARKER)]])
+                  comment(4, "### Evisay — open questions\n\n**Question 1** Is re-pinning allowed?\n\n" + QMARKER)]])
     result = ci.publish(svc, state(), TOKEN, tmp_path, transport=httpx.MockTransport(fake))
     edited = [json.loads(b)["body"] for m, p, b in fake.calls if m == "PATCH" and p.endswith("/comments/4")][0]
     assert ci.QUESTIONS_ALL_ANSWERED in edited and f"[answered]({ANSWER}) by @dana" in edited

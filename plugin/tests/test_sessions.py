@@ -1,6 +1,6 @@
 import pytest
 
-from assay.errors import Conflict, Invalid, NotFound
+from evisay.errors import Conflict, Invalid, NotFound
 
 
 def test_init_is_idempotent(svc, project):
@@ -69,7 +69,7 @@ def test_cli_session_and_gate(run_cli):
 
 def test_concurrent_init_makes_one_session(svc, project, db):
     from concurrent.futures import ThreadPoolExecutor
-    from assay.service import Service
+    from evisay.service import Service
 
     def init(_):
         return Service.for_local_user(db, "tester").open_session("ACME", "ACME-12", "A", "analysis")
@@ -108,7 +108,7 @@ def test_init_new_flag_makes_second_session(svc, project):
 
 
 def test_reopen_recorded_in_timeline(svc, project):
-    from assay.ui import queries
+    from evisay.ui import queries
     svc.open_session("ACME", "ACME-12", "A", "analysis")
     svc.close_session("ACME-12")
     assert not [e for e in queries.session_page(svc, "ACME-W1")["timeline"] if e["kind"] == "reopened"]
@@ -143,7 +143,7 @@ def test_pr_check_names_story_in_body_and_ignores_unknown(svc, project):
     story = svc.open_session("ACME", "ACME-12", "A", "analysis")
     pr = svc.open_session("ACME", "acme/web#8", "pr", "pr", subject_kind="pr")
     svc.save_artifact("ACME", session=pr.key, kind="pr_check", title="PR check",
-                      body_md="## Assay PR check: Ready\n\n**Item:** ACME-12 - Share (feature)\n",
+                      body_md="## Evisay PR check: Ready\n\n**Item:** ACME-12 - Share (feature)\n",
                       data={"verdict": "Ready"})
     assert [str(r["to_id"]) for r in svc.refs_from("session", pr.id) if r["rel"] == "relates_to"] == [str(story.id)]
     pr2 = svc.open_session("ACME", "acme/web#9", "pr", "pr", subject_kind="pr")
@@ -264,12 +264,12 @@ def test_state_artifacts_read_view_and_write_refused(svc, project, run_cli, db):
     assert s.state["artifacts"] == {"analysis": "ACME-D2", "review": "ACME-D3"}
     err = run_cli("session", "set", "ACME-12", "--project", "ACME", "--base-version", 4,
                   "artifacts.analysis=src-9", ok=False)
-    assert "assay artifact save" in err["error"]["message"]
+    assert "evisay artifact save" in err["error"]["message"]
     run_cli("session", "set", "ACME-12", "--project", "ACME", "--base-version", 4, "artifacts=null", ok=False)
 
 
 def test_sessions_list_default_and_filters(svc, project, db):
-    from assay.service import Service
+    from evisay.service import Service
 
     open_s = svc.open_session("ACME", "ACME-1", "A", "analysis")
     done = svc.open_session("ACME", "ACME-2", "A", "analysis")

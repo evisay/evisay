@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Citation, Step
+from evisay.errors import Invalid
+from evisay.models import Citation, Step
 
 CONTROLS = [
     {"name": "Delivery option", "kind": "choice", "options": ["Standard", "Express", "Scheduled"],

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from assay.errors import Conflict, Invalid, NotApproved
-from assay.models import Step
+from evisay.errors import Conflict, Invalid, NotApproved
+from evisay.models import Step
 
 STEPS = [Step("Open a notebook as its owner", "Share button is visible"),
          Step("Share with member@example.test", "Member appears in the share list")]
@@ -123,7 +123,7 @@ def test_cli_area_test_and_accept_observed(run_cli, tmp_path):
 # ---------------------------------------------------------------- 6.0 fix wave
 
 def test_new_test_version_refuses_citing_a_retired_revision_or_another_projects(svc, project):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     steps = [Step("Open a notebook", "It opens")]
     r = svc.propose_knowledge("ACME", "domain_rule", "Title rule", "A title may not exceed 80 characters", [])

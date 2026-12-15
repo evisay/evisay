@@ -4,8 +4,8 @@ import re
 import httpx
 import pytest
 
-from assay import ci, pr_discussion
-from assay.connectors.github_pr import GitHubPR
+from evisay import ci, pr_discussion
+from evisay.connectors.github_pr import GitHubPR
 
 TOKEN = "ghp_supersecret123"
 REPO = "o/app"
@@ -135,7 +135,7 @@ QMARKER = ci.QUESTIONS_MARKER
 
 
 def questions_body(*lines):
-    return "### Assay — open questions\n\n" + "\n\n".join(lines) + "\n\nReply here and include assay: to re-check.\n\n" + QMARKER
+    return "### Evisay — open questions\n\n" + "\n\n".join(lines) + "\n\nReply here and include evisay: to re-check.\n\n" + QMARKER
 
 
 def test_questions_comment_is_ours_and_rendered_as_reference():
@@ -165,7 +165,7 @@ def test_spoofed_questions_comment_by_a_human_is_dropped_and_not_ours():
 def test_all_answered_questions_comment_lists_none():
     fake = Fake(issues=[issue(1, "github-actions[bot]", previous_body("aaa111"), type_="Bot"),
                         issue(2, "github-actions[bot]",
-                              "### Assay — open questions\n✅ All questions answered.\n\n" + QMARKER, type_="Bot")])
+                              "### Evisay — open questions\n✅ All questions answered.\n\n" + QMARKER, type_="Bot")])
     result = pr_discussion.collect(gh(fake), 7)
     assert result["questions_asked"] == [] and result["comments"] == []
 
@@ -210,7 +210,7 @@ def test_team_lookup_forbidden_warns_and_trusts_nobody():
 
 
 def test_unknown_on_reply_is_rejected():
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     with pytest.raises(Invalid):
         pr_discussion.collect(gh(Fake()), 7, on_reply="yolo")
@@ -233,7 +233,7 @@ def test_unknown_editors_untrusted_with_warning():
 
 
 def test_editors_transport_error_is_unknown_too(monkeypatch):
-    from assay.errors import Unavailable
+    from evisay.errors import Unavailable
 
     def boom(self, ids):
         raise Unavailable("GitHub is unreachable")
@@ -368,7 +368,7 @@ def test_token_login_match_is_case_insensitive():
 
 
 def test_cli_writes_file_and_summary(tmp_path, monkeypatch, capsys):
-    from assay import cli
+    from evisay import cli
 
     monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
     fake = Fake(issues=[issue(1, "ann", "hello")], permissions={"ann": "admin"}, editors={"IC_1": None})
@@ -389,7 +389,7 @@ def test_cli_writes_file_and_summary(tmp_path, monkeypatch, capsys):
 def test_cli_without_token_fails_cleanly(tmp_path, monkeypatch, capsys):
     import subprocess
 
-    from assay import cli
+    from evisay import cli
 
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
@@ -403,7 +403,7 @@ def test_cli_without_token_fails_cleanly(tmp_path, monkeypatch, capsys):
 def test_cli_falls_back_to_gh_auth_token(tmp_path, monkeypatch, capsys):
     import subprocess
 
-    from assay import cli
+    from evisay import cli
 
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
@@ -470,7 +470,7 @@ def test_unknown_authors_value_is_rejected():
 
 
 def test_cli_authors_option(tmp_path, monkeypatch, capsys):
-    from assay import cli
+    from evisay import cli
 
     monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
     fake = outsider_fake()

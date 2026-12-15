@@ -3,9 +3,9 @@ import json
 import httpx
 import pytest
 
-from assay.connectors.github_comments import GitHubComments
-from assay.connectors.github_pr import GitHubPR
-from assay.errors import Unavailable
+from evisay.connectors.github_comments import GitHubComments
+from evisay.connectors.github_pr import GitHubPR
+from evisay.errors import Unavailable
 
 TOKEN = "ghp_supersecret123"
 REPO = "o/app"
@@ -145,4 +145,4 @@ def test_errors_never_contain_token():
 
 
 def test_github_comments_unchanged():
-    assert issubclass(GitHubComments, __import__("assay.connectors.github_api", fromlist=["x"]).GitHubAPI)
+    assert issubclass(GitHubComments, __import__("evisay.connectors.github_api", fromlist=["x"]).GitHubAPI)

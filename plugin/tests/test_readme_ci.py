@@ -31,9 +31,9 @@ def test_every_input_is_in_the_inputs_table_with_its_default():
 
 def test_trigger_phrases_and_events():
     text = section()
-    assert "/assay review" in text
-    assert "`assay:`" in text
-    assert "quoting a line of Assay's review or questions comment" in text
+    assert "/evisay review" in text
+    assert "`evisay:`" in text
+    assert "quoting a line of Evisay's review or questions comment" in text
     for event in ("issue_comment", "pull_request_review_comment", "pull_request_review", "synchronize"):
         assert event in text
     assert "Outdated" in text
@@ -62,7 +62,7 @@ def test_workflow_permissions_and_concurrency():
         assert needle in text
 
 
-DEMO = Path("/Users/dianaandre/git/acme-notes-demo/.github/workflows/assay-pr-check.yml")
+DEMO = Path("/Users/dianaandre/git/acme-notes-demo/.github/workflows/evisay-pr-check.yml")
 
 
 def readme_workflow():
@@ -100,9 +100,9 @@ def check_groups(group):
     for action in ("opened", "reopened", "ready_for_review"):
         assert kind("pull_request", action, **pr) == "review", action
     comment = {"issue": {"number": 7}}
-    assert kind("issue_comment", "created", comment={"body": "/assay review"}, **comment) == "review"
-    assert kind("issue_comment", "created", comment={"body": "Please re-check, Assay: done"}, **comment) == "review"
-    assert kind("pull_request_review", "submitted", review={"body": "lgtm assay: fixed"}, **pr) == "review"
+    assert kind("issue_comment", "created", comment={"body": "/evisay review"}, **comment) == "review"
+    assert kind("issue_comment", "created", comment={"body": "Please re-check, Evisay: done"}, **comment) == "review"
+    assert kind("pull_request_review", "submitted", review={"body": "lgtm evisay: fixed"}, **pr) == "review"
     assert kind("issue_comment", "created", comment={"body": "> quoted line of the review"}, **comment) == "9001"
     assert kind("pull_request_review_comment", "created", comment={"body": "> quoted"}, **pr) == "9001"
 
@@ -116,10 +116,10 @@ def check_workflow(wf):
     assert wf["permissions"] == {"contents": "read", "pull-requests": "write", "statuses": "write",
                                  "issues": "write"}
     assert "concurrency" not in wf
-    job = wf["jobs"]["assay"]
+    job = wf["jobs"]["evisay"]
     group = job["concurrency"]["group"]
-    assert group.startswith("assay-pr-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{")
-    for needle in ("'push'", "'review'", "github.run_id", "'synchronize'", "'/assay review'", "'assay:'"):
+    assert group.startswith("evisay-pr-check-${{ github.event.pull_request.number || github.event.issue.number }}-${{")
+    for needle in ("'push'", "'review'", "github.run_id", "'synchronize'", "'/evisay review'", "'evisay:'"):
         assert needle in group, needle
     assert "\n" not in group
     assert job["concurrency"]["cancel-in-progress"] is True
@@ -142,7 +142,7 @@ def test_demo_workflow_if_present():
 
 def test_compact_comment_and_questions_comment():
     text = section()
-    assert "Assay — open questions" in text
+    assert "Evisay — open questions" in text
     assert "All questions answered" in text
     assert "Full review" in text
     assert "merge ref" in text
@@ -150,8 +150,8 @@ def test_compact_comment_and_questions_comment():
 
 def test_concurrency_groups_table():
     text = section()
-    for needle in ("| Group | Runs | A new run in the group |", "`assay-pr-check-<n>-push`",
-                   "`assay-pr-check-<n>-review`", "`assay-pr-check-<n>-<run id>`"):
+    for needle in ("| Group | Runs | A new run in the group |", "`evisay-pr-check-<n>-push`",
+                   "`evisay-pr-check-<n>-review`", "`evisay-pr-check-<n>-<run id>`"):
         assert needle in text, needle
 
 

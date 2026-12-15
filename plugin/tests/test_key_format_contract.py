@@ -4,8 +4,8 @@ import types
 
 import pytest
 
-from assay import connectors, trackers
-from assay.errors import Invalid
+from evisay import connectors, trackers
+from evisay.errors import Invalid
 
 @pytest.mark.parametrize("name", trackers.names())
 def test_url_quotes_unsafe_characters(name):
@@ -45,7 +45,7 @@ def test_for_project_refuses_a_tracker_without_api():
         mcp_hints=(), keys=trackers.DEFAULT_KEYS, make_connector=lambda s, t: None, api=False))
     try:
         p = types.SimpleNamespace(key="ACME", settings={"tracker": {"type": "noapi", "base_url": "https://x"}})
-        with pytest.raises(Invalid, match="NoApi has no API connector in Assay; set tracker.access to mcp"):
+        with pytest.raises(Invalid, match="NoApi has no API connector in Evisay; set tracker.access to mcp"):
             connectors.for_project(p)
     finally:
         trackers.unregister("noapi")
@@ -84,7 +84,7 @@ def test_normalise_key_wraps_a_raising_format():
 
 
 def test_parse_bug_link_treats_a_raising_format_as_unparsed():
-    from assay.service.bugs import parse_bug_link
+    from evisay.service.bugs import parse_bug_link
 
     class Boom:
         def parse(self, raw, ctx=None):
@@ -108,7 +108,7 @@ def test_every_format_names_an_example(name):
 
 
 def test_normalise_key_messages_for_jira_and_azure_unchanged(monkeypatch):
-    from assay.trackers.keys import AzureKeys, JiraStyleKeys
+    from evisay.trackers.keys import AzureKeys, JiraStyleKeys
 
     az = types.SimpleNamespace(key="ACME", settings={"tracker": {"type": "azure", "base_url": "https://x"}})
     with pytest.raises(Invalid) as exc:
@@ -152,7 +152,7 @@ def test_key_context_carries_the_tracker_url():
 def test_cache_entry_keeps_base_url_and_reads_old_entries(qa_home):
     import json
 
-    from assay.trackers import active
+    from evisay.trackers import active
 
     (qa_home / "state").mkdir(parents=True, exist_ok=True)
     (qa_home / "state" / "tracker-types.json").write_text(json.dumps({"OLD": {"type": "gitlab",
@@ -166,8 +166,8 @@ def test_cache_entry_keeps_base_url_and_reads_old_entries(qa_home):
 
 
 def test_bug_link_reads_a_gitlab_issue_url():
-    from assay.service.bugs import parse_bug_link
-    from assay.trackers import context_for_settings, keys_for_settings
+    from evisay.service.bugs import parse_bug_link
+    from evisay.trackers import context_for_settings, keys_for_settings
 
     settings = {"tracker": {"type": "gitlab", "base_url": "https://gitlab.com", "default_repo": "acme/notes"}}
     keys, ctx = keys_for_settings(settings), context_for_settings(settings)
@@ -180,8 +180,8 @@ def test_bug_link_reads_a_gitlab_issue_url():
 
 
 def test_bug_link_on_other_trackers_reads_the_path_alone():
-    from assay.service.bugs import parse_bug_link
-    from assay.trackers import context_for_settings, keys_for_settings
+    from evisay.service.bugs import parse_bug_link
+    from evisay.trackers import context_for_settings, keys_for_settings
 
     settings = {"tracker": {"type": "jira", "base_url": "https://x"}}
     with pytest.raises(Invalid, match="not a tracker link or key"):

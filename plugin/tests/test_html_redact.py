@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from assay.html_redact import redact_html
+from evisay.html_redact import redact_html
 
 FIX = Path(__file__).parent / "fixtures" / "html"
 

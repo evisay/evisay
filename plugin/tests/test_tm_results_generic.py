@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from assay.tm import results
+from evisay.tm import results
 from test_tm_results import VERDICTS, _project_tm, world  # noqa: F401  (fixture: an execution with all five verdicts)
 
 STATUSES = {"pass": "Passed", "fail": "Failed", "blocked": "Blocked", "not_run": "Untested"}
@@ -37,9 +37,9 @@ def test_generic_structure_and_statuses(svc, world, tmp_path):
     got = {i["verdict"]: i for i in doc["items"]}
     assert {v: got[v]["status"] for v in VERDICTS} == {"pass": "Passed", "fail": "Failed", "blocked": "Blocked",
                                                        "data_issue": "Blocked", "not_run": "Untested"}
-    assert got["data_issue"]["comment"].splitlines()[0] == "Assay verdict: data_issue"
+    assert got["data_issue"]["comment"].splitlines()[0] == "Evisay verdict: data_issue"
     assert "data issue: " in got["data_issue"]["comment"]
-    assert got["fail"]["tool_key"] == "Q-101" and got["fail"]["assay_key"] == world["keys"]["fail"]
+    assert got["fail"]["tool_key"] == "Q-101" and got["fail"]["evisay_key"] == world["keys"]["fail"]
     assert got["fail"]["version"] == 1
 
 
@@ -63,7 +63,7 @@ def test_generic_unpublished_test_not_sent(svc, world, tmp_path):
     svc.tm_link("ACME", "qase", "test", world["keys"]["pass"], "Q-100", 1)
     res = results.write_generic(_items(svc, world), tmp_path / "g.json", LIMIT, STATUSES, tool="qase")
     doc = json.loads(Path(res["path"]).read_text())
-    assert [i["assay_key"] for i in doc["items"]] == [world["keys"]["pass"]]
+    assert [i["evisay_key"] for i in doc["items"]] == [world["keys"]["pass"]]
     assert {n["reason"] for n in res["not_sent"]} == {"test not published"} and len(res["not_sent"]) == 4
 
 
@@ -95,7 +95,7 @@ def test_generic_needs_a_project_tool(run_cli, svc, world, tmp_path):
 
 
 def test_cli_generic_uses_project_tool(run_cli, svc, world, tmp_path, qa_home):
-    from assay import integrations
+    from evisay import integrations
 
     _qase(svc, world)
     integrations.save_custom("test_management", "qase", "qase-mcp", {"report_results": "add_result"})

@@ -1,6 +1,6 @@
 import re
 
-from assay.trackers.keys import GitLabKeys, KeyContext
+from evisay.trackers.keys import GitLabKeys, KeyContext
 
 K = GitLabKeys()
 CTX = KeyContext(default_repo="acme/notes", base_url="https://gitlab.com")
@@ -231,8 +231,8 @@ def test_key_project():
 
 
 def test_key_context_url_agrees_with_the_client():
-    from assay.trackers.keys import _gitlab_root
-    from assay.vendors.gitlab import instance_url
+    from evisay.trackers.keys import _gitlab_root
+    from evisay.vendors.gitlab import instance_url
 
     for url in (None, "", "https://gitlab.com/", "https://gl.corp/gitlab/", " https://x.test "):
         assert _gitlab_root(url) == instance_url(url)

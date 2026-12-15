@@ -3,10 +3,10 @@ import re
 
 import pytest
 
-from assay import config, hooks, trackers
-from assay.errors import Unavailable
-from assay.trackers import active
-from assay.trackers.keys import KeyMatch
+from evisay import config, hooks, trackers
+from evisay.errors import Unavailable
+from evisay.trackers import active
+from evisay.trackers.keys import KeyMatch
 
 RULES = r"""
 profiles:
@@ -135,7 +135,7 @@ def test_without_a_cache_a_database_down_refuses_tracker_rules(policy, faketr):
     active._cache_file().unlink()
     for command in ("faketr-cli comment 12", "faketr-cli create"):
         d = decide(policy, command, unavailable=True)
-        assert not d.allow and "Run /assay:setup" in d.message
+        assert not d.allow and "Run /evisay:setup" in d.message
     assert decide(policy, "echo hi", unavailable=True).allow
 
 
@@ -164,7 +164,7 @@ profiles:
 
 
 def test_tracker_rule_uses_subagent_bound_project(tmp_path, faketr):
-    from assay import agent_bindings
+    from evisay import agent_bindings
 
     path = tmp_path / "sub.yml"
     path.write_text(SUBAGENT_RULES, encoding="utf-8")

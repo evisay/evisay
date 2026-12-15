@@ -1,8 +1,8 @@
 import pytest
 
 from conftest import pass_steps
-from assay import hooks
-from assay.models import Citation, Step
+from evisay import hooks
+from evisay.models import Citation, Step
 
 
 @pytest.fixture
@@ -69,8 +69,8 @@ def test_reset_cli_and_only_main_session(run_cli):
     assert out["deleted"] is False
     assert run_cli("project", "reset", "DEMO", "--exploration", "--yes")["deleted"] is True
     policy = hooks.load_policy()
-    sub = {"tool_name": "Bash", "tool_input": {"command": "assay project reset DEMO --exploration --yes"},
-           "agent_id": "a", "agent_type": "assay:explorer"}
+    sub = {"tool_name": "Bash", "tool_input": {"command": "evisay project reset DEMO --exploration --yes"},
+           "agent_id": "a", "agent_type": "evisay:explorer"}
     assert not hooks.pre_tool_use(sub, policy, lambda: None).allow
 
 

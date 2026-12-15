@@ -5,8 +5,8 @@ import json
 import pytest
 
 from conftest import PNG_1X1
-from assay.errors import Invalid, NotFound
-from assay.service.anomalies import anomaly_signature, redact_anomaly_text
+from evisay.errors import Invalid, NotFound
+from evisay.service.anomalies import anomaly_signature, redact_anomaly_text
 
 
 @pytest.fixture

@@ -5,13 +5,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay import agent_bindings, hooks, route
-from assay.errors import Invalid, QAError
-from assay.models import Citation, Step
+from evisay import agent_bindings, hooks, route
+from evisay.errors import Invalid, QAError
+from evisay.models import Citation, Step
 
 POLICY = hooks.load_policy()
-EXPLORER = {"agent_id": "e1", "agent_type": "assay:explorer"}
-TECH = {"agent_id": "t1", "agent_type": "assay:tech-analyst"}
+EXPLORER = {"agent_id": "e1", "agent_type": "evisay:explorer"}
+TECH = {"agent_id": "t1", "agent_type": "evisay:tech-analyst"}
 BASE = "https://app.local"
 
 
@@ -82,7 +82,7 @@ def test_review_confirm_cli_requires_the_review_time(run_cli):
 # Important 4 — saved sessions and secrets are unreadable through Grep, Glob, grep, jq, sed...
 def test_subagents_cannot_read_sessions_or_secrets_by_other_means(qa_home):
     agent_bindings.write("e1", {"agent_run_id": "r-e1", "agent": "explorer", "item": "ACME-12", "mode": None,
-                               "project": "ACME"})  # bound, as after `assay dispatch bind`
+                               "project": "ACME"})  # bound, as after `evisay dispatch bind`
     state = qa_home / "state" / "browser" / "ACME" / "staging" / "member.json"
     secrets = qa_home / "secrets.yml"
     for payload in ({"tool_name": "Grep", "tool_input": {"pattern": ".", "path": str(state)}},
@@ -93,13 +93,13 @@ def test_subagents_cannot_read_sessions_or_secrets_by_other_means(qa_home):
     for cmd in (f"grep -r sid {qa_home}/state/browser", f"jq . {state}", f"sed -n 1p {state}",
                 f"awk 1 {state}", f"node -e \"require('fs').readFileSync('{state}')\""):
         assert not decide(bash(cmd, EXPLORER)).allow, cmd
-    assert decide(bash(f"playwright-cli -s=assay-member state-load {state}", EXPLORER)).allow
+    assert decide(bash(f"playwright-cli -s=evisay-member state-load {state}", EXPLORER)).allow
 
 
 # Important 5 — the tech analyst cannot change repositories by other means
 def test_tech_analyst_cannot_write_repositories(qa_home):
     agent_bindings.write("t1", {"agent_run_id": "r-t1", "agent": "tech-analyst", "item": "ACME-12", "mode": None,
-                               "project": "ACME"})  # bound, as after `assay dispatch bind`
+                               "project": "ACME"})  # bound, as after `evisay dispatch bind`
     for payload in ({"tool_name": "Edit", "tool_input": {"file_path": "/Users/x/src/web/app.ts", "old_string": "a",
                                                          "new_string": "b"}},
                     {"tool_name": "Write", "tool_input": {"file_path": "/Users/x/src/web/notes.md", "content": "x"}}):
@@ -148,7 +148,7 @@ def test_area_test_rule_steps_need_a_citation(svc, proj):
 
 # Important 9 — a failed attachment reports the key that was already created
 def test_bug_create_reports_key_when_an_attachment_fails(tmp_path):
-    from assay.connectors.youtrack import YouTrackConnector
+    from evisay.connectors.youtrack import YouTrackConnector
 
     def handler(request):
         if request.url.path == "/api/admin/projects":

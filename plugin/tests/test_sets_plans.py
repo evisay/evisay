@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Invalid, NotFound
-from assay.models import Step
+from evisay.errors import Invalid, NotFound
+from evisay.models import Step
 
 
 def mk(svc, project="ACME", title="Owner shares", area=None):
@@ -164,10 +164,10 @@ def test_migration_0006_replaces_set_entries(pg_uri, request):
     import psycopg
     from psycopg.conninfo import make_conninfo
 
-    from assay.storage import migrate
-    from assay.storage.db import Database
+    from evisay.storage import migrate
+    from evisay.storage.db import Database
 
-    name = f"assay_migration_{uuid.uuid4().hex[:12]}"
+    name = f"evisay_migration_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(pg_uri, autocommit=True) as admin:
         admin.execute(f"create database {name}")
 

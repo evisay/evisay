@@ -4,14 +4,14 @@ import subprocess
 import httpx
 import pytest
 
-from assay import branches
-from assay.code_hosts import (HostType, PrRef, PullRequest, format_pr_ref, get, names, parse_pr_ref, register,
+from evisay import branches
+from evisay.code_hosts import (HostType, PrRef, PullRequest, format_pr_ref, get, names, parse_pr_ref, register,
                               token_from_env, unregister)
-from assay.code_hosts import github as github_host
-from assay.code_hosts.github import GitHubHost
-from assay.connectors import github_comments
-from assay.errors import Invalid, Unavailable
-from assay.vendors.github import api_base
+from evisay.code_hosts import github as github_host
+from evisay.code_hosts.github import GitHubHost
+from evisay.connectors import github_comments
+from evisay.errors import Invalid, Unavailable
+from evisay.vendors.github import api_base
 
 TOKEN = "ghp_supersecret123"
 HEAD = "h" * 40

@@ -5,7 +5,7 @@ import json
 
 import httpx
 
-from assay import ci
+from evisay import ci
 
 from test_ci_publish import TOKEN, TITLE, Fake, pr_session, state  # noqa: F401
 

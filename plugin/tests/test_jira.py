@@ -6,9 +6,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay import config, connectors
-from assay.connectors.jira import JiraConnector
-from assay.errors import Invalid, NotApproved, NotFound, QAError, Unavailable
+from evisay import config, connectors
+from evisay.connectors.jira import JiraConnector
+from evisay.errors import Invalid, NotApproved, NotFound, QAError, Unavailable
 
 ISSUE = json.loads((Path(__file__).parent / "fixtures" / "jira" / "ACME-12.json").read_text())
 BASE = "https://acme.atlassian.net"
@@ -256,7 +256,7 @@ def test_for_project_builds_jira_connector(svc, tracked):
 
 def test_for_project_default_alias_is_jira(svc, project):
     svc.update_project_settings("ACME", 1, {"tracker": {"type": "jira", "base_url": BASE}})
-    with pytest.raises(Invalid, match="assay secret set jira"):
+    with pytest.raises(Invalid, match="evisay secret set jira"):
         connectors.for_project(svc.get_project("ACME"))
 
 
@@ -423,7 +423,7 @@ def test_story_changes_on_jira_combines_tracker_and_repo_search(svc, project, tm
     import os
     import subprocess
 
-    from assay import branches
+    from evisay import branches
 
     def git(*args, cwd=None):
         subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
@@ -564,7 +564,7 @@ def test_required_field_error_names_field_and_points_to_bug_fields():
                              create_body={"errorMessages": [], "errors": {"customfield_10201": "Severity is required."}})
     with pytest.raises(Invalid) as exc:
         jira(handler).create_issue("ACME", "S", "D")
-    assert "Severity" in exc.value.message and "assay bug fields" in exc.value.message
+    assert "Severity" in exc.value.message and "evisay bug fields" in exc.value.message
 
 
 def test_failed_link_says_issue_was_created():
@@ -759,13 +759,13 @@ def test_failed_link_still_tries_the_rest_and_lists_everything_not_done(tmp_path
      [{"kind": "pull_request", "url": "https://github.com/o/r/pull/5", "found_by": "tracker_field:PR"}]),
 ])
 def test_wiki_markup_links_in_fields(text, expected):
-    from assay.branches import changes_from_field
+    from evisay.branches import changes_from_field
 
     assert changes_from_field("PR", text) == expected
 
 
 def test_rich_text_link_nodes_keep_their_urls():
-    from assay.connectors.jira import _field_text
+    from evisay.connectors.jira import _field_text
 
     adf = {"type": "doc", "content": [{"type": "paragraph", "content": [
         {"type": "inlineCard", "attrs": {"url": "https://github.com/o/r/pull/5"}},

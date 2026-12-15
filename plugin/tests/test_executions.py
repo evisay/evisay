@@ -1,8 +1,8 @@
 import pytest
 
 from conftest import attach_proof, pass_step, pass_steps, start_video
-from assay.errors import Invalid, NotApproved, NotFound
-from assay.models import Step
+from evisay.errors import Invalid, NotApproved, NotFound
+from evisay.models import Step
 
 ENVS = {"environments": {"staging": "https://staging.app.local", "preview": "https://preview.app.local"}}
 
@@ -129,7 +129,7 @@ def test_items_frozen_after_set_change_and_revision(svc, three):
 
 def test_run_requires_gate_open_execution_item_and_pinned_version(svc, three):
     e = svc.start_execution("ACME", ["ACME-T1", "ACME-T2"], "staging")["execution"]
-    with pytest.raises(NotApproved, match=f"assay gate approve {e.key} execution"):
+    with pytest.raises(NotApproved, match=f"evisay gate approve {e.key} execution"):
         svc.start_run("ACME-T1", 1, "staging", execution=e.key)
     svc.approve_gate(e.key, "execution")
     svc.revise_test("ACME-T1", 1, title="Changed")
@@ -224,7 +224,7 @@ def test_finish_run_closes_only_standalone_execution(svc, three):
 def test_start_run_refuses_standalone_execution(svc, three):
     plain = svc.start_run("ACME-T1", 1, "staging")
     with pytest.raises(Invalid, match=f"{plain.execution_key} belongs to a single run; start an execution with "
-                                      "assay execution start"):
+                                      "evisay execution start"):
         svc.start_run("ACME-T1", 1, "staging", execution=plain.execution_key)
     assert svc.get_execution(plain.execution_key).items[0].run_ids == [str(plain.id)]
 
@@ -275,11 +275,11 @@ def test_migration_wraps_existing_official_runs(pg_uri, request):
     import psycopg
     from psycopg.conninfo import make_conninfo
 
-    from assay.service import Service
-    from assay.storage import migrate
-    from assay.storage.db import Database
+    from evisay.service import Service
+    from evisay.storage import migrate
+    from evisay.storage.db import Database
 
-    name = f"assay_migration_{uuid.uuid4().hex[:12]}"
+    name = f"evisay_migration_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(pg_uri, autocommit=True) as admin:
         admin.execute(f"create database {name}")
 
@@ -513,7 +513,7 @@ def test_rerun_needs_its_own_gate(svc, three):
     e1 = started(svc, ["ACME-T1"])
     record(svc, e1.key, "ACME-T1", "fail")
     e2 = svc.rerun_execution(e1.key, environment="preview")["execution"]
-    with pytest.raises(NotApproved, match=f"assay gate approve {e2.key} execution"):
+    with pytest.raises(NotApproved, match=f"evisay gate approve {e2.key} execution"):
         svc.start_run("ACME-T1", 1, "preview", execution=e2.key)
     svc.approve_gate(e2.key, "execution")
     with pytest.raises(Invalid, match="preview"):
@@ -646,7 +646,7 @@ def test_data_issue_not_a_failure_in_execution_and_coverage(svc, acme):
     svc.finish_run(run.id, "x", "data_issue")
     item = svc.get_execution(run.execution_key).items[0]
     assert item.verdict == "data_issue"
-    from assay.ui import queries
+    from evisay.ui import queries
     assert queries.search_tests(svc, "ACME")["items"][0]["last"] is None  # coverage counts it as not run
     voided = svc.start_run(t.key, 1, "staging")
     pass_steps(svc, voided.id)

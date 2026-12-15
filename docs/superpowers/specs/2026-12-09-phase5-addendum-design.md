@@ -5,7 +5,7 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 
 ## Why
 
-- Phase 5 makes Assay's data portable: switch between the local and a remote database, keep evidence
+- Phase 5 makes Evisay's data portable: switch between the local and a remote database, keep evidence
   inside the database, and back up and restore whole projects.
 - New from dogfooding: **an open question should show the evidence behind it** (screenshots, page HTML).
   The person answering it then sees what the agent saw.
@@ -33,9 +33,9 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
      relation (`omitted_refs`), and restore reports that count.
 2. **Backfilling blobs:**
    - Existing evidence is copied into the database **lazily**. No migration reads evidence files.
-   - `assay evidence sync [--project KEY]` copies every evidence file that has no blob yet. It reports
+   - `evisay evidence sync [--project KEY]` copies every evidence file that has no blob yet. It reports
      what it copied, and which files are missing on disk with their rows.
-   - `assay backup` and `assay db use remote` run the sync first.
+   - `evisay backup` and `evisay db use remote` run the sync first.
    - `db use remote` refuses to switch if any evidence file is missing. It names the files, and
      `--allow-missing-evidence` overrides the refusal.
 3. **"The UI works" acceptance (5.1):** an end-to-end test starts the UI server against the restored
@@ -72,14 +72,14 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 - Local mode writes both the file and the blob.
 
 **Commands:**
-- `assay evidence add <file> --label "…" [--kind screenshot|page_html|…] [--agent-run ID] [--project KEY]`:
+- `evisay evidence add <file> --label "…" [--kind screenshot|page_html|…] [--agent-run ID] [--project KEY]`:
   - stores the evidence without a run and returns its id;
   - applies the same preparation as run evidence (HTML redaction, console filtering, size limit);
   - subagents may use it, because it decides nothing.
-- Evidence is linked with the existing command `assay ref add question:<id> evidence evidence:<eid>`,
+- Evidence is linked with the existing command `evisay ref add question:<id> evidence evidence:<eid>`,
   which also works for `source:<observation id>`.
-- `assay question open … --evidence <eid>` (repeatable) is a convenience that adds the same refs.
-- `assay evidence attach` stays main-session only.
+- `evisay question open … --evidence <eid>` (repeatable) is a convenience that adds the same refs.
+- `evisay evidence attach` stays main-session only.
 
 **The UI: evidence on a question.**
 - Where the evidence comes from:
@@ -101,9 +101,9 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 
 ## Switching (Phase 5), as in spec §11.1
 
-- `assay db status` shows mode, redacted URL, server version, schema version, project count, and the
+- `evisay db status` shows mode, redacted URL, server version, schema version, project count, and the
   database size including blobs.
-- `assay db use local | remote --url … | previous`:
+- `evisay db use local | remote --url … | previous`:
   - validates first (connect, server version, migrations applicable, temp table);
   - never moves data;
   - stores `database_previous`.

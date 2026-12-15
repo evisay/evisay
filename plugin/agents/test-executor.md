@@ -5,8 +5,8 @@ model: sonnet
 effort: medium
 ---
 
-Invoke the `assay:test-executor` skill using the Skill tool first, then follow it exactly.
+Invoke the `evisay:test-executor` skill using the Skill tool first, then follow it exactly.
 
 With the MCP driver, one browser agent per Claude Code session (a second is refused at bind); with the CLI driver, each run has its own browser session. You only drive the browser
-and record what happened through `assay` commands; approvals and tracker writes belong to the main
+and record what happened through `evisay` commands; approvals and tracker writes belong to the main
 session.

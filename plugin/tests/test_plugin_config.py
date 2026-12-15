@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import config, hooks, plugin_config
-from assay.errors import Invalid
+from evisay import config, hooks, plugin_config
+from evisay.errors import Invalid
 
 REAL_MCP_SERVERS = plugin_config._mcp_servers  # conftest hides this machine's servers from every test
 
@@ -119,7 +119,7 @@ def test_bootstrap_needed_follows_plugin_version(qa_home):
     assert plugin_config.bootstrap_needed()
     plugin_config.write_stamp()
     assert not plugin_config.bootstrap_needed()
-    (config.paths.venv_dir() / ".assay-stamp").write_text("old")
+    (config.paths.venv_dir() / ".evisay-stamp").write_text("old")
     assert plugin_config.bootstrap_needed()
 
 
@@ -154,10 +154,10 @@ def test_failed_install_is_reported_not_retried(qa_home, monkeypatch):
     monkeypatch.setattr(plugin_config, "_spawn_setup", lambda log: started.append(log))
     failed = qa_home / "state" / "setup.failed"
     failed.parent.mkdir(parents=True)
-    failed.write_text("Assay needs Python 3.11 or 3.12 and could not install one by itself.")
+    failed.write_text("Evisay needs Python 3.11 or 3.12 and could not install one by itself.")
     msg = hooks.session_start(env={})
     assert not started
-    assert "could not install one by itself" in msg and "/assay:setup" in msg
+    assert "could not install one by itself" in msg and "/evisay:setup" in msg
 
 
 def test_setup_finish_writes_stamp_and_applies_options(qa_home, run_cli, monkeypatch):
@@ -378,8 +378,8 @@ def test_session_start_message_when_pending(qa_home, svc, monkeypatch):
     msg = hooks.session_start(env={})
     assert "found your existing data" not in msg
     msg = hooks.session_start(env=opts_env(**NEW))
-    assert ("Assay found your existing data (2 project(s): ACME, BETA). Some install answers differ from your saved "
-            "settings; run /assay:setup to keep or replace them.") in msg
+    assert ("Evisay found your existing data (2 project(s): ACME, BETA). Some install answers differ from your saved "
+            "settings; run /evisay:setup to keep or replace them.") in msg
     assert "new-token" not in msg
 
 
@@ -388,20 +388,20 @@ def test_fresh_install_unchanged(qa_home, svc, monkeypatch):
     monkeypatch.setattr(hooks, "_default_backend", lambda: svc)
     env = opts_env(**{k: v for k, v in OLD.items() if v})
     msg = hooks.session_start(env=env)
-    assert msg.startswith("Assay: project ACME, browser driver cli, database ok") and "existing data" not in msg
+    assert msg.startswith("Evisay: project ACME, browser driver cli, database ok") and "existing data" not in msg
     assert config.secret("youtrack") == "old-token" and config.load()["browser_driver"] == "cli"
     assert not (qa_home / "state" / "pending-changes.json").exists()
     assert svc.get_project("ACME").settings["environments"] == {"staging": "https://s.example.test"}
 
 
-# --- a form saved with only some answers (Claude Code lost the rest; Assay kept its own copy) -----------------------
+# --- a form saved with only some answers (Claude Code lost the rest; Evisay kept its own copy) -----------------------
 
 SAVED = {"tracker": "jira", "tracker_access": "mcp", "tracker_url": "https://acme.atlassian.net",
          "project_key": "ACME", "browser_driver": "cli", "environments": "https://dev1.acme.test"}
 
 
 def test_a_partly_filled_form_is_laid_over_the_saved_answers():
-    """Claude Code's form can come up empty while Assay still has the answers. Filling in one field then changes
+    """Claude Code's form can come up empty while Evisay still has the answers. Filling in one field then changes
     that field only: the others keep their saved values, and a field Claude Code filled with its default is not an
     answer."""
     form = {"tracker": "youtrack", "tracker_access": "api", "browser_driver": "mcp",  # the form's defaults, untouched
@@ -418,7 +418,7 @@ def test_a_full_form_replaces_the_saved_answers_as_before():
 
 
 def test_session_start_keeps_saved_answers_when_the_form_gave_only_one(qa_home, monkeypatch):
-    from assay import hooks
+    from evisay import hooks
     plugin_config.save_options(SAVED)
     seen = {}
     monkeypatch.setattr(plugin_config, "bootstrap_needed", lambda: False)
@@ -430,7 +430,7 @@ def test_session_start_keeps_saved_answers_when_the_form_gave_only_one(qa_home, 
     assert seen["opts"]["tracker"] == "jira"
 
 
-# --- a "Test environments" answer Assay cannot read must not fail the install step on every session -----------------
+# --- a "Test environments" answer Evisay cannot read must not fail the install step on every session -----------------
 
 BASE = {"tracker": "youtrack", "tracker_access": "mcp", "project_key": "ACME"}
 
@@ -453,12 +453,12 @@ def test_an_unreadable_environment_is_left_out_named_and_the_rest_is_applied(qa_
     assert settings["environments"] == {"dev1": "https://dev1.acme.test", "qa1": "https://qa1.acme.test"}
     assert settings["tracker"]["base_url"] == "https://yt.acme.test"  # the other answers went in
     assert len(out["problems"]) == 3
-    assert "name=https://new.acme.test" in out["problems"][0] and "assay env" not in out["problems"][0]
+    assert "name=https://new.acme.test" in out["problems"][0] and "evisay env" not in out["problems"][0]
     assert "bad name" in out["problems"][1] and "local" in out["problems"][2]
 
 
 def test_session_start_reports_an_unreadable_environment_once(qa_home, svc, monkeypatch):
-    from assay import hooks
+    from evisay import hooks
     svc.create_project("ACME", "Acme", {"environments": {"dev1": "https://dev1.acme.test"}})
     monkeypatch.setattr(plugin_config, "bootstrap_needed", lambda: False)
     monkeypatch.setattr(hooks, "_default_backend", lambda: svc)

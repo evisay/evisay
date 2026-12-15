@@ -4,11 +4,11 @@ import subprocess
 import httpx
 import pytest
 
-from assay import code_hosts
-from assay.code_hosts import PrRef, parse_pr_ref, pr_ref_part
-from assay.code_hosts import azure as azure_host
-from assay.code_hosts.azure import AzureReposHost, AzureThreads, parse_url
-from assay.errors import Invalid, Unavailable
+from evisay import code_hosts
+from evisay.code_hosts import PrRef, parse_pr_ref, pr_ref_part
+from evisay.code_hosts import azure as azure_host
+from evisay.code_hosts.azure import AzureReposHost, AzureThreads, parse_url
+from evisay.errors import Invalid, Unavailable
 
 TOKEN = "azure-pat-supersecret"
 ORG = "https://dev.azure.com/acme"
@@ -65,7 +65,7 @@ def test_parse_url_short_form_repo_is_the_project():
 def test_identity_request_uses_the_preview_api_version():
     seen = []
     client = host(threads_routes([]), seen).comment_client("P/r")
-    client.find(12, "<!-- assay:m -->")
+    client.find(12, "<!-- evisay:m -->")
     [req] = [r for r in seen if r.url.path.endswith("/connectionData")]
     assert req.url.params["api-version"] == "7.0-preview"
 
@@ -78,9 +78,9 @@ def test_unknown_identity_fails_closed_without_posting(answer):
     routes[("GET", "/acme/_apis/connectionData")] = answer
     client = host(routes).comment_client("P/r")
     with pytest.raises(Unavailable, match="not posting to avoid a duplicate comment"):
-        client.upsert(12, "hello", "<!-- assay:m -->")
+        client.upsert(12, "hello", "<!-- evisay:m -->")
     with pytest.raises(Unavailable, match="pipeline identity"):
-        client.find(12, "<!-- assay:m -->")
+        client.find(12, "<!-- evisay:m -->")
     assert posts == []
 
 
@@ -195,18 +195,18 @@ def thread(tid, author, content):
 
 def test_upsert_creates_then_edits_own_thread_only():
     posts = []
-    other = thread(4, "someone-else", "<!-- assay:m --> theirs")
+    other = thread(4, "someone-else", "<!-- evisay:m --> theirs")
     client = host(threads_routes([other], posts=posts)).comment_client("P/r")
     assert isinstance(client, AzureThreads)
-    url = client.upsert(12, "hello", "<!-- assay:m -->")
+    url = client.upsert(12, "hello", "<!-- evisay:m -->")
     assert url.startswith(f"{ORG}/P/_git/r/pullrequest/12")
     assert posts == [{"comments": [{"parentCommentId": 0, "content": "hello", "commentType": "text"}],
                       "status": "active"}]
     patches = []
-    mine = thread(5, "me-id", "<!-- assay:m --> old")
+    mine = thread(5, "me-id", "<!-- evisay:m --> old")
     client = host(threads_routes([other, mine], patches=patches)).comment_client("P/r")
-    assert client.find(12, "<!-- assay:m -->")["id"] == "5:1"
-    client.upsert(12, "new", "<!-- assay:m -->")
+    assert client.find(12, "<!-- evisay:m -->")["id"] == "5:1"
+    client.upsert(12, "new", "<!-- evisay:m -->")
     assert patches == [(f"{PR}/threads/5/comments/1", {"content": "new"})]
 
 
@@ -220,9 +220,9 @@ def test_commit_status_maps_state_and_posts_to_the_pr():
     routes[("POST", f"{PR}/statuses")] = post
     client = host(routes).comment_client("P/r")
     client.find(12, "m")
-    assert client.commit_status(SRC, "failure", "Assay verdict", "x" * 300, "https://x/y") is True
+    assert client.commit_status(SRC, "failure", "Evisay verdict", "x" * 300, "https://x/y") is True
     body = posted[0]
-    assert body["state"] == "failed" and body["context"] == {"name": "Assay verdict", "genre": "assay"}
+    assert body["state"] == "failed" and body["context"] == {"name": "Evisay verdict", "genre": "evisay"}
     assert body["targetUrl"] == "https://x/y" and len(body["description"]) <= 140
 
 
@@ -231,7 +231,7 @@ def test_commit_status_403_returns_false():
     routes[("POST", f"{PR}/statuses")] = httpx.Response(403, json={})
     client = host(routes).comment_client("P/r")
     client.find(12, "m")
-    assert client.commit_status(SRC, "success", "Assay verdict", "ok") is False
+    assert client.commit_status(SRC, "success", "Evisay verdict", "ok") is False
 
 
 def test_commit_status_without_a_known_pull_request_is_false():
@@ -245,7 +245,7 @@ def test_no_api_url_is_invalid():
 
 def test_registered_with_bang_separator():
     t = code_hosts.get("azure")
-    assert (t.label, t.ref_sep, t.token_env) == ("Azure Repos", "!", ("SYSTEM_ACCESSTOKEN", "ASSAY_AZURE_TOKEN"))
+    assert (t.label, t.ref_sep, t.token_env) == ("Azure Repos", "!", ("SYSTEM_ACCESSTOKEN", "EVISAY_AZURE_TOKEN"))
     assert PrRef("azure", "P/r", 12).canonical == "P/r!12"
 
 

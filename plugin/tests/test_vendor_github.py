@@ -3,15 +3,15 @@ import json
 import httpx
 import pytest
 
-from assay.errors import Unavailable
-from assay.vendors.github import GitHubAPI, api_base, graphql_url
+from evisay.errors import Unavailable
+from evisay.vendors.github import GitHubAPI, api_base, graphql_url
 
 TOKEN = "ghp_supersecret123"
 
 
 def test_connectors_module_re_exports_the_same_class():
-    from assay.connectors import github_api
-    from assay.vendors import github
+    from evisay.connectors import github_api
+    from evisay.vendors import github
     assert github_api.GitHubAPI is github.GitHubAPI
 
 

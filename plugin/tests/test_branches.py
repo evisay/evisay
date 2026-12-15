@@ -6,8 +6,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay import branches, connectors
-from assay.connectors.youtrack import YouTrackConnector
+from evisay import branches, connectors
+from evisay.connectors.youtrack import YouTrackConnector
 
 BASE = "https://yt.example.test"
 

@@ -2,15 +2,15 @@ import types
 
 import pytest
 
-from assay import connectors, plugin_config, trackers
-from assay.errors import Invalid
-from assay.trackers.keys import JiraStyleKeys, KeyContext, ASSAY_KEY_RE, slug
+from evisay import connectors, plugin_config, trackers
+from evisay.errors import Invalid
+from evisay.trackers.keys import JiraStyleKeys, KeyContext, EVISAY_KEY_RE, slug
 
 JIRA = JiraStyleKeys("/browse/{key}")
 YT = JiraStyleKeys("/issue/{key}")
 
 
-def test_jira_find_in_text_order_and_ignores_assay_keys():
+def test_jira_find_in_text_order_and_ignores_evisay_keys():
     ms = JIRA.find("rerun ACME-T5 from ACME-E7 for BAD-12 and RND-3")
     assert [(m.raw, m.key) for m in ms] == [("BAD-12", "BAD-12"), ("RND-3", "RND-3")]
     assert ms[0].start == len("rerun ACME-T5 from ACME-E7 for ")
@@ -48,11 +48,11 @@ def test_branch_pattern_matches_old_key_pattern():
 
 
 def test_cli_key_finds_first_key():
-    assert JIRA.cli_key("assay story comment BAD-12 --body-file f") == "BAD-12"
+    assert JIRA.cli_key("evisay story comment BAD-12 --body-file f") == "BAD-12"
 
 
-def test_assay_key_re_and_slug():
-    assert ASSAY_KEY_RE.findall("ACME-T1 ACME-W3 BAD-12") == ["ACME-T1", "ACME-W3"]
+def test_evisay_key_re_and_slug():
+    assert EVISAY_KEY_RE.findall("ACME-T1 ACME-W3 BAD-12") == ["ACME-T1", "ACME-W3"]
     assert slug("o/r#12") == "o-r-12" and slug("BAD-12") == "BAD-12"
 
 
@@ -118,13 +118,13 @@ def test_normalise_key_strict_format_raises(qa_home, fake_tracker_hash_keys):
 
 
 def test_active_format_falls_back_without_project_or_cache(qa_home):
-    from assay.trackers import active, DEFAULT_KEYS
+    from evisay.trackers import active, DEFAULT_KEYS
     assert active.active_format() is DEFAULT_KEYS
 
 
 def test_active_format_survives_corrupt_cache(qa_home, monkeypatch):
-    from assay import config
-    from assay.trackers import active, DEFAULT_KEYS
+    from evisay import config
+    from evisay.trackers import active, DEFAULT_KEYS
     config.set_value("active_project", "ACME")
     (qa_home / "state").mkdir(parents=True, exist_ok=True)
     (qa_home / "state" / "tracker-types.json").write_text("{not json")
@@ -132,8 +132,8 @@ def test_active_format_survives_corrupt_cache(qa_home, monkeypatch):
 
 
 def test_remember_then_active_tracker(qa_home):
-    from assay import config
-    from assay.trackers import active
+    from evisay import config
+    from evisay.trackers import active
     config.set_value("active_project", "ACME")
     active.remember("ACME", "youtrack")
     assert active.active_tracker().name == "youtrack"
@@ -141,8 +141,8 @@ def test_remember_then_active_tracker(qa_home):
 
 
 def test_hooks_survive_a_broken_registry(qa_home, monkeypatch):
-    from assay import hooks
-    from assay.trackers import active
+    from evisay import hooks
+    from evisay.trackers import active
 
     def boom(*a, **k):
         raise RuntimeError("broken")
@@ -154,8 +154,8 @@ def test_hooks_survive_a_broken_registry(qa_home, monkeypatch):
 
 
 def test_hooks_survive_a_raising_key_format(qa_home, monkeypatch):
-    from assay import config, hooks
-    from assay.trackers import active
+    from evisay import config, hooks
+    from evisay.trackers import active
 
     class Broken:
         def find(self, *a, **k):
@@ -177,16 +177,16 @@ def test_hooks_survive_a_raising_key_format(qa_home, monkeypatch):
 
 
 def test_remember_with_unwritable_home_does_not_raise(tmp_path, monkeypatch):
-    from assay.trackers import active
+    from evisay.trackers import active
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    monkeypatch.setenv("ASSAY_HOME", str(blocker))  # state/ cannot be created under a file
+    monkeypatch.setenv("EVISAY_HOME", str(blocker))  # state/ cannot be created under a file
     active.remember("ACME", "jira")
 
 
 def test_hook_uses_registered_mcp_extractor(qa_home):
-    from assay import config, hooks
-    from assay.trackers import active
+    from evisay import config, hooks
+    from evisay.trackers import active
     fake = trackers.TrackerType(
         name="faketr", label="Fake", default_token_alias="faketr", default_base_url=None, needs_email=False,
         mcp_hints=(), keys=JiraStyleKeys("/x/{key}"), make_connector=lambda s, t: None,
@@ -201,26 +201,26 @@ def test_hook_uses_registered_mcp_extractor(qa_home):
     assert "faketr" not in trackers.names()
 
 
-def test_route_orders_assay_and_tracker_keys_by_position(qa_home):
-    from assay import route
+def test_route_orders_evisay_and_tracker_keys_by_position(qa_home):
+    from evisay import route
     r = route.route("rerun ACME-T5 from ACME-E7 for BAD-12")
     assert r["keys"] == ["ACME-T5", "ACME-E7", "BAD-12"] and r["key"] == "ACME-T5"
 
 
 def test_route_keeps_repeated_keys(qa_home):
-    from assay import route
+    from evisay import route
     assert route.route("rerun ACME-T5 and ACME-T5")["keys"] == ["ACME-T5", "ACME-T5"]
     assert route.route("analyse BAD-12 then BAD-12")["keys"] == ["BAD-12", "BAD-12"]
 
 
 def test_route_uses_tracker_format_when_registered(qa_home, fake_tracker_hash_keys):
-    from assay import route
+    from evisay import route
     assert route.route("analyse #12")["keys"] == ["o/r#12"]
 
 
 def test_route_survives_a_broken_format(qa_home, monkeypatch):
-    from assay import route
-    from assay.trackers import active
+    from evisay import route
+    from evisay.trackers import active
 
     def boom(*a, **k):
         raise RuntimeError("broken")
@@ -277,31 +277,31 @@ def test_story_commands_normalise_the_key(run_cli, svc, jira_acme):
 
 
 def test_keys_for_settings_defaults_to_jira_style(fake_tracker_hash_keys):
-    from assay import trackers
+    from evisay import trackers
     assert trackers.keys_for_settings(None) is trackers.DEFAULT_KEYS
     assert trackers.keys_for_settings({"tracker": {"type": "nope"}}) is trackers.DEFAULT_KEYS
     assert trackers.keys_for_settings({"tracker": {"type": "faketr"}}) is fake_tracker_hash_keys
 
 
 def test_parse_bug_link_unchanged_for_jira():
-    from assay.service.bugs import parse_bug_link
+    from evisay.service.bugs import parse_bug_link
     assert parse_bug_link("BAD-12") == ("tracker", "BAD-12")
-    assert parse_bug_link("ACME-B3") == ("assay", "ACME-B3")
+    assert parse_bug_link("ACME-B3") == ("evisay", "ACME-B3")
     assert parse_bug_link("https://yt.example.com/issue/BAD-12/title") == ("tracker", "BAD-12")
 
 
 def test_parse_bug_link_with_other_format(fake_tracker_hash_keys_format):
-    from assay.errors import Invalid
-    from assay.service.bugs import parse_bug_link
+    from evisay.errors import Invalid
+    from evisay.service.bugs import parse_bug_link
     assert parse_bug_link("o/r#12", fake_tracker_hash_keys_format) == ("tracker", "o/r#12")
-    assert parse_bug_link("ACME-B3", fake_tracker_hash_keys_format) == ("assay", "ACME-B3")
+    assert parse_bug_link("ACME-B3", fake_tracker_hash_keys_format) == ("evisay", "ACME-B3")
     with pytest.raises(Invalid):
         parse_bug_link("BAD-12", fake_tracker_hash_keys_format)
 
 
 def test_snapshot_title_parse_by_format(fake_tracker_hash_keys_format):
-    from assay import trackers
-    from assay.service.bugs import parse_snapshot_title
+    from evisay import trackers
+    from evisay.service.bugs import parse_snapshot_title
     jira = trackers.DEFAULT_KEYS
     assert parse_snapshot_title("SHOP-7: Coupon gives no discount", jira) == ("SHOP-7", "Coupon gives no discount")
     assert parse_snapshot_title("  SHOP-7 :  Coupon  ", jira) == ("SHOP-7", "Coupon")
@@ -317,7 +317,7 @@ def test_item_line_reads_the_projects_format(svc, fake_tracker_hash_keys):
     story = svc.open_session("ACME", "o/r#12", "A", "analysis")
     pr = svc.open_session("ACME", "acme/web#7", "pr", "pr", subject_kind="pr")
     svc.save_artifact("ACME", session=pr.key, kind="pr_check", title="PR check",
-                      body_md="## Assay PR check: Ready\n\n**Item:** o/r#12, Share (feature)\n", data={"verdict": "Ready"})
+                      body_md="## Evisay PR check: Ready\n\n**Item:** o/r#12, Share (feature)\n", data={"verdict": "Ready"})
     assert [str(r["to_id"]) for r in svc.refs_from("session", pr.id) if r["rel"] == "relates_to"] == [str(story.id)]
 
 
@@ -333,7 +333,7 @@ def test_item_line_prefix_matches_like_before(svc, token, story_key):
     story = svc.open_session("ACME", story_key, "A", "analysis")
     pr = svc.open_session("ACME", "acme/web#7", "pr", "pr", subject_kind="pr")
     svc.save_artifact("ACME", session=pr.key, kind="pr_check", title="PR check",
-                      body_md=f"## Assay PR check: Ready\n\n**Item:** {token} Share\n", data={"verdict": "Ready"})
+                      body_md=f"## Evisay PR check: Ready\n\n**Item:** {token} Share\n", data={"verdict": "Ready"})
     assert [str(r["to_id"]) for r in svc.refs_from("session", pr.id) if r["rel"] == "relates_to"] == [str(story.id)]
 
 
@@ -342,7 +342,7 @@ def test_item_line_no_linked_item_relates_nothing(svc):
     svc.open_session("ACME", "ACME-12", "A", "analysis")
     pr = svc.open_session("ACME", "acme/web#7", "pr", "pr", subject_kind="pr")
     svc.save_artifact("ACME", session=pr.key, kind="pr_check", title="PR check",
-                      body_md="## Assay PR check: Ready\n\n**Item:** no linked item: judged against the PR description\n",
+                      body_md="## Evisay PR check: Ready\n\n**Item:** no linked item: judged against the PR description\n",
                       data={"verdict": "Ready"})
     assert not svc.refs_from("session", pr.id)
 
@@ -351,7 +351,7 @@ def test_branch_search_uses_the_formats_branch_pattern(tmp_path, fake_tracker_ha
     import os
     import subprocess
 
-    from assay import branches
+    from evisay import branches
 
     env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.test"}
@@ -373,19 +373,19 @@ def test_branch_search_uses_the_formats_branch_pattern(tmp_path, fake_tracker_ha
 
 
 def test_session_hint_quotes_a_hash_key_for_the_shell(svc, project):
-    from assay.errors import NotFound
+    from evisay.errors import NotFound
     with pytest.raises(NotFound) as e:
         svc.get_session("o/r#12")
-    assert "assay session init 'o/r#12' --flow A" in str(e.value)
+    assert "evisay session init 'o/r#12' --flow A" in str(e.value)
 
 
 def test_closed_story_session_hint_quotes_a_hash_key(run_cli, svc, project):
-    from assay import config
+    from evisay import config
     config.set_value("active_project", "ACME")
     run_cli("session", "init", "o/r#12", "--flow", "A", "--mode", "analysis")
     run_cli("session", "close", "o/r#12")
     out = run_cli("dispatch", "start", "explorer", "o/r#12", ok=False)
-    assert "reopen it with: assay session init 'o/r#12' --flow" in out["error"]["message"]
+    assert "reopen it with: evisay session init 'o/r#12' --flow" in out["error"]["message"]
 
 
 def test_url_quotes_a_key_in_the_path():
@@ -395,7 +395,7 @@ def test_url_quotes_a_key_in_the_path():
 # --- final review fixes ------------------------------------------------------------------------------------
 
 def test_project_create_set_and_use_refresh_the_tracker_cache(run_cli):
-    from assay.trackers import active
+    from evisay.trackers import active
     run_cli("project", "create", "ACME", "--name", "Acme")
     assert active.entry("ACME") == {"type": None, "default_repo": None}
     run_cli("project", "set", "ACME", "tracker.type", "youtrack", "--base-version", 1)
@@ -408,17 +408,17 @@ def test_project_create_set_and_use_refresh_the_tracker_cache(run_cli):
 
 
 def test_session_start_status_line_refreshes_the_tracker_cache(svc, monkeypatch):
-    from assay import config, hooks
-    from assay.trackers import active
+    from evisay import config, hooks
+    from evisay.trackers import active
     svc.create_project("ACME", "Acme", {"tracker": {"type": "jira", "default_repo": "o/r"}})
     config.set_value("active_project", "ACME")
     monkeypatch.setattr(hooks, "_default_backend", lambda: svc)
-    assert hooks._status_line().startswith("Assay: project ACME")
+    assert hooks._status_line().startswith("Evisay: project ACME")
     assert active.entry("ACME") == {"type": "jira", "default_repo": "o/r"}
 
 
 def test_plugin_config_apply_refreshes_the_tracker_cache(qa_home, svc):
-    from assay.trackers import active
+    from evisay.trackers import active
     plugin_config.apply({"tracker": "youtrack", "tracker_url": "https://yt.example.test", "project_key": "ACME"},
                         lambda: svc)
     assert active.tracker_type("ACME") == "youtrack"
@@ -426,8 +426,8 @@ def test_plugin_config_apply_refreshes_the_tracker_cache(qa_home, svc):
 
 def test_tracker_cache_reads_old_plain_values(qa_home):
     import json
-    from assay import config
-    from assay.trackers import active
+    from evisay import config
+    from evisay.trackers import active
     (qa_home / "state").mkdir(parents=True, exist_ok=True)
     (qa_home / "state" / "tracker-types.json").write_text(json.dumps({"ACME": "youtrack", "BAD": 7}))
     config.set_value("active_project", "ACME")
@@ -475,8 +475,8 @@ def test_key_context_comes_from_the_project(ctx_tracker):
 
 
 def test_cli_key_reads_the_default_repo_from_the_cache(ctx_tracker):
-    from assay import config, hooks
-    from assay.trackers import active
+    from evisay import config, hooks
+    from evisay.trackers import active
     config.set_value("active_project", "ACME")
     active.remember("ACME", "ctxtr", "o/r")
 
@@ -499,8 +499,8 @@ def test_story_keys_uses_the_projects_default_repo(run_cli, svc, ctx_tracker, tm
 
 
 def test_shim_key_pattern_matches_the_strict_key_pattern():
-    from assay import hooks
-    from assay.trackers import keys
+    from evisay import hooks
+    from evisay.trackers import keys
     assert hooks._SHIM_KEY.pattern == keys._STRICT_KEY_RE.pattern
 
 
@@ -519,19 +519,19 @@ def test_a_raising_key_format_never_fails_a_pr_check(svc):
         svc.open_session("ACME", "ACME-12", "A", "analysis")
         pr = svc.open_session("ACME", "acme/web#7", "pr", "pr", subject_kind="pr")
         svc.save_artifact("ACME", session=pr.key, kind="pr_check", title="PR check",
-                          body_md="## Assay PR check: Ready\n\n**Item:** ACME-12 Share\n", data={"verdict": "Ready"})
+                          body_md="## Evisay PR check: Ready\n\n**Item:** ACME-12 Share\n", data={"verdict": "Ready"})
         assert not svc.refs_from("session", pr.id)
     finally:
         trackers.unregister("brokentr")
 
 
 def test_setup_check_defaults_a_jira_token_alias_to_jira(run_cli):
-    from assay import secrets
+    from evisay import secrets
     run_cli("project", "create", "ACME", "--name", "Acme")
     run_cli("project", "use", "ACME")
     run_cli("project", "set", "ACME", "tracker.type", "jira", "--base-version", 1)
     out = run_cli("setup", "check")
     assert out["tracker"] == "missing_token"
-    assert any("assay secret set jira" in h for h in out["hints"])
+    assert any("evisay secret set jira" in h for h in out["hints"])
     secrets.provider().set("jira", "t0ken")
     assert run_cli("setup", "check")["tracker"] == "ok"

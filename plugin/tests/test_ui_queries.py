@@ -1,9 +1,9 @@
 import pytest
 
 from conftest import pass_step, pass_steps, start_video
-from assay.errors import Invalid, NotFound
-from assay.models import Citation, Step
-from assay.ui import queries as q
+from evisay.errors import Invalid, NotFound
+from evisay.models import Citation, Step
+from evisay.ui import queries as q
 
 
 def mk(svc, project="ACME", title="Owner shares", area=None, action="Share", expected="Shared"):
@@ -518,7 +518,7 @@ def test_trial_rounds_group_runs_by_environment_and_time(svc, project):
 def test_real_rounds_keep_their_author_and_drafts_while_older_runs_are_grouped(svc, project, db):
     """Two testers on one environment minutes apart: each round keeps its own author and drafts (a draft not tried
     yet included); only runs without a round are grouped by time, and say so."""
-    from assay.service import Service
+    from evisay.service import Service
 
     a = svc.draft_test("ACME", "A", "", [Step("a", "b")]).key
     b = svc.draft_test("ACME", "B", "", [Step("a", "b")]).key
@@ -565,7 +565,7 @@ def test_run_page_payload(svc, project, tmp_path):
     add("a.png", png, "first", step=1, kind="screenshot")
     add("b.png", png + b"2", "second", step=2, kind="screenshot")
     reqs = [{"step": 1, "url": "/a"}, {"step": 1, "url": "/b"}, {"step": 2, "url": "/c"}]
-    add("net.json", json.dumps({"assay_network": 1, "count": 3, "requests": reqs}).encode(), "net", kind="network")
+    add("net.json", json.dumps({"evisay_network": 1, "count": 3, "requests": reqs}).encode(), "net", kind="network")
     add("junk.json", b"not json", "junk", kind="network")
     add("page.html", b"<html><body>hi</body></html>", "page", kind="page_html")
 
@@ -593,7 +593,7 @@ def test_run_page_payload(svc, project, tmp_path):
 
 
 def test_execution_step_counts(svc, project):
-    from assay.ui import api
+    from evisay.ui import api
 
     t = svc.draft_test("ACME", "Two steps", "", [Step("a", "b"), Step("c", "d")])
     svc.approve_test(t.key, 1)
@@ -661,7 +661,7 @@ def test_ref_preview_kinds(svc, project, tmp_path):
 
 
 def test_refs_of_resolves_keys_in_batch(svc, project):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     t1, t2 = mk(svc), mk(svc, title="Other")
     ids = {t1.key: _id(svc, "tests", t1.key), t2.key: _id(svc, "tests", t2.key)}
@@ -681,7 +681,7 @@ def test_session_page_lists_artifacts_questions_proposals(svc, project, db):
     svc.approve_gate(s.key, "analysis", note="ok")
     qn = svc.open_question("ACME", "Is zero allowed?")
     src = svc.add_source("ACME", "document", "Spec", "text", "doc:1")
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     with db.connect() as conn:
         conn.execute("update questions set session_id = %s where id = %s", (s.id, qn.id))
@@ -932,7 +932,7 @@ def test_knowledge_history_traceability(svc, project):
 
 
 def test_knowledge_from_sessions_groups_and_batch_confirm(svc, project):
-    from assay.errors import Conflict
+    from evisay.errors import Conflict
     svc.open_session("ACME", "ACME-1", "A", "analysis")
     svc.open_session("ACME", "ACME-2", "A", "analysis")
     a, b = _kb(svc, "Rule A"), _kb(svc, "Rule B", body="B body")
@@ -1038,7 +1038,7 @@ def test_knowledge_list_row_has_pending_count(svc, project):
 # ---- session phases: the Now line, phase events in the timeline, who started a running agent ----
 
 def _alex(db):
-    from assay.service import Service
+    from evisay.service import Service
 
     return Service.for_local_user(db, "alex")
 
@@ -1099,7 +1099,7 @@ def test_timeline_has_phase_events(svc, project, db):
 
 
 def test_sessions_list_now_is_batched(svc, project, db):
-    from assay.ui import api
+    from evisay.ui import api
 
     s1 = svc.open_session("ACME", "ACME-12", "A", "analysis")
     s2 = svc.open_session("ACME", "ACME-13", "A", "analysis")
@@ -1144,7 +1144,7 @@ def test_now_running_without_phase_stale_cutoff(svc, project, db):
 
 
 def test_now_empty_for_closed_and_cancelled_sessions(svc, project, db):
-    from assay.ui import api
+    from evisay.ui import api
 
     s = svc.open_session("ACME", "ACME-12", "A", "analysis")
     c = svc.open_session("ACME", "ACME-13", "A", "analysis")
@@ -1184,7 +1184,7 @@ def _ev(conn, pid, label, run_id=None, step=None):
 
 
 def test_question_evidence_dedup_and_project_scope(svc, project, db):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     svc.create_project("OTHER", "Other", {})
     t = mk(svc)
@@ -1221,7 +1221,7 @@ def test_question_evidence_dedup_and_project_scope(svc, project, db):
 
 
 def test_approvals_and_session_carry_question_evidence(svc, project, db):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     s = svc.open_session("ACME", "ACME-7", "A", "analysis")
     with_ev = svc.open_question("ACME", "Has proof?")

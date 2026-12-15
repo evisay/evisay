@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from assay import _yaml, config, integrations, plugin_config, trackers
-from assay.errors import Invalid
-from assay.integrations import _is_read_action, _is_read_name
+from evisay import _yaml, config, integrations, plugin_config, trackers
+from evisay.errors import Invalid
+from evisay.integrations import _is_read_action, _is_read_name
 
 FIXTURES = Path(__file__).parent / "fixtures"
 AZURE_FIXTURE = FIXTURES / "mcp" / "azure-devops-mcp-2.11.1.json"
@@ -65,7 +65,7 @@ def test_azure_entry_matches_the_frozen_fixture():
     assert s["key_args"]["wit_backlog"] == ["ids[]", "previousId", "nextId", "parentId"]
     assert s["key_args"]["repo_pull_request_write"] == ["workItems~"]
     assert s["create_tools"] == {"wit_work_item_write": ["create"]}  # add_child writes the parent: a key write
-    # a write tool carrying ids is a key write or a scope tool (test cases are never Assay stories)
+    # a write tool carrying ids is a key write or a scope tool (test cases are never Evisay stories)
     for name, t in by_name.items():
         if t["id_args"] and name not in s["read_tools"]:
             assert name in s["key_args"] or name in s["scope_tools"], name
@@ -322,7 +322,7 @@ def test_save_custom_tracker_refuses_a_type_without_a_catalog_map(tool):
 
 
 def test_cli_save_custom_help_offers_only_mapped_tracker_types():
-    from assay.cli import integrations as cli_integrations
+    from evisay.cli import integrations as cli_integrations
 
     text = open(cli_integrations.__file__, encoding="utf-8").read()
     start = text.index('"integrations", "save-custom"') if '"integrations", "save-custom"' in text else 0

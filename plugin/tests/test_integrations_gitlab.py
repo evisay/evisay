@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from assay import _yaml, config, integrations
-from assay.errors import Invalid
-from assay.trackers import active
-from assay.trackers.keys import GitLabKeys
+from evisay import _yaml, config, integrations
+from evisay.errors import Invalid
+from evisay.trackers import active
+from evisay.trackers.keys import GitLabKeys
 
 FIXTURE = Path(__file__).parent / "fixtures" / "mcp" / "gitlab-mcp-19.7.json"
 SERVER = "mcp__GitLab__"

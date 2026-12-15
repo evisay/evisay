@@ -38,10 +38,10 @@ def youtrack():
 
 
 def test_stage1_path(db, qa_home, youtrack, tmp_path):
-    env = {"ASSAY_HOME": str(qa_home), "ASSAY_SECRET_YOUTRACK": "tok", "PATH": "/usr/bin:/bin"}
+    env = {"EVISAY_HOME": str(qa_home), "EVISAY_SECRET_YOUTRACK": "tok", "PATH": "/usr/bin:/bin"}
 
     def qa(*argv, ok=True):
-        p = subprocess.run([sys.executable, "-m", "assay", *map(str, argv)], cwd=PLUGIN, env=env,
+        p = subprocess.run([sys.executable, "-m", "evisay", *map(str, argv)], cwd=PLUGIN, env=env,
                            capture_output=True, text=True, timeout=120)
         out = json.loads(p.stdout)
         assert (p.returncode == 0) == ok, (argv, out, p.stderr)

@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from assay import paths, pr_drafts
-from assay.errors import Invalid
+from evisay import paths, pr_drafts
+from evisay.errors import Invalid
 
 
 def _draft(name, text="# Findings\n"):

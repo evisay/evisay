@@ -2,8 +2,8 @@ import stat
 
 import pytest
 
-from assay import agent_bindings, paths
-from assay.errors import Conflict, Invalid
+from evisay import agent_bindings, paths
+from evisay.errors import Conflict, Invalid
 
 
 def _start(svc, browser=None, item="ACME-12", agent="explorer"):
@@ -39,7 +39,7 @@ def test_mcp_browser_one_per_claude_session(svc, project):
     with pytest.raises(Conflict, match="use the cli driver"):
         svc.bind_agent_run(b.id, "agent-b", "s1")
     assert svc.bind_agent_run(b.id, "agent-b", "s2").claude_agent_id == "agent-b"
-    c = _start(svc, "cli:assay-x")
+    c = _start(svc, "cli:evisay-x")
     assert svc.bind_agent_run(c.id, "agent-c", "s1").claude_agent_id == "agent-c"
 
 

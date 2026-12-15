@@ -1,4 +1,4 @@
-"""Assay's own MCP client: start a server, list its tools, call one; clear errors and no process left behind."""
+"""Evisay's own MCP client: start a server, list its tools, call one; clear errors and no process left behind."""
 import json
 import subprocess
 import sys
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from assay.errors import Invalid, Unavailable
-from assay.mcp_client import McpClient
+from evisay.errors import Invalid, Unavailable
+from evisay.mcp_client import McpClient
 
 FAKE = Path(__file__).parent / "fake_mcp_server.py"
 TOOLS = [{"name": f"tool_{n}", "description": f"Tool {n}", "inputSchema": {"type": "object"}} for n in range(5)]

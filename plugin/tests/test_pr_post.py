@@ -4,8 +4,8 @@ import subprocess
 import httpx
 import pytest
 
-from assay import ci
-from assay.errors import Invalid
+from evisay import ci
+from evisay.errors import Invalid
 
 from test_ci_publish import MARKER, REPO, TOKEN, Fake, pr_session  # noqa: F401
 
@@ -28,7 +28,7 @@ def test_pr_post_uses_marker_block_and_records_post(svc, pr_session):
     fake = PostFake()
     result = ci.post_pr(svc, TOKEN, REPO, 7, art.key, transport=httpx.MockTransport(fake))
     body = json.loads([w for w in fake.writes if w[1].endswith("/issues/7/comments")][0][2])["body"]
-    assert body.endswith(f"\n{MARKER}\n<sub>Assay reviewed abcdef1</sub>")
+    assert body.endswith(f"\n{MARKER}\n<sub>Evisay reviewed abcdef1</sub>")
     assert "Not knowledge-aware" not in body
     assert ci.decode_findings(body)["sha"] == HEAD
     assert [f["id"] for f in ci.decode_findings(body)["findings"]] == ["F1"]
@@ -66,7 +66,7 @@ def test_pr_post_rejects_a_non_pr_check_artifact(svc, pr_session):
 
 
 def test_pr_post_cli_smoke(svc, pr_session, run_cli, monkeypatch):
-    from assay.connectors import github_api
+    from evisay.connectors import github_api
 
     art, _ = svc.save_artifact("ACME", session=pr_session.key, kind="pr_check", title="PR check o/app#7",
                                body_md="Verdict: **Ready with concerns**\n\nFine.\n", data=DATA)

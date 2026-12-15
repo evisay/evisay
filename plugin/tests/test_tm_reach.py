@@ -1,13 +1,13 @@
-"""Finding the project's test-management MCP server in Claude Code's configuration and reaching it from Assay's own
-code: direct when Assay can start it, carried (an agent brings the answers) when it cannot; reads only."""
+"""Finding the project's test-management MCP server in Claude Code's configuration and reaching it from Evisay's own
+code: direct when Evisay can start it, carried (an agent brings the answers) when it cannot; reads only."""
 import json
 import sys
 from pathlib import Path
 
 import pytest
 
-from assay.errors import Invalid
-from assay.tm import reach
+from evisay.errors import Invalid
+from evisay.tm import reach
 
 FAKE = Path(__file__).parent / "fake_mcp_server.py"
 READS = ["search_tests", "get_test"]
@@ -148,7 +148,7 @@ def test_a_gated_listing_tool_is_callable_by_the_reader_but_never_with_its_writi
     assert len(calls.read_text().splitlines()) == 1
 
 
-# ---- what Assay is willing to start ----
+# ---- what Evisay is willing to start ----
 
 def test_a_repository_mcp_json_server_is_started_only_when_claude_code_approved_it(home, fixtures):
     (Path.cwd() / ".mcp.json").write_text(json.dumps({"mcpServers": {"xray-cloud": entry(fixtures)}}))
@@ -197,10 +197,10 @@ def test_only_installed_plugins_are_looked_at(home, fixtures):
 
 
 def test_reach_says_what_it_starts_and_passes_a_small_environment(home, fixtures, monkeypatch, tmp_path):
-    monkeypatch.setenv("ASSAY_SECRET_THING", "do-not-pass")
+    monkeypatch.setenv("EVISAY_SECRET_THING", "do-not-pass")
     claude_json(home, {"xray-cloud": entry(fixtures)})
     out = reach.reach(SETTINGS)
     assert out["started"]["name"] == "xray-cloud" and out["started"]["where"].endswith(".claude.json")
     assert out["started"]["command"].startswith(sys.executable)
     env = reach.child_environment({"TOKEN": "t"})
-    assert env["TOKEN"] == "t" and "PATH" in env and "HOME" in env and "ASSAY_SECRET_THING" not in env
+    assert env["TOKEN"] == "t" and "PATH" in env and "HOME" in env and "EVISAY_SECRET_THING" not in env

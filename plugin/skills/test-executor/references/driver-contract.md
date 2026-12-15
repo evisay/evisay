@@ -2,7 +2,7 @@
 
 A driver is how an agent operates one app: an MCP server or a CLI, plus a reference like `driver-mcp.md` or
 `driver-cli.md`. Every driver reference starts with a `## Contract` section that answers each item below, so the
-explorer and test-executor can work the same way whatever the app is, and `assay setup check` can say what a driver
+explorer and test-executor can work the same way whatever the app is, and `evisay setup check` can say what a driver
 offers.
 
 - **Session**: how a session starts and ends, how a role signs in, and how that login is saved and reused.

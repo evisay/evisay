@@ -1,4 +1,4 @@
-"""A Jira (or YouTrack) tracker with the code on GitLab: the PR check, `assay pr view|discussion`, `assay story keys`,
+"""A Jira (or YouTrack) tracker with the code on GitLab: the PR check, `evisay pr view|discussion`, `evisay story keys`,
 the branch search and the gate each use GitLab for the merge request and the tracker's own settings for the story."""
 import dataclasses
 import functools
@@ -7,11 +7,11 @@ import json
 import httpx
 import pytest
 
-from assay import branches, ci, code_hosts, config, hooks, secrets
-from assay.code_hosts.gitlab import GitLabHost
-from assay.errors import NotFound
-from assay.service import Service
-from assay.trackers import active
+from evisay import branches, ci, code_hosts, config, hooks, secrets
+from evisay.code_hosts.gitlab import GitLabHost
+from evisay.errors import NotFound
+from evisay.service import Service
+from evisay.trackers import active
 
 GL = "https://gitlab.example.test"
 REPO = "acme/notes"
@@ -20,9 +20,9 @@ JIRA_TOKEN = "jira-api-token-xyz"
 JIRA_URL = "https://acme.atlassian.net"
 OPTS = {"CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME", "CLAUDE_PLUGIN_OPTION_TRACKER": "jira",
         "CLAUDE_PLUGIN_OPTION_TRACKER_URL": JIRA_URL, "CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN": JIRA_TOKEN,
-        "CLAUDE_PLUGIN_OPTION_TRACKER_EMAIL": "qa@acme.test", "ASSAY_GITLAB_TOKEN": GITLAB_TOKEN}
+        "CLAUDE_PLUGIN_OPTION_TRACKER_EMAIL": "qa@acme.test", "EVISAY_GITLAB_TOKEN": GITLAB_TOKEN}
 MR = f"/api/v4/projects/{REPO}/merge_requests/7"
-NO_TOKEN = ("GitLab: set code_hosts.gitlab.base_url and code_hosts.gitlab.token_alias (assay secret set <alias>) to "
+NO_TOKEN = ("GitLab: set code_hosts.gitlab.base_url and code_hosts.gitlab.token_alias (evisay secret set <alias>) to "
             "search merge requests")
 
 
@@ -38,7 +38,7 @@ def gitlab_api(seen):
         seen.append(request)
         path = request.url.path
         if path == "/api/v4/user":
-            return httpx.Response(200, json={"id": 1, "username": "assay-runner"})
+            return httpx.Response(200, json={"id": 1, "username": "evisay-runner"})
         if path == MR:
             return httpx.Response(200, json=mr_json())
         if path in (f"{MR}/diffs", f"{MR}/commits", f"{MR}/discussions") or path.endswith("/notes") \
@@ -62,7 +62,7 @@ def seen(monkeypatch):
     real = code_hosts.get("gitlab")
     monkeypatch.setitem(code_hosts._REGISTRY, "gitlab", dataclasses.replace(
         real, make=lambda **kw: GitLabHost(**{**kw, "transport": transport})))
-    monkeypatch.setattr("assay.code_hosts.gitlab._clone_path", lambda repo: None)
+    monkeypatch.setattr("evisay.code_hosts.gitlab._clone_path", lambda repo: None)
     return requests
 
 
@@ -99,7 +99,7 @@ def test_publish_posts_with_the_gitlab_token_only(local, run_cli, tmp_path, monk
     requests = []
     monkeypatch.setattr(ci, "publish", functools.partial(ci.publish, transport=gitlab_api(requests)))
     monkeypatch.setattr(ci, "find_pr_check", lambda svc, st: None)
-    monkeypatch.setenv("ASSAY_GITLAB_TOKEN", GITLAB_TOKEN)
+    monkeypatch.setenv("EVISAY_GITLAB_TOKEN", GITLAB_TOKEN)
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN", JIRA_TOKEN)
     run_cli("ci", "publish", "--out", str(tmp_path / "out"))
     assert [r for r in requests if r.method == "POST" and r.url.path.endswith("/notes")]
@@ -110,12 +110,12 @@ def test_publish_posts_with_the_gitlab_token_only(local, run_cli, tmp_path, monk
 # ---------- pr view and pr discussion ----------
 
 def test_pr_view_and_discussion_in_the_ci_run(local, run_cli, tmp_path, seen, monkeypatch):
-    from assay.cli import pr as pr_cli
-    from assay import pr_discussion
+    from evisay.cli import pr as pr_cli
+    from evisay import pr_discussion
 
     prepare(tmp_path)
-    monkeypatch.setenv("ASSAY_CI", "1")
-    monkeypatch.setenv("ASSAY_GITLAB_TOKEN", GITLAB_TOKEN)
+    monkeypatch.setenv("EVISAY_CI", "1")
+    monkeypatch.setenv("EVISAY_GITLAB_TOKEN", GITLAB_TOKEN)
     out = run_cli("pr", "view", f"{GL}/{REPO}/-/merge_requests/7")
     assert out["number"] == 7 and out["headRefName"] == "ACME-12-fix"
     grabbed = {}
@@ -130,7 +130,7 @@ def test_pr_view_and_discussion_in_the_ci_run(local, run_cli, tmp_path, seen, mo
 
 
 def test_pr_view_and_discussion_on_a_laptop_from_code_hosts(run_cli, svc, tmp_path, seen, monkeypatch):
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     svc.create_project("ACME", "Acme", {
         "tracker": {"type": "jira", "base_url": JIRA_URL, "token_alias": "jira"},
         "code": {"repos": {"notes": {"remote": REPO, "host": "gitlab"}}},
@@ -164,7 +164,7 @@ def test_branch_search_finds_the_merge_request_by_the_jira_key(seen, monkeypatch
 
 def test_branch_search_without_a_gitlab_token_says_how_to_set_one(seen, monkeypatch):
     monkeypatch.setattr(branches, "_gh", lambda: "/usr/bin/gh")
-    monkeypatch.delenv("ASSAY_GITLAB_TOKEN", raising=False)
+    monkeypatch.delenv("EVISAY_GITLAB_TOKEN", raising=False)
     repos = {"notes": {"remote": REPO, "host": "gitlab"}}
     for hosts in (None, {"gitlab": {"api": GL, "token": None}}):
         out = branches.search_repos("ACME-12", repos, hosts=hosts)

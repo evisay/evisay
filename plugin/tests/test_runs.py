@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 from conftest import attach_proof, pass_step, pass_steps, start_video
-from assay import paths
-from assay.errors import Invalid, NotApproved
-from assay.models import Step
+from evisay import paths
+from evisay.errors import Invalid, NotApproved
+from evisay.models import Step
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
@@ -103,7 +103,7 @@ def test_cli_run_flow(run_cli, svc, tmp_path):
 
 
 def test_video_and_trace_evidence(svc, project, tmp_path):
-    from assay.service import runs as runs_mod
+    from evisay.service import runs as runs_mod
     t = svc.draft_test("ACME", "Owner shares", "", [Step("Share", "Shared")])
     svc.approve_test(t.key, 1)
     run = svc.start_run(t.key, 1, "local")
@@ -210,8 +210,8 @@ def test_page_html_needs_html_extension(svc, approved, tmp_path):
 
 
 def test_prepare_scrubs_a11y_console_network_whatever_media(tmp_path):
-    from assay import secrets
-    from assay.service.runs import _prepare_evidence_bytes
+    from evisay import secrets
+    from evisay.service.runs import _prepare_evidence_bytes
     secrets.provider().set("tok", "s3cret-Value-42")
     for name, kind in (("snap.yml", "a11y"), ("c.log", "console"), ("n.bin", "network"), ("a.png", "a11y")):
         f = tmp_path / name
@@ -451,7 +451,7 @@ def test_pass_needs_step_evidence(svc, project, tmp_path):
     with pytest.raises(Invalid) as e:
         svc.record_step(run.id, 1, "passed", "saw it")
     assert str(e.value) == (f"step 1 cannot pass without evidence seen at this step: attach a screenshot first "
-                            f"(assay run evidence {run.id} <file> --step 1 --kind screenshot)")
+                            f"(evisay run evidence {run.id} <file> --step 1 --kind screenshot)")
     _attach(svc, run, tmp_path, 2)  # another step's evidence does not count
     with pytest.raises(Invalid, match=NO_EVIDENCE):
         svc.record_step(run.id, 1, "passed", "saw it")
@@ -517,8 +517,8 @@ def test_video_required_before_first_step(svc, project):
     t = svc.draft_test("ACME", "Video", "", [Step("Open", "Page opens")])
     svc.approve_test(t.key, 1)
     run = svc.start_run(t.key, 1, "local")
-    msg = (f'start the video before step 1 (evidence.video is failures): assay run video {run.id} started, '
-           f'or assay run video {run.id} unavailable --reason "…"')
+    msg = (f'start the video before step 1 (evidence.video is failures): evisay run video {run.id} started, '
+           f'or evisay run video {run.id} unavailable --reason "…"')
     with pytest.raises(Invalid) as e:
         svc.record_step(run.id, 1, "assertion_failed", "bad", "why")
     assert str(e.value) == msg

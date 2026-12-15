@@ -5,7 +5,7 @@ version: null
 session: null
 author: "tester"
 exported_at: "<ts>"
-assay_version: "<v>"
+evisay_version: "<v>"
 ---
 
 # Run of ACME-T1: Login works

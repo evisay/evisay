@@ -3,7 +3,7 @@ import stat
 
 import pytest
 
-from assay import browser_sessions
+from evisay import browser_sessions
 
 
 def _exe(path, body):
@@ -56,11 +56,11 @@ def test_starts_container_once(run_cli, tools):
     runs = [c for c in tools["calls"]() if c[:2] == ["docker", "run"]]
     assert len(runs) == 1
     run = runs[0]
-    assert run[run.index("--name") + 1] == "assay-pw" and run[run.index("-p") + 1] == "127.0.0.1:3100:3000"
+    assert run[run.index("--name") + 1] == "evisay-pw" and run[run.index("-p") + 1] == "127.0.0.1:3100:3000"
     assert "mcr.microsoft.com/playwright:v1.66.0-noble" in run
     assert run[-1] == "npx -y playwright@1.66.0 run-server --port 3000 --host 0.0.0.0"
     assert ["playwright-cli", "attach", "--endpoint=ws://127.0.0.1:3100/?browser=chromium", "--session=s1"] in tools["calls"]()
-    tools["running"].write_text("assay-pw\n")
+    tools["running"].write_text("evisay-pw\n")
     run_cli("browser", "open", "--session", "s2", "--env", "dev1")
     assert len([c for c in tools["calls"]() if c[:2] == ["docker", "run"]]) == 1
 
@@ -75,7 +75,7 @@ def test_network_passed(run_cli, tools):
 def test_stop(run_cli, tools):
     run_cli("machine", "add", "pw", "--kind", "docker")
     run_cli("machine", "stop", "pw")
-    assert ["docker", "stop", "assay-pw"] in tools["calls"]()
+    assert ["docker", "stop", "evisay-pw"] in tools["calls"]()
 
 
 def test_start_refused_for_non_docker(run_cli, tools):

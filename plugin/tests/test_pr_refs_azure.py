@@ -1,11 +1,11 @@
 """Azure PR refs: percent-encoded parts round-trip through parsing, artifacts, drafts and routing."""
 import pytest
 
-from assay import pr_drafts
-from assay.code_hosts import PrRef, format_pr_ref, parse_pr_ref
-from assay.errors import Invalid
-from assay.route import route
-from assay.service.artifacts import PR_REF_RE
+from evisay import pr_drafts
+from evisay.code_hosts import PrRef, format_pr_ref, parse_pr_ref
+from evisay.errors import Invalid
+from evisay.route import route
+from evisay.service.artifacts import PR_REF_RE
 
 
 def test_azure_ref_with_spaces_round_trips(tmp_path):

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import config, export_md
-from assay.models import RefTarget, Step
+from evisay import config, export_md
+from evisay.models import RefTarget, Step
 
 from test_ui_server import PNG, call, get, login  # noqa: F401  (server helpers)
 from test_ui_server import ui  # noqa: F401  (fixture)
@@ -24,17 +24,17 @@ STAMP = re.compile(r"\d{4}-\d\d-\d\d[T ][\d:.]+(?:[+-]\d\d:?\d\d|Z)?")
 
 
 def norm(text: str) -> str:
-    text = re.sub(r'assay_version: ".*"', 'assay_version: "<v>"', text)
+    text = re.sub(r'evisay_version: ".*"', 'evisay_version: "<v>"', text)
     return STAMP.sub("<ts>", SHORT.sub(r"\1-<id8>", UUID.sub("<uuid>", text)))
 
 
 def check_golden(name: str, text: str):
     path = GOLDEN / name
     text = norm(text)
-    if os.environ.get("ASSAY_UPDATE_GOLDENS"):
+    if os.environ.get("EVISAY_UPDATE_GOLDENS"):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-    assert text == path.read_text(encoding="utf-8"), f"{name} differs (ASSAY_UPDATE_GOLDENS=1 rewrites it)"
+    assert text == path.read_text(encoding="utf-8"), f"{name} differs (EVISAY_UPDATE_GOLDENS=1 rewrites it)"
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def test_export_writes_files_and_names(svc, world, tmp_path):
 
 
 def test_export_default_folder(svc, world):
-    from assay import paths
+    from evisay import paths
 
     res = export_md.export(svc, "artifact", world["art"])
     assert res.path == paths.exports_dir() / "ACME-D1-v1.md" and res.path.exists()
@@ -119,15 +119,15 @@ def test_every_artifact_kind_exports_standalone(svc, world):
 def test_front_matter_keys_in_order(svc, world):
     [(_, text)] = export_md.render(svc, "artifact", world["art"], now=NOW).items()
     keys = [line.split(":")[0] for line in text.split("---")[1].strip().splitlines()]
-    assert keys == ["project", "key", "version", "session", "author", "exported_at", "assay_version"]
-    assert 'exported_at: "2026-12-08T09:30:00Z"' in text and f'assay_version: "{export_md.__version__}"' in text
+    assert keys == ["project", "key", "version", "session", "author", "exported_at", "evisay_version"]
+    assert 'exported_at: "2026-12-08T09:30:00Z"' in text and f'evisay_version: "{export_md.__version__}"' in text
 
 
 def test_export_masks_secret_forms_and_lists_them(svc, world, monkeypatch):
     """Review Focus 2: a secret plain in a run's actual text (reached through a reference excerpt), URL-encoded in a
     finding, and a Bearer token in the body are all masked, and each hit is named without its value."""
     secret = "S3cr&t value!"
-    monkeypatch.setenv("ASSAY_SECRET_X_PASSWORD", secret)
+    monkeypatch.setenv("EVISAY_SECRET_X_PASSWORD", secret)
     with svc.db.connect() as conn:  # the texts were written before the secret was known
         conn.execute("update run_steps set actual = %s where run_id = %s and step = 2",
                      (f"error mentions {secret}", world["run"]))
@@ -147,12 +147,12 @@ def test_export_masks_secret_forms_and_lists_them(svc, world, monkeypatch):
 def test_links_only_with_base_url(svc, world):
     [(_, text)] = export_md.render(svc, "artifact", world["art"], now=NOW).items()
     assert "](http" not in text and f"[{world['test']} v1]" in text
-    config.set_value("ui.base_url", "http://assay.example:8080/")
+    config.set_value("ui.base_url", "http://evisay.example:8080/")
     [(_, linked)] = export_md.render(svc, "artifact", world["art"], now=NOW).items()
-    assert f"[{world['test']} v1](http://assay.example:8080/#/p/ACME/tests/{world['test']})" in linked
-    assert f"(http://assay.example:8080/#/runs/{world['run']}/step/2)" in linked
+    assert f"[{world['test']} v1](http://evisay.example:8080/#/p/ACME/tests/{world['test']})" in linked
+    assert f"(http://evisay.example:8080/#/runs/{world['run']}/step/2)" in linked
     config.set_value("ui.base_url", None)
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     with pytest.raises(Invalid):
         config.set_value("ui.base_url", "ftp://nope")
@@ -214,8 +214,8 @@ def test_ui_export_download_headers(ui, svc, world):
 def test_secret_with_pipe_or_split_by_the_excerpt_cut_is_masked(svc, world, monkeypatch):
     """The excerpt is cut at 200 characters and its pipes escaped: the value is masked before either happens."""
     pipe, split = "pa|ss  w0rd", "S3cr3t-Value-ABCDEF"
-    monkeypatch.setenv("ASSAY_SECRET_A_PASSWORD", pipe)
-    monkeypatch.setenv("ASSAY_SECRET_B_PASSWORD", split)
+    monkeypatch.setenv("EVISAY_SECRET_A_PASSWORD", pipe)
+    monkeypatch.setenv("EVISAY_SECRET_B_PASSWORD", split)
     with svc.db.connect() as conn:
         conn.execute("update run_steps set actual = %s where run_id = %s and step = 2",
                      (f"{pipe} " + "x" * 158 + split + " tail", world["run"]))
@@ -346,7 +346,7 @@ def test_export_project_tests_writes_files_and_index(svc, explored, tmp_path):
     head = one.split("---")[1]
     assert 'origin_session: "%s"' % explored["session"] in head and 'provenance: "recorded"' in head
     assert [line.split(":")[0] for line in head.strip().splitlines()] == [
-        "project", "key", "version", "session", "author", "exported_at", "assay_version", "origin_session",
+        "project", "key", "version", "session", "author", "exported_at", "evisay_version", "origin_session",
         "provenance"]
     unknown = (res.path / f"{explored['t3']}.md").read_text().split("---")[1]
     assert "origin_session: null" in unknown and 'provenance: "unknown"' in unknown

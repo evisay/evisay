@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from assay.errors import NotFound, Unavailable
-from assay.vendors.gitlab import GitLabAPI, instance_url, project_id
+from evisay.errors import NotFound, Unavailable
+from evisay.vendors.gitlab import GitLabAPI, instance_url, project_id
 
 TOKEN = "glpat-supersecret123"
 BASE = "https://gl.corp/gitlab/"

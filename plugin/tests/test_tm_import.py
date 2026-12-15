@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Step
-from assay.tm import importer
-from assay.tm.readers import Scope, ToolTest, fingerprint
+from evisay.errors import Invalid
+from evisay.models import Step
+from evisay.tm import importer
+from evisay.tm.readers import Scope, ToolTest, fingerprint
 
 FAKE = Path(__file__).parent / "fake_mcp_server.py"
 FIXTURE = Path(__file__).parent / "tm_fixtures" / "testrail.json"
@@ -136,14 +136,14 @@ def test_tests_arrive_by_their_status(svc, proj):
     assert {k: out[k] for k in ("created", "approved", "drafts", "obsolete", "skipped", "linked", "already")} == {
         "created": 4, "approved": 1, "drafts": 2, "obsolete": 1, "skipped": 1, "linked": 0, "already": 0}
     link = svc.tm_link_by_tool_key("ACME", "testrail", "C1")
-    t = svc.get_test(link["assay_key"])
+    t = svc.get_test(link["evisay_key"])
     assert (t.status, link["origin"], link["tool_status"], link["synced_version"]) == ("approved", "imported", "Ready", 1)
     assert link["tool_fingerprint"] == fingerprint(tests[0]) and link["tool_url"].endswith("/1")
     with svc.db.connect() as conn:
         note = conn.execute("select note from approvals where subject_id = %s", (t.id,)).fetchone()["note"]
     assert note == 'approved on import: testrail status "Ready"'
-    assert svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C2")["assay_key"]).status == "draft"
-    gone = svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C3")["assay_key"])
+    assert svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C2")["evisay_key"]).status == "draft"
+    gone = svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C3")["evisay_key"])
     assert gone.marks["obsolete"] is True and gone.status == "draft"
     assert svc.tm_link_by_tool_key("ACME", "testrail", "C4") is None
     assert svc.start_run(t.key, 1, "prod").kind == "official"
@@ -156,7 +156,7 @@ def test_steps_are_the_tools_text_with_data_as_a_second_paragraph(svc, proj):
                                  {"action": "", "data": "", "expected": "A receipt"}],
                        preconditions="One  \r\ncart")]
     importer.apply_plan(svc, ready_plan(svc, tests))
-    t = svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C1")["assay_key"])
+    t = svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C1")["evisay_key"])
     assert (t.title, t.preconditions) == ("Case 1", "One  \r\ncart")
     assert [(s.action, s.expected, s.basis) for s in t.steps] == [
         (weird + "\n\nData: card: 4111", "Paid", "imported"),
@@ -174,7 +174,7 @@ def test_areas_follow_the_folder_mapping_and_create(svc, proj):
     areas = {a.name: a for a in svc.list_areas("ACME")}
     assert out["areas_created"] == [areas["Checkout"].key] and areas["Checkout"].parent_key == "ACME-A1"
     assert areas["Checkout"].status == "confirmed"
-    in_area = lambda n: svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", f"C{n}")["assay_key"]).areas  # noqa: E731
+    in_area = lambda n: svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", f"C{n}")["evisay_key"]).areas  # noqa: E731
     assert (in_area(1), in_area(2), in_area(3), in_area(4)) == (["ACME-A1"], [areas["Checkout"].key],
                                                                [areas["Checkout"].key], [])
     assert svc.tm_link_by_tool_key("ACME", "testrail", "C3")["tool_folder"] == "/Shop/Checkout/Refunds"
@@ -182,8 +182,8 @@ def test_areas_follow_the_folder_mapping_and_create(svc, proj):
 
 def test_story_reference_from_the_tool(svc, proj):
     importer.apply_plan(svc, ready_plan(svc, [tool_test(1, story_refs=["SHOP-12", "SHOP-15"]), tool_test(2)]))
-    assert svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C1")["assay_key"]).story_ref == "SHOP-12"
-    assert svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C2")["assay_key"]).story_ref is None
+    assert svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C1")["evisay_key"]).story_ref == "SHOP-12"
+    assert svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C2")["evisay_key"]).story_ref is None
 
 
 def test_link_to_an_existing_test_makes_no_version_and_no_approval(svc, proj):
@@ -196,7 +196,7 @@ def test_link_to_an_existing_test_makes_no_version_and_no_approval(svc, proj):
     assert (out["linked"], out["created"]) == (1, 0)
     assert after["test_versions"] == before["test_versions"] and after["approvals"] == before["approvals"]
     link = svc.tm_link_by_tool_key("ACME", "testrail", "C1")
-    assert (link["assay_key"], link["origin"]) == (mine, "imported") and svc.get_test(mine).status == "draft"
+    assert (link["evisay_key"], link["origin"]) == (mine, "imported") and svc.get_test(mine).status == "draft"
 
 
 def test_import_twice_creates_nothing_new(svc, proj):
@@ -309,7 +309,7 @@ def test_nothing_is_imported_before_sync_is_configured(svc):
     plan = ready_plan(svc, [tool_test(1)])  # a plan is harmless
     with pytest.raises(Invalid) as e:
         importer.apply_plan(svc, plan)
-    assert e.value.code == "sync_not_configured" and "assay tm sync-set" in e.value.message
+    assert e.value.code == "sync_not_configured" and "evisay tm sync-set" in e.value.message
     assert counts(svc)["tests"] == 0
 
 
@@ -359,7 +359,7 @@ def test_an_interruption_between_link_and_approval_is_finished_on_the_next_run(s
         importer.apply_plan(svc, plan)
     monkeypatch.setattr(svc, "approve_test_on_import", real)
     out = importer.apply_plan(svc, ready_plan(svc, tests, {"Deprecated": "obsolete"}))  # a rebuilt plan
-    status = lambda n: svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", f"C{n}")["assay_key"])  # noqa: E731
+    status = lambda n: svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", f"C{n}")["evisay_key"])  # noqa: E731
     assert (status(1).status, status(2).status) == ("approved", "approved") and status(3).marks["obsolete"] is True
     assert counts(svc)["tests"] == 3 and out["created"] + out["already"] == 3
 
@@ -387,7 +387,7 @@ def test_story_reference_is_only_a_tracker_key(svc, proj):
     importer.apply_plan(svc, ready_plan(svc, [
         tool_test(1, story_refs=["see the wiki", "SHOP-12"]), tool_test(2, story_refs=["https://x.invalid/doc"]),
         tool_test(3, story_refs=["42"])]))
-    ref = lambda n: svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", f"C{n}")["assay_key"]).story_ref  # noqa: E731
+    ref = lambda n: svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", f"C{n}")["evisay_key"]).story_ref  # noqa: E731
     assert (ref(1), ref(2), ref(3)) == ("SHOP-12", None, None)
 
 
@@ -397,7 +397,7 @@ def test_unsafe_addresses_and_nul_characters_do_not_get_in(svc, proj):
              tool_test(2, url="https://tr.invalid/cases/view/2")]
     importer.apply_plan(svc, ready_plan(svc, tests))
     link = svc.tm_link_by_tool_key("ACME", "testrail", "C1")
-    t = svc.get_test(link["assay_key"])
+    t = svc.get_test(link["evisay_key"])
     assert link["tool_url"] is None and (t.title, t.preconditions, t.steps[0].action) == ("Pay now", "AB", "Do it")
     assert svc.tm_link_by_tool_key("ACME", "testrail", "C2")["tool_url"] == "https://tr.invalid/cases/view/2"
 

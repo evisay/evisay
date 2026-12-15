@@ -4,8 +4,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay.connectors.azure import AzureBoardsConnector
-from assay.errors import Invalid, PartiallyCreated
+from evisay.connectors.azure import AzureBoardsConnector
+from evisay.errors import Invalid, PartiallyCreated
 
 FIX = Path(__file__).parent / "fixtures" / "azure"
 BASE = "https://dev.azure.com/acme"
@@ -106,7 +106,7 @@ def test_bug_text_comes_from_repro_steps_when_description_is_empty():
 
 
 def test_paragraphs_are_single_line_breaks():
-    from assay.connectors.azure import _text
+    from evisay.connectors.azure import _text
     assert _text("<div>Given a user</div><p>When they sign in</p><p>Then<br>it works</p>") == \
         "Given a user\nWhen they sign in\nThen\nit works"
 
@@ -367,10 +367,10 @@ def test_comments_follow_the_continuation_token():
         [None, "next-page"]
 
 
-# --- `assay bug fields` default type ---------------------------------------------------------------
+# --- `evisay bug fields` default type ---------------------------------------------------------------
 
 def test_bug_fields_cli_uses_bugs_type_on_azure(project, run_cli, monkeypatch):
-    from assay import connectors
+    from evisay import connectors
 
     conn, calls = board(bugs={"type": "Issue"})
     monkeypatch.setattr(connectors, "for_project", lambda p: conn)
@@ -380,8 +380,8 @@ def test_bug_fields_cli_uses_bugs_type_on_azure(project, run_cli, monkeypatch):
 
 
 def test_bug_fields_cli_jira_still_asks_for_bug(project, run_cli, monkeypatch):
-    from assay import connectors
-    from assay.connectors.jira import JiraConnector
+    from evisay import connectors
+    from evisay.connectors.jira import JiraConnector
 
     seen = []
 
@@ -403,7 +403,7 @@ def test_project_is_required():
 
 
 def test_builtin_factory_requires_the_project_and_passes_bugs():
-    from assay.trackers.builtin import _azure
+    from evisay.trackers.builtin import _azure
 
     with pytest.raises(Invalid, match=r"project ACME: set tracker.project"):
         _azure({"base_url": BASE, "project_key": "ACME"}, "tok")

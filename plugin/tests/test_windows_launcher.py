@@ -1,8 +1,8 @@
-"""bin/assay.cmd: `assay` for the user's own PowerShell or cmd on Windows (Claude Code itself uses bin/assay in Git
+"""bin/evisay.cmd: `evisay` for the user's own PowerShell or cmd on Windows (Claude Code itself uses bin/evisay in Git
 Bash). cmd.exe cannot run here, so the file's commands are checked."""
 from pathlib import Path
 
-CMD = Path(__file__).resolve().parents[1] / "bin" / "assay.cmd"
+CMD = Path(__file__).resolve().parents[1] / "bin" / "evisay.cmd"
 
 
 def test_cmd_launcher_exists_with_windows_line_endings():
@@ -12,13 +12,13 @@ def test_cmd_launcher_exists_with_windows_line_endings():
 
 def test_cmd_launcher_runs_the_venv_python_with_the_plugin_on_its_path():
     text = CMD.read_text(encoding="utf-8")
-    assert '%USERPROFILE%\\.assay' in text and "ASSAY_HOME" in text
+    assert '%USERPROFILE%\\.evisay' in text and "EVISAY_HOME" in text
     assert "\\venv\\Scripts\\python.exe" in text
     assert 'set "PYTHONUTF8=1"' in text
     assert 'set "PYTHONPATH=%PLUGIN_ROOT%;%PYTHONPATH%"' in text
-    assert '-m assay %*' in text and "exit /b" in text
+    assert '-m evisay %*' in text and "exit /b" in text
 
 
 def test_cmd_launcher_explains_a_missing_install():
     text = CMD.read_text(encoding="utf-8")
-    assert "/assay:setup" in text and '"ok": false' in text
+    assert "/evisay:setup" in text and '"ok": false' in text

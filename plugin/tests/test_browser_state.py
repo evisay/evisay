@@ -2,11 +2,11 @@ import stat
 
 import pytest
 
-from assay import agent_bindings, browser_state, hooks
-from assay.errors import Invalid
+from evisay import agent_bindings, browser_state, hooks
+from evisay.errors import Invalid
 
 POLICY = hooks.load_policy()
-SUB = {"agent_id": "a1", "agent_type": "assay:explorer"}
+SUB = {"agent_id": "a1", "agent_type": "evisay:explorer"}
 
 
 def decide(payload):
@@ -30,24 +30,24 @@ def test_state_file_rejects_path_tricks(qa_home, bad):
 
 
 def test_subagent_cannot_approve_exploration_or_raise_policy():
-    for cmd in ("assay explore approve 1234", "assay area policy ACME-A1 --policy all --base-version 1",
-                "assay review confirm ACME-A1 --base-version 1", "assay area confirm ACME-A1 --base-version 1",
-                "assay frontier exclude abc --reason x", "assay role forget admin --env staging"):
+    for cmd in ("evisay explore approve 1234", "evisay area policy ACME-A1 --policy all --base-version 1",
+                "evisay review confirm ACME-A1 --base-version 1", "evisay area confirm ACME-A1 --base-version 1",
+                "evisay frontier exclude abc --reason x", "evisay role forget admin --env staging"):
         assert not decide({"tool_name": "Bash", "tool_input": {"command": cmd}, **SUB}).allow, cmd
         assert decide({"tool_name": "Bash", "tool_input": {"command": cmd}}).allow, cmd
 
 
 def test_subagent_cannot_read_saved_sessions(qa_home):
     agent_bindings.write("a1", {"agent_run_id": "r-a1", "agent": "explorer", "item": "ACME-12", "mode": None,
-                               "project": "ACME"})  # bound, as after `assay dispatch bind`
+                               "project": "ACME"})  # bound, as after `evisay dispatch bind`
     agent_bindings.write("a3", {"agent_run_id": "r-a3", "agent": "explorer", "item": "ACME-12", "mode": None,
-                               "project": "ACME"})  # bound, as after `assay dispatch bind`
+                               "project": "ACME"})  # bound, as after `evisay dispatch bind`
     f = qa_home / "state" / "browser" / "ACME" / "staging" / "admin.json"
     assert not decide({"tool_name": "Read", "tool_input": {"file_path": str(f)}, **SUB}).allow
-    for cmd in (f"cat {f}", f"cp {f} /tmp/x", f"base64 {f}", "head ~/.assay/state/browser/ACME/staging/admin.json"):
+    for cmd in (f"cat {f}", f"cp {f} /tmp/x", f"base64 {f}", "head ~/.evisay/state/browser/ACME/staging/admin.json"):
         assert not decide({"tool_name": "Bash", "tool_input": {"command": cmd}, **SUB}).allow, cmd
     assert decide({"tool_name": "Bash", "tool_input": {"command": f"playwright-cli -s=x state-load {f}"},
-                   "agent_id": "a3", "agent_type": "assay:explorer"}).allow
+                   "agent_id": "a3", "agent_type": "evisay:explorer"}).allow
 
 
 def test_role_cli(run_cli):

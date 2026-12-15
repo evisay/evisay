@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from assay import config, mcp_secrets
+from evisay import config, mcp_secrets
 
 
 def _parse(text):
@@ -19,7 +19,7 @@ def test_holds_credential_fields_not_tokens_or_authenticator_keys():
     config.set_secret("jira", "tracker-token")
     config.set_secret("database-password", "pg")
     data = _parse(mcp_secrets.path().read_text(encoding="utf-8"))
-    assert data == {"ASSAY_SECRET_ACME_USERNAME": "olivia@acme.test", "ASSAY_SECRET_ACME_PASSWORD": "demo"}
+    assert data == {"EVISAY_SECRET_ACME_USERNAME": "olivia@acme.test", "EVISAY_SECRET_ACME_PASSWORD": "demo"}
 
 
 @pytest.mark.parametrize("value", [
@@ -28,7 +28,7 @@ def test_holds_credential_fields_not_tokens_or_authenticator_keys():
 ])
 def test_values_read_back_exactly(value):
     config.set_secret("acme.password", value)
-    assert _parse(mcp_secrets.path().read_text(encoding="utf-8")) == {"ASSAY_SECRET_ACME_PASSWORD": value}
+    assert _parse(mcp_secrets.path().read_text(encoding="utf-8")) == {"EVISAY_SECRET_ACME_PASSWORD": value}
 
 
 def test_a_value_it_cannot_write_is_left_out_and_named():
@@ -52,7 +52,7 @@ def test_file_always_exists_and_is_private():
 
 
 def test_name_of():
-    assert mcp_secrets.name_of("acme-prod", "password") == "ASSAY_SECRET_ACME_PROD_PASSWORD"
+    assert mcp_secrets.name_of("acme-prod", "password") == "EVISAY_SECRET_ACME_PROD_PASSWORD"
 
 
 def test_configured_reads_the_environment(monkeypatch):
@@ -75,7 +75,7 @@ def acme_login(run_cli, project):
 def test_secret_name_gives_the_name_to_type_never_the_value(run_cli, acme_login, monkeypatch):
     monkeypatch.setenv(mcp_secrets.ENV, str(mcp_secrets.path()))
     out = run_cli("secret", "name", "acme", "--field", "password")
-    assert out["name"] == "ASSAY_SECRET_ACME_PASSWORD" and "demo" not in str(out) and "note" not in out
+    assert out["name"] == "EVISAY_SECRET_ACME_PASSWORD" and "demo" not in str(out) and "note" not in out
 
 
 def test_secret_name_refuses_what_is_not_in_the_file(run_cli, acme_login):
@@ -86,7 +86,7 @@ def test_secret_name_refuses_what_is_not_in_the_file(run_cli, acme_login):
 
 def test_secret_name_says_when_the_mcp_cannot_see_the_file(run_cli, acme_login, monkeypatch):
     monkeypatch.delenv(mcp_secrets.ENV, raising=False)
-    assert "/assay:setup" in run_cli("secret", "name", "acme", "--field", "password")["note"]
+    assert "/evisay:setup" in run_cli("secret", "name", "acme", "--field", "password")["note"]
 
 
 def test_secret_set_reminds_to_reconnect_the_mcp(run_cli, monkeypatch):
@@ -120,7 +120,7 @@ def test_setup_check_is_silent_about_it_for_the_cli_driver(run_cli, project):
 
 
 def test_session_start_creates_the_file(monkeypatch):
-    from assay import hooks, plugin_config
+    from evisay import hooks, plugin_config
     monkeypatch.setattr(plugin_config, "bootstrap_needed", lambda: True)
     monkeypatch.setattr(plugin_config, "last_failure", lambda: None)
     monkeypatch.setattr(plugin_config, "start_bootstrap", lambda: "installing")

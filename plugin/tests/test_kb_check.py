@@ -1,9 +1,9 @@
-"""assay kb check: duplicates, evidence-backed contradictions, outdated rules, planned revisions that look shipped."""
+"""evisay kb check: duplicates, evidence-backed contradictions, outdated rules, planned revisions that look shipped."""
 from __future__ import annotations
 
 import pytest
 
-from assay.models import Citation
+from evisay.models import Citation
 
 RULE = "A notebook title may not be longer than 80 characters and may not be empty when saving a notebook"
 OTHER = "Sharing a notebook with another user always sends an email invitation to that user"
@@ -68,7 +68,7 @@ def test_duplicate_found_without_trgm(svc, project):
 
 
 def test_duplicate_already_linked(svc, project):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     a = _item(svc, "Notebook title length", RULE)
     b = _item(svc, "Notebook title length", RULE)
@@ -100,7 +100,7 @@ def test_failure_on_observed_step_of_mixed_test_not_flagged(svc, db, project):
 
 
 def test_contradiction_from_agent_ref(svc, project):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     r1 = _item(svc, "Rule one", RULE)
     q = svc.open_question("ACME", "Does the rule still hold?")
@@ -161,7 +161,7 @@ def test_planned_not_ready_while_story_open(svc, project):
 
 
 def test_check_changes_nothing(svc, db, project):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     r1 = _item(svc, "Rule one", RULE)
     _item(svc, "Rule two", RULE)
@@ -260,7 +260,7 @@ def test_forced_trgm_without_extension_falls_back_to_lexeme(svc, project):
 
 
 def test_duplicate_pairs_are_capped(svc, project, monkeypatch):
-    from assay.service import kbcheck
+    from evisay.service import kbcheck
 
     monkeypatch.setattr(kbcheck, "MAX_DUP_PAIRS", 2)
     for i in range(3):
@@ -277,7 +277,7 @@ def test_trgm_query_is_well_formed(svc, db, project):
     parsing (which the trgm fallback would otherwise hide). Needs no pg_trgm: the query is only formatted."""
     from psycopg import ClientCursor
 
-    from assay.service import kbcheck
+    from evisay.service import kbcheck
 
     for method in ("trgm", "lexeme"):
         sql = kbcheck._dup_sql(method, kbcheck._CUR_ITEMS, kbcheck._CUR_ITEMS)
@@ -290,7 +290,7 @@ def test_trgm_query_is_well_formed(svc, db, project):
 def test_trgm_client_side_error_is_not_swallowed(svc, project, monkeypatch):
     import psycopg
 
-    from assay.service import kbcheck
+    from evisay.service import kbcheck
 
     monkeypatch.setattr(kbcheck, "_dup_sql", lambda method, left, right, same_set=True: "select %(pid)s % x")
     with pytest.raises(psycopg.ProgrammingError):
@@ -298,7 +298,7 @@ def test_trgm_client_side_error_is_not_swallowed(svc, project, monkeypatch):
 
 
 def test_ref_contradiction_needs_an_open_question_and_a_live_rule(svc, project):
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     r1 = _item(svc, "Rule one", RULE)
     r2 = _item(svc, "Rule two", OTHER)
@@ -313,7 +313,7 @@ def test_ref_contradiction_needs_an_open_question_and_a_live_rule(svc, project):
 
 
 def test_oversized_group_is_skipped_and_reported(svc, project, monkeypatch):
-    from assay.service import kbcheck
+    from evisay.service import kbcheck
 
     monkeypatch.setattr(kbcheck, "DUP_GROUP_LIMIT", 2)
     for i in range(3):
@@ -433,7 +433,7 @@ def _dup_test(svc, r, title):
 
 
 def test_oversized_test_group_is_skipped_and_reported(svc, project, monkeypatch):
-    from assay.service import kbcheck
+    from evisay.service import kbcheck
 
     monkeypatch.setattr(kbcheck, "DUP_GROUP_LIMIT", 2)
     r = _item(svc, "Rule", RULE)
@@ -447,7 +447,7 @@ def test_oversized_test_group_is_skipped_and_reported(svc, project, monkeypatch)
 
 
 def test_test_duplicates_truncated_flag(svc, project, monkeypatch):
-    from assay.service import kbcheck
+    from evisay.service import kbcheck
 
     monkeypatch.setattr(kbcheck, "MAX_DUP_PAIRS", 2)
     r = _item(svc, "Rule", RULE)

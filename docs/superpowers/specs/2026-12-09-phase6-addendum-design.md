@@ -6,7 +6,7 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 
 ## Why
 
-- **The real scenario.** Two people started Assay independently, each on a local database. A shared remote database
+- **The real scenario.** Two people started Evisay independently, each on a local database. A shared remote database
   now exists, and everything has to end up there, merged, with nobody's work lost.
 - **Consequences:**
   - The two databases share **no UUIDs**: projects, areas, users, tests, knowledge and sessions were all created
@@ -20,7 +20,7 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 ## Goals, non-goals, anti-goals
 
 - **Goals:**
-  - each person imports their own local database (or anyone imports a `.assay` file) into the remote, into an
+  - each person imports their own local database (or anyone imports a `.evisay` file) into the remote, into an
     existing or a new project, with a dry-run preview first;
   - nothing is overwritten and no confirmed rule is lost;
   - likely duplicates and contradictions are visible as **marks** on both items, and people resolve them afterwards,
@@ -96,7 +96,7 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 ### Project archive
 
 - `projects` gains `archived_at`, `archived_by`, `archive_note`.
-- `assay project archive KEY --note …` / `assay project unarchive KEY`. Both are **user / main session only** and go
+- `evisay project archive KEY --note …` / `evisay project unarchive KEY`. Both are **user / main session only** and go
   on the subagent deny list in `policy/gates.yml`, beside `restore`, `backup`, `db use` and `import`.
 - **Read-only for everyone while archived.** Every service write that touches the project is refused with one clear
   error naming the archive note. The check sits in the service layer (the base mixin), not in the CLI, so the UI and
@@ -110,7 +110,7 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 
 - `knowledge_items` gains `retired_at`, `retired_by`, `retired_into uuid REFERENCES knowledge_items(id)` (nullable:
   an item can be retired without a survivor), `retire_note`.
-- `assay knowledge retire ITEM [--into ITEM] --note …` / `assay knowledge unretire ITEM`. User / main session only,
+- `evisay knowledge retire ITEM [--into ITEM] --note …` / `evisay knowledge unretire ITEM`. User / main session only,
   on the deny list.
 - **Effect:**
   - the item leaves current knowledge: `knowledge_current` excludes retired items, so search, analysis context, test
@@ -160,11 +160,11 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
   - "change one of them" → revise as usual (a confirmed rule gets a pending proposal); the mark stays open until
     someone closes it;
   - "same rule" → retire one into the other; the mark closes automatically.
-- **CLI:** `assay mark list [--label] [--status] [--kind]`, `assay mark show ID`, `assay mark dismiss ID --note`,
-  `assay mark close ID --note`, `assay mark relabel ID --contradiction --reason …`.
+- **CLI:** `evisay mark list [--label] [--status] [--kind]`, `evisay mark show ID`, `evisay mark dismiss ID --note`,
+  `evisay mark close ID --note`, `evisay mark relabel ID --contradiction --reason …`.
 - **UI:** a badge on each item (Knowledge tab, item page, test page) — "possible duplicate of X" / "possible
   contradiction with X" — opening a side-by-side view of both items with Dismiss, Retire-into and Revise actions.
-  UI writes follow the existing `POST_ROUTES` rules (cookie, same Origin, `X-Assay: 1`).
+  UI writes follow the existing `POST_ROUTES` rules (cookie, same Origin, `X-Evisay: 1`).
 - **Agents read marks:** an open mark on an item an agent is using is shown in its context ("possible contradiction
   with K-…, unresolved"), so the agent can say so instead of silently picking one rule.
 - **Relation to `refs`:** marks replace `refs(rel='duplicates')` for *suggested* duplicates. `kb check` already reads
@@ -193,7 +193,7 @@ Date: 2026-12-09. This adds to `2026-12-07-post-dogfooding-design.md`, which sta
 ### Command
 
 ```
-assay import (FILE.assay | --from local|previous)
+evisay import (FILE.evisay | --from local|previous)
              (--into-project KEY | --map SRC=DST ...)
              [--dry-run] [--decisions FILE.json]
 ```
@@ -211,7 +211,7 @@ assay import (FILE.assay | --from local|previous)
 ### Engine (approach A)
 
 1. **Verify and stage.** Verify the bundle's parts (5.1), apply transforms, check the schema, then load it into a
-   schema `assay_import_<short sha>` with restore's `_Table` machinery and users remap. Users are matched to target
+   schema `evisay_import_<short sha>` with restore's `_Table` machinery and users remap. Users are matched to target
    users as restore does; unmatched users are created without credentials.
 2. **Match** (set-based SQL, per mapped project):
    - **UUID matching is scoped to the mapped target project.** A bundled row whose UUID exists in the target
@@ -251,7 +251,7 @@ assay import (FILE.assay | --from local|previous)
    decision; then, **one transaction per project**, insert in `restore_order()` with key remaps and area mapping,
    write aliases and marks, write an `import_applied` artifact (same content as the preview plus the outcome), insert
    the `imports` row, and drop the staging schema. A crash leaves at most a stale staging schema; the next import
-   (and `assay doctor`) drops stale `assay_import_*` schemas.
+   (and `evisay doctor`) drops stale `evisay_import_*` schemas.
 6. **Idempotence:** `imports(id, bundle_sha, project_id, source_project_uid, applied_at, applied_by)`, unique on
    `(bundle_sha, project_id)`. A second run of the same bundle into the same project prints "already imported on …"
    and changes nothing.
@@ -295,7 +295,7 @@ assay import (FILE.assay | --from local|previous)
 
 - After a successful switch, `db use` lists the target's projects and the projects of the database just left (key,
   name, counts), says whether the active project exists in the new database, and suggests commands:
-  matching key or name → `assay import --from previous --map SRC=DST --dry-run`; no match → `--map SRC=new`. It never
+  matching key or name → `evisay import --from previous --map SRC=DST --dry-run`; no match → `--map SRC=new`. It never
   copies anything.
 - If the active project does not exist in the new database, project-scoped commands refuse with a clear message until
   another project is chosen.
@@ -318,7 +318,7 @@ assay import (FILE.assay | --from local|previous)
 
 ## 6.2 Agent pass
 
-- An agent mode (in the existing `assay:test-reviewer` agent, or a `kb` mode of the knowledge skill — the builder's
+- An agent mode (in the existing `evisay:test-reviewer` agent, or a `kb` mode of the knowledge skill — the builder's
   call) reads open `possible_duplicate` marks, in batches, and for each pair either:
   - relabels it `possible_contradiction`, with a reason that quotes both rules; or
   - leaves it as is (optionally adding a short note that the two look like the same rule).

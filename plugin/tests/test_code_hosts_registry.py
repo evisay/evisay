@@ -1,8 +1,8 @@
 import pytest
 
-from assay import code_hosts
-from assay.errors import Invalid
-from assay.code_hosts import HostType, PrRef, parse_pr_ref, register, unregister
+from evisay import code_hosts
+from evisay.errors import Invalid
+from evisay.code_hosts import HostType, PrRef, parse_pr_ref, register, unregister
 
 
 def test_registry_contains_github_and_azure():

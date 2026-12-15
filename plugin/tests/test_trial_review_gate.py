@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Step
+from evisay.errors import Invalid
+from evisay.models import Step
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def _pending(svc, keys):
 def test_round_without_review_or_skip_is_refused(svc, proj):
     a = _draft(svc, "A")
     message = _pending(svc, [a])
-    assert a in message and f"assay test review-skip {a}" in message
+    assert a in message and f"evisay test review-skip {a}" in message
     with svc.db.connect() as conn:
         assert conn.execute("select count(*) as n from trial_rounds").fetchone()["n"] == 0
 
@@ -105,7 +105,7 @@ def test_cli_refusal_and_show(run_cli, tmp_path):
     f.write_text(json.dumps({"title": "t", "steps": [{"action": "a", "expected": "b"}]}))
     key = run_cli("test", "draft", "--file", f, "--project", "ACME")["test"]["key"]
     err = run_cli("trial", "start", "--env", "staging", "--test", key, "--project", "ACME", ok=False)["error"]
-    assert err["code"] == "review_pending" and "assay test review-skip" in err["message"]
+    assert err["code"] == "review_pending" and "evisay test review-skip" in err["message"]
     run_cli("test", "review-skip", key)
     rnd = run_cli("trial", "start", "--env", "staging", "--test", key, "--project", "ACME")["round"]
     assert run_cli("trial", "show", rnd["key"])["round"]["reviews"] == {key: "skipped"}

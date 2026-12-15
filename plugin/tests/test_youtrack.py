@@ -5,9 +5,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay import config, connectors
-from assay.connectors.youtrack import YouTrackConnector
-from assay.errors import Invalid, NotApproved
+from evisay import config, connectors
+from evisay.connectors.youtrack import YouTrackConnector
+from evisay.errors import Invalid, NotApproved
 
 ISSUE = json.loads((Path(__file__).parent / "fixtures" / "youtrack" / "ACME-12.json").read_text())
 BASE = "https://yt.example.test"
@@ -98,7 +98,7 @@ def test_comment_requires_tracker_write_gate(svc, tracked):
 
 
 def test_missing_token_alias_message(svc, tracked):
-    with pytest.raises(Invalid, match="assay secret set yt"):
+    with pytest.raises(Invalid, match="evisay secret set yt"):
         connectors.for_project(svc.get_project("ACME"))
 
 
@@ -111,11 +111,11 @@ def test_search():
     assert yt(handler_for()).search("sharing")[0].key == "ACME-12"
 
 
-@pytest.mark.skipif(not os.environ.get("ASSAY_LIVE_YOUTRACK_URL"), reason="live YouTrack not configured")
+@pytest.mark.skipif(not os.environ.get("EVISAY_LIVE_YOUTRACK_URL"), reason="live YouTrack not configured")
 def test_live_fetch():
-    c = YouTrackConnector(os.environ["ASSAY_LIVE_YOUTRACK_URL"], os.environ["ASSAY_LIVE_YOUTRACK_TOKEN"])
-    issue = c.fetch_issue(os.environ["ASSAY_LIVE_YOUTRACK_ISSUE"])
-    assert issue.key == os.environ["ASSAY_LIVE_YOUTRACK_ISSUE"]
+    c = YouTrackConnector(os.environ["EVISAY_LIVE_YOUTRACK_URL"], os.environ["EVISAY_LIVE_YOUTRACK_TOKEN"])
+    issue = c.fetch_issue(os.environ["EVISAY_LIVE_YOUTRACK_ISSUE"])
+    assert issue.key == os.environ["EVISAY_LIVE_YOUTRACK_ISSUE"]
 
 
 VCS = [
@@ -179,7 +179,7 @@ def test_create_bug_applies_fields_links_and_attachments(tmp_path):
 
 
 def test_command_values_with_spaces_are_braced():
-    from assay.connectors.youtrack import build_command
+    from evisay.connectors.youtrack import build_command
     assert build_command({"Priority": "Very High", "Type": "Bug"}, [("relates to", "ACME-1")]) == \
         "Priority {Very High} Type Bug relates to ACME-1"
     with pytest.raises(Invalid):
@@ -230,7 +230,7 @@ def test_fetch_article_with_children_and_unchanged_refetch(svc, tracked):
 
 
 def test_missing_article_is_not_found(svc, tracked):
-    from assay.errors import NotFound
+    from evisay.errors import NotFound
 
     with pytest.raises(NotFound):
         connectors.fetch_articles(svc, "ACME", "KB-A-9", yt(article_handler))

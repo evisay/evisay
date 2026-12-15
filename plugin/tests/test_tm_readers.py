@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from assay.errors import Invalid
-from assay.mcp_client import McpClient
-from assay.tm import readers
-from assay.tm.readers import AnswerFiles, NeedAnswers, Scope, ToolTest, fingerprint
-from assay.tm.readers.testrail import TestRailReader
+from evisay.errors import Invalid
+from evisay.mcp_client import McpClient
+from evisay.tm import readers
+from evisay.tm.readers import AnswerFiles, NeedAnswers, Scope, ToolTest, fingerprint
+from evisay.tm.readers.testrail import TestRailReader
 
 FAKE = Path(__file__).parent / "fake_mcp_server.py"
 FIXTURE = Path(__file__).parent / "tm_fixtures" / "testrail.json"
@@ -140,7 +140,7 @@ def xray():
 
 
 def _xray_reader():
-    from assay.tm.readers.xray_cloud import XrayCloudReader
+    from evisay.tm.readers.xray_cloud import XrayCloudReader
 
     reader = XrayCloudReader()
     reader.site_url = "https://shop.atlassian.invalid/"
@@ -239,7 +239,7 @@ def allure():
 
 
 def _allure_reader():
-    from assay.tm.readers.allure_testops import AllureTestOpsReader
+    from evisay.tm.readers.allure_testops import AllureTestOpsReader
 
     return AllureTestOpsReader()
 

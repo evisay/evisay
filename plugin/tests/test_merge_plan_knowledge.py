@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from psycopg.types.json import Jsonb
 
-from assay.bundle.backup import backup
-from assay.bundle.restore import restore
+from evisay.bundle.backup import backup
+from evisay.bundle.restore import restore
 from tests.test_merge_plan import _insert, _mk, _no_leftover_schemas, _plan, svc_b  # noqa: F401 (fixtures)
 
 
@@ -49,7 +49,7 @@ def _shared_item(db, svc, svc_b, tmp_path):
     """ACME on the source with one rule (v1), restored into the target: both sides now hold item + v1."""
     src = _mk(svc_b, "ACME")
     item, r1 = _item(svc_b, src, "Coupons stack", "Two coupons can be combined on one order.")
-    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.assay"))
+    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.evisay"))
     return item, r1
 
 
@@ -57,7 +57,7 @@ def test_fast_forward_appends_as_is(db, svc, svc_b, tmp_path):
     item, r1 = _shared_item(db, svc, svc_b, tmp_path)
     r2 = _rev(svc_b, item, 2, "Coupons stack", "At most two coupons per order.", supersedes=r1)
     r3 = _rev(svc_b, item, 3, "Coupons stack", "At most two coupons per order, never on sale items.", supersedes=r2)
-    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
 
     revs = {r.id: r for r in _rows(plan, "knowledge_revisions")}
     assert revs[r1].action == "already_present"
@@ -78,7 +78,7 @@ def test_diverged_head_becomes_pending_and_intermediates_omitted(db, svc, svc_b,
     src_pid = str(_insert(svc_b, "sources", project_id=_pid_of(svc_b, "ACME"), origin="doc", kind="document",
                           content="coupon doc", author_id=svc_b.actor.id)["id"])
     _insert(svc_b, "citations", revision_id=s2, source_id=src_pid, quote="two coupons")
-    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
 
     revs = {r.id: r for r in _rows(plan, "knowledge_revisions")}
     head = revs[s3]
@@ -103,7 +103,7 @@ def test_diverged_when_target_head_is_a_pending_proposal(db, svc, svc_b, tmp_pat
     item, r1 = _shared_item(db, svc, svc_b, tmp_path)
     _rev(svc, item, 2, "Coupons stack", "Target proposal.", supersedes=r1, status="proposed", pending=True)
     s2 = _rev(svc_b, item, 2, "Coupons stack", "Source decided.", supersedes=r1)
-    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
     head = {r.id: r for r in _rows(plan, "knowledge_revisions")}[s2]
     assert head.action == "append" and head.detail["as_pending"] is True
     assert head.detail["version"] == 3 and head.detail["supersedes"] == r1 and head.detail["skipped"] == []
@@ -115,7 +115,7 @@ def test_new_revisions_of_a_retired_target_item_are_omitted(db, svc, svc_b, tmp_
         conn.execute("update knowledge_items set retired_at = now(), retire_note = 'gone' where id = %s", (item,))
         conn.commit()
     s2 = _rev(svc_b, item, 2, "Coupons stack", "Source v2.", supersedes=r1)
-    plan, _ = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, _ = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
     row = {r.id: r for r in _rows(plan, "knowledge_revisions")}[s2]
     assert row.action == "omitted" and row.detail["reason"] == "item_retired"
 
@@ -127,7 +127,7 @@ def test_rejected_on_target_accepted_on_source_arrives_pending(db, svc, svc_b, t
     src = _mk(svc_b, "ACME")
     item, r1 = _item(svc_b, src, "Coupons stack", "Two coupons can be combined on one order.")
     p2 = _rev(svc_b, item, 2, "Coupons stack", "Three coupons.", supersedes=r1, status="proposed", pending=True)
-    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.assay"))
+    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.evisay"))
     with db.connect() as conn:
         conn.execute("update knowledge_revisions set decided_by = %s, decided_at = now(), decision_note = 'no' "
                      "where id = %s", (svc.actor.id, p2))
@@ -137,7 +137,7 @@ def test_rejected_on_target_accepted_on_source_arrives_pending(db, svc, svc_b, t
                      "where id = %s", (svc_b.actor.id, p2))
         conn.commit()
     s3 = _rev(svc_b, item, 3, "Coupons stack", "Three coupons.", supersedes=r1)
-    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
     revs = {r.id: r for r in _rows(plan, "knowledge_revisions")}
     assert revs[p2].action == "conflict"
     assert revs[s3].action == "append" and revs[s3].detail["as_pending"] is True
@@ -150,7 +150,7 @@ def test_same_version_different_ids_is_diverged(db, svc, svc_b, tmp_path):
     item, r1 = _shared_item(db, svc, svc_b, tmp_path)
     t2 = _rev(svc, item, 2, "Coupons stack", "Target v2.", supersedes=r1)
     s2 = _rev(svc_b, item, 2, "Coupons stack", "Source v2.", supersedes=r1)
-    plan, _ = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, _ = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
     head = {r.id: r for r in _rows(plan, "knowledge_revisions")}[s2]
     assert head.action == "append" and head.detail["as_pending"] is True
     assert (head.detail["version"], head.detail["supersedes"], head.detail["skipped"]) == (3, t2, [])
@@ -159,7 +159,7 @@ def test_same_version_different_ids_is_diverged(db, svc, svc_b, tmp_path):
 def test_bundle_older_than_target_is_a_no_op(db, svc, svc_b, tmp_path):
     src = _mk(svc_b, "ACME")
     item, r1 = _item(svc_b, src, "Coupons stack", "Two coupons can be combined on one order.")
-    file = _file(svc_b, tmp_path, ["ACME"], "first.assay")
+    file = _file(svc_b, tmp_path, ["ACME"], "first.evisay")
     restore(svc, file)
     _rev(svc, item, 2, "Coupons stack", "Target moved on.", supersedes=r1)
     plan, _ = _plan(db, file, {"ACME": "ACME"})
@@ -179,7 +179,7 @@ def test_question_resolved_by_retired_items_revision_is_unlinked(db, svc, svc_b,
         conn.commit()
     s2 = _rev(svc_b, item, 2, "Coupons stack", "Source v2.", supersedes=r1)
     q = _question(svc_b, _pid_of(svc_b, "ACME"), s2)
-    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
     assert {str(r["id"]): r for r in staged["questions"]}[q]["resolved_revision_id"] is None
     row = {r.id: r for r in _rows(plan, "questions")}[q]
     assert row.action == "create" and row.detail["unresolved_link"] == f"{s2} (item retired)"
@@ -201,7 +201,7 @@ def test_diverged_intermediate_links_follow_the_head(db, svc, svc_b, tmp_path):
     _insert(svc_b, "test_version_knowledge", test_version_id=tv, knowledge_revision_id=s2)
     _insert(svc_b, "test_version_knowledge", test_version_id=tv2, knowledge_revision_id=s2)  # links both: dedupe
     _insert(svc_b, "test_version_knowledge", test_version_id=tv2, knowledge_revision_id=s3)
-    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, staged = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
 
     question = {str(r["id"]): r for r in staged["questions"]}[q]
     assert str(question["resolved_revision_id"]) == s3
@@ -234,7 +234,7 @@ def test_reworded_rule_marked_possible_duplicate(db, svc, svc_b, tmp_path):
     a, _ = _item(svc_b, src, "Checkout email", "before payment checkout requires the verified email address")
     b, _ = _item(svc_b, src, "Checkout email", "before payment checkout requires the verified email address")
     _item(svc_b, src, "Returns", "returns are accepted for thirty days after delivery")
-    plan, _ = _plan(db, _file(svc_b, tmp_path, ["SHOP"], "shop.assay"), {"SHOP": "ACME"})
+    plan, _ = _plan(db, _file(svc_b, tmp_path, ["SHOP"], "shop.evisay"), {"SHOP": "ACME"})
 
     marks = _marks(plan, "knowledge")
     # incoming x target only: a~t and b~t, never a~b (both incoming)
@@ -256,7 +256,7 @@ def test_test_duplicate_marked(db, svc, svc_b, tmp_path):
     src = _mk(svc_b, "SHOP")
     s = _test(svc_b, src, "SHOP-T1", 1, "Pay with a saved card",
               [("open checkout", "saved cards listed"), ("pay with the saved card", "order confirmed")])
-    plan, _ = _plan(db, _file(svc_b, tmp_path, ["SHOP"], "shop.assay"), {"SHOP": "ACME"})
+    plan, _ = _plan(db, _file(svc_b, tmp_path, ["SHOP"], "shop.evisay"), {"SHOP": "ACME"})
     marks = _marks(plan, "test")
     assert set(marks) == {frozenset((s, t))}
     assert marks[frozenset((s, t))].detail["score"] >= 0.7
@@ -265,7 +265,7 @@ def test_test_duplicate_marked(db, svc, svc_b, tmp_path):
 def test_existing_dismissed_pair_not_planned(db, svc, svc_b, tmp_path):
     src = _mk(svc_b, "ACME")
     y, _ = _item(svc_b, src, "Checkout email", "checkout requires a verified email address before payment")
-    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.assay"))
+    restore(svc, _file(svc_b, tmp_path, ["ACME"], "first.evisay"))
     # on the source, a reworded rule was added and the pair dismissed by a person
     x, _ = _item(svc_b, src, "Checkout email", "before payment checkout requires the verified email address")
     z, _ = _item(svc_b, src, "Checkout mail", "before payment, checkout requires a verified email address")
@@ -275,7 +275,7 @@ def test_existing_dismissed_pair_not_planned(db, svc, svc_b, tmp_path):
     # and z is linked to y as a known duplicate
     _insert(svc_b, "refs", project_id=src, rel="duplicates", from_kind="knowledge", from_id=z, to_kind="knowledge",
             to_id=y, created_by=svc_b.actor.id)
-    plan, _ = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.assay"), {"ACME": "ACME"})
+    plan, _ = _plan(db, _file(svc_b, tmp_path, ["ACME"], "second.evisay"), {"ACME": "ACME"})
     assert {r.action for r in _rows(plan, "knowledge_items") if r.id in (x, z)} == {"create"}
     assert _marks(plan, "knowledge") == {}
 
@@ -288,5 +288,5 @@ def test_retired_target_item_not_marked(db, svc, svc_b, tmp_path):
         conn.commit()
     src = _mk(svc_b, "SHOP")
     _item(svc_b, src, "Checkout email", "before payment checkout requires the verified email address")
-    plan, _ = _plan(db, _file(svc_b, tmp_path, ["SHOP"], "shop.assay"), {"SHOP": "ACME"})
+    plan, _ = _plan(db, _file(svc_b, tmp_path, ["SHOP"], "shop.evisay"), {"SHOP": "ACME"})
     assert _marks(plan, "knowledge") == {}

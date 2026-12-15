@@ -1,6 +1,6 @@
 import pytest
 
-from assay.errors import Invalid, NotApproved
+from evisay.errors import Invalid, NotApproved
 
 
 @pytest.fixture

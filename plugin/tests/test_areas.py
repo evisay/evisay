@@ -1,6 +1,6 @@
 import pytest
 
-from assay.errors import Conflict, Invalid
+from evisay.errors import Conflict, Invalid
 
 
 def test_area_keys_are_sequential(svc, project):

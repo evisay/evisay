@@ -77,7 +77,7 @@ jobs:
         plugin/tests/test_pr_view.py
         plugin/tests/test_pr_refs.py
         plugin/tests/test_pr_drafts.py
-        plugin/tests/test_bin_assay.py
+        plugin/tests/test_bin_evisay.py
         plugin/tests/test_windows_user_path.py
     steps:
       - uses: actions/checkout@v5

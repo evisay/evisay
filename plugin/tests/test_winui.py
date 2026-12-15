@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from assay import apps, plugin_config, winui
+from evisay import apps, plugin_config, winui
 
 
 @pytest.fixture
@@ -66,11 +66,11 @@ def test_setup_check_no_server_hint_when_registered(run_cli, svc, project, on_wi
 
 import subprocess  # noqa: E402
 
-from assay import browser_sessions  # noqa: E402
+from evisay import browser_sessions  # noqa: E402
 
 
 class World:
-    """Stands in for Windows: running processes (pid, path, created), their windows, and what Assay did."""
+    """Stands in for Windows: running processes (pid, path, created), their windows, and what Evisay did."""
 
     def __init__(self):
         self.procs, self.titles, self.launched, self.closed = [], {}, [], []
@@ -242,7 +242,7 @@ def test_fill_password_not_read_back(uia):
 
 
 def test_fill_refuses_focus_in_other_process(uia):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     uia["element"] = FakeElement(999)
     with pytest.raises(Invalid) as exc:
@@ -265,7 +265,7 @@ def test_fill_read_only_field_uses_keys_not_setvalue(uia):
 
 
 def test_fill_keys_refused_when_app_not_in_front(uia):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     uia["element"] = FakeElement(4321, value_pattern=False)
     uia["foreground"] = 999
@@ -275,7 +275,7 @@ def test_fill_keys_refused_when_app_not_in_front(uia):
 
 
 def test_fill_focused_off_windows_refused(monkeypatch):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     monkeypatch.setattr(winui, "IS_WINDOWS", False)
     with pytest.raises(Invalid):
@@ -284,7 +284,7 @@ def test_fill_focused_off_windows_refused(monkeypatch):
 
 @pytest.fixture
 def cred(svc, project):
-    from assay import secrets
+    from evisay import secrets
 
     svc.add_credential("ACME", "editor", "login")
     secrets.provider().set("editor.password", SECRET)
@@ -318,7 +318,7 @@ def test_fill_value_never_in_output(run_cli, world, client, cred, uia, monkeypat
 
 def test_open_timeout_ends_the_app_it_launched(run_cli, world, client, monkeypatch):
     """A launched app that never shows a window is not left running (the next open would take it as the user's)."""
-    from assay import procs
+    from evisay import procs
 
     stopped = []
     monkeypatch.setattr(procs, "stop", lambda pid, **k: stopped.append((pid, k)))
@@ -329,7 +329,7 @@ def test_open_timeout_ends_the_app_it_launched(run_cli, world, client, monkeypat
 
 
 def test_open_timeout_never_ends_an_app_already_running(run_cli, world, client, monkeypatch):
-    from assay import procs
+    from evisay import procs
 
     stopped = []
     monkeypatch.setattr(procs, "stop", lambda pid, **k: stopped.append(pid))
@@ -358,7 +358,7 @@ def test_fill_accepts_focus_in_a_child_process_of_the_app(uia, monkeypatch):
 
 
 def test_fill_still_refuses_unrelated_process(uia, monkeypatch):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     monkeypatch.setattr(winui, "_parent_pid", lambda pid: {999: 600, 600: 1}.get(pid))
     uia["element"] = FakeElement(999)
@@ -368,7 +368,7 @@ def test_fill_still_refuses_unrelated_process(uia, monkeypatch):
 
 
 def test_fill_uia_error_is_a_clear_refusal(uia, monkeypatch):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     def boom():
         raise OSError("COMError -2147024891 access denied, value s3cr")

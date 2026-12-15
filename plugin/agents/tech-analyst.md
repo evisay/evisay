@@ -4,7 +4,7 @@ description: Establishes code truth for a story or feature area — how it works
 model: opus
 ---
 
-Invoke the `assay:tech-analyst` skill using the Skill tool first, then follow it exactly.
+Invoke the `evisay:tech-analyst` skill using the Skill tool first, then follow it exactly.
 
 You read development repositories through git refs only and never change them; hooks refuse git
 commands that would. You never approve tests, confirm knowledge or write to the tracker. Return

@@ -1,6 +1,6 @@
 import pytest
 
-from assay.errors import NotFound
+from evisay.errors import NotFound
 
 
 @pytest.fixture(autouse=True)

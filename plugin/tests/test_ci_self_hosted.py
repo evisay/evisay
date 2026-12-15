@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from assay import ci, paths
+from evisay import ci, paths
 
 ACTION = Path(__file__).parents[2] / ".github" / "actions" / "pr-check" / "action.yml"
 
@@ -26,11 +26,11 @@ def test_claude_code_is_installed_into_the_job_folder_not_globally():
 def test_cleanup_step_always_runs_last_and_never_fails_the_job():
     steps = _steps()
     last = steps[-1]
-    assert last["name"] == "Stop Assay's local database"
+    assert last["name"] == "Stop Evisay's local database"
     assert last["if"].startswith("always() && ") and "steps.resolve.outputs.mode == 'review'" in last["if"]
     assert last["continue-on-error"] is True
-    assert "assay ci cleanup" in last["run"]
-    assert last["env"]["ASSAY_HOME"] == "${{ runner.temp }}/assay-home"
+    assert "evisay ci cleanup" in last["run"]
+    assert last["env"]["EVISAY_HOME"] == "${{ runner.temp }}/evisay-home"
 
 
 def test_cleanup_with_nothing_running(qa_home):
@@ -40,9 +40,9 @@ def test_cleanup_with_nothing_running(qa_home):
 def test_cleanup_stops_the_throwaway_database(qa_home):
     from pgserver.utils import PostmasterInfo
 
-    from assay.storage.db import Database
+    from evisay.storage.db import Database
 
-    Database.open({})  # starts (and migrates) the local pgserver under this test's ASSAY_HOME
+    Database.open({})  # starts (and migrates) the local pgserver under this test's EVISAY_HOME
     info = PostmasterInfo.read_from_pgdata(paths.pg_dir())
     assert info is not None and info.is_running()
     result = ci.stop_local_database()
@@ -53,7 +53,7 @@ def test_cleanup_stops_the_throwaway_database(qa_home):
 def test_cleanup_cli_envelope(qa_home, capsys):
     import json
 
-    from assay import cli
+    from evisay import cli
 
     assert cli.main(["ci", "cleanup"]) == 0
     out = json.loads(capsys.readouterr().out)

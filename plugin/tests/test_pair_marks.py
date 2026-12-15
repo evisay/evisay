@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from assay import hooks
-from assay.errors import Invalid
-from assay.models import RefTarget, Step
+from evisay import hooks
+from evisay.errors import Invalid
+from evisay.models import RefTarget, Step
 
 RULE = "A notebook title may not be longer than 80 characters and may not be empty when saving a notebook"
 QUOTED = "A says 'A notebook title may not be longer than 80 characters'; B says 'empty when saving a notebook today'"
@@ -238,9 +238,9 @@ def test_gates_deny_mark_dismiss_close(project):
     def decide(cmd):
         return hooks.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": cmd}, **SUB}, policy, lambda: None)
 
-    for cmd in ("assay mark dismiss M1 --note x", "assay mark close M1 --note x", "assay mark add knowledge A B --note x"):
+    for cmd in ("evisay mark dismiss M1 --note x", "evisay mark close M1 --note x", "evisay mark add knowledge A B --note x"):
         assert not decide(cmd).allow, cmd
-    for cmd in ("assay mark relabel M1 --contradiction --reason x", "assay mark list", "assay mark show M1"):
+    for cmd in ("evisay mark relabel M1 --contradiction --reason x", "evisay mark list", "evisay mark show M1"):
         assert decide(cmd).allow, cmd
 
 

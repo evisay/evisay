@@ -3,7 +3,7 @@ import stat
 
 import pytest
 
-from assay import cli, paths, secrets
+from evisay import cli, paths, secrets
 
 KEY = "JBSWY3DPEHPK3PXP"
 OTHER = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
@@ -95,20 +95,20 @@ def test_capture_needs_session_or_text(capsys):
 
 def test_inline_image_data_is_not_a_key(page, capsys):
     page.write_text('<img src="data:image/png;base64,iVBORw0KGgo/ABCDEFGHJKLMNP23WXYZ+abc">'
-                    "\x00ASSAY-VISIBLE-TEXT\x00Enter this key: JBSW Y3DP EHPK 3PXP")
+                    "\x00EVISAY-VISIBLE-TEXT\x00Enter this key: JBSW Y3DP EHPK 3PXP")
     code, out = _run(capsys, "secret", "capture-totp", "editor", "--session", "s1")
     assert code == 0 and secrets.provider().get("editor.totp") == KEY
 
 
 def test_ordinary_words_are_not_a_key(page, capsys):
-    page.write_text("\x00ASSAY-VISIBLE-TEXT\x00Scan this code into your apps then type the code here")
+    page.write_text("\x00EVISAY-VISIBLE-TEXT\x00Scan this code into your apps then type the code here")
     code, out = _run(capsys, "secret", "capture-totp", "editor", "--session", "s1")
     assert code != 0 and out["error"]["code"] == "totp_not_found"
 
 
 def test_page_saved_as_json_string(page, capsys):
     raw = (f'<a href="otpauth://totp/Acme:editor?secret={KEY}">QR</a><img src="data:image/png;base64,iVBOR/ABCD'
-           'EFGHJKLMNP23WXYZ+abc">\x00ASSAY-VISIBLE-TEXT\x00Scan the QR code')
+           'EFGHJKLMNP23WXYZ+abc">\x00EVISAY-VISIBLE-TEXT\x00Scan the QR code')
     page.write_text(json.dumps(raw))
     code, out = _run(capsys, "secret", "capture-totp", "editor", "--session", "s1")
     assert code == 0 and out["source"] == "otpauth"

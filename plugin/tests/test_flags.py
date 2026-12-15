@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from assay.errors import Invalid
+from evisay.errors import Invalid
 
 RULE = "Sharing a notebook sends an email invitation to the invited user, who must accept it to see the notebook"
 FLAG = "new-sharing"
@@ -234,7 +234,7 @@ def test_partial_in_the_stories_own_session_applies(svc, db, project):
 def test_migration_0028_reruns(db):
     from pathlib import Path
 
-    from assay.storage import migrate
+    from evisay.storage import migrate
 
     sql = (Path(migrate.__file__).parent / "migrations" / "0028_flag_states.sql").read_text()
     with db.connect() as conn:

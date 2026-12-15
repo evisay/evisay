@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from assay.bundle.format import (
+from evisay.bundle.format import (
     FORMAT_VERSION,
     BundleReader,
     BundleWriter,
@@ -19,7 +19,7 @@ MiB = 1024 * 1024
 
 
 def _manifest(**extra):
-    m = {"format_version": FORMAT_VERSION, "schema_version": 26, "assay_version": "x",
+    m = {"format_version": FORMAT_VERSION, "schema_version": 26, "evisay_version": "x",
          "created_at": "2026-12-09T10:00:00+00:00", "source_db_uid": "u", "projects": [],
          "counts": {}, "omitted_refs": {}, "blobs": {"count": 0, "bytes": 0}}
     m.update(extra)
@@ -32,7 +32,7 @@ def test_round_trip_rows_and_types(tmp_path):
     row = {"id": uuid.uuid4(), "at": dt.datetime(2026, 12, 9, 10, 0, tzinfo=dt.timezone.utc),
            "doc": {"a": [1, 2], "b": None}, "n": 2**40, "ok": True, "gone": None,
            "day": dt.date(2026, 12, 9)}
-    path = tmp_path / "b.assay"
+    path = tmp_path / "b.evisay"
     with BundleWriter(path) as w:
         with w.part("tables/things.jsonl") as f:
             f.write(encode_row(row))
@@ -54,7 +54,7 @@ def test_blob_streamed_and_hashed(tmp_path):
     chunk = b"abcdefghi" * (MiB // 9 + 1)
     data = (chunk * 9)[: 9 * MiB]
     sha = hashlib.sha256(data).hexdigest()
-    path = tmp_path / "b.assay"
+    path = tmp_path / "b.evisay"
     with BundleWriter(path) as w:
         w.add_blob(sha, (data[i:i + MiB] for i in range(0, len(data), MiB)))
         w.finish(_manifest())
@@ -67,7 +67,7 @@ def test_blob_streamed_and_hashed(tmp_path):
 
 
 def test_blob_name_must_match_content_and_pattern(tmp_path):
-    with BundleWriter(tmp_path / "b.assay") as w:
+    with BundleWriter(tmp_path / "b.evisay") as w:
         with pytest.raises(ValueError):
             w.add_blob("../x", [b"a"])
         with pytest.raises(ValueError):
@@ -75,14 +75,14 @@ def test_blob_name_must_match_content_and_pattern(tmp_path):
 
 
 def test_verify_parts_detects_tamper(tmp_path):
-    src = tmp_path / "a.assay"
+    src = tmp_path / "a.evisay"
     with BundleWriter(src) as w:
         with w.part("tables/x.jsonl") as f:
             f.write(b'{"a": 1}\n')
         with w.part("tables/y.jsonl") as f:
             f.write(b'{"a": 2}\n')
         w.finish(_manifest())
-    dst = tmp_path / "b.assay"
+    dst = tmp_path / "b.evisay"
     with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w") as zo:
         for info in zi.infolist():
             data = zi.read(info.filename)
@@ -96,7 +96,7 @@ def test_writer_bounded_memory(tmp_path):
     one_mib = b"\x00" * MiB
     tracemalloc.start()
     try:
-        with BundleWriter(tmp_path / "b.assay") as w:
+        with BundleWriter(tmp_path / "b.evisay") as w:
             for i in range(3):
                 tail = bytes([i + 1]) * 1024  # distinct content per blob
                 h = hashlib.sha256()
@@ -116,14 +116,14 @@ def test_writer_bounded_memory(tmp_path):
     "blobs/xyz", "other.txt", "manifest.json", "tables/1a.jsonl",
 ])
 def test_writer_rejects_bad_part_names(tmp_path, name):
-    with BundleWriter(tmp_path / "b.assay") as w:
+    with BundleWriter(tmp_path / "b.evisay") as w:
         with pytest.raises(ValueError):
             w.part(name)
 
 
 def test_reader_rejects_untrusted_members(tmp_path):
     for bad in ["../evil", "/abs", "tables/../x.jsonl", "blobs/short", "readme.txt"]:
-        p = tmp_path / "bad.assay"
+        p = tmp_path / "bad.evisay"
         with zipfile.ZipFile(p, "w") as z:
             z.writestr("manifest.json", json.dumps(_manifest(parts={})))
             z.writestr(bad, b"x")
@@ -132,12 +132,12 @@ def test_reader_rejects_untrusted_members(tmp_path):
 
 
 def test_reader_rejects_bad_manifest_and_version(tmp_path):
-    p = tmp_path / "nomf.assay"
+    p = tmp_path / "nomf.evisay"
     with zipfile.ZipFile(p, "w") as z:
         z.writestr("tables/x.jsonl", b"")
     with pytest.raises(ValueError):
         BundleReader(p)
-    p2 = tmp_path / "ver.assay"
+    p2 = tmp_path / "ver.evisay"
     with zipfile.ZipFile(p2, "w") as z:
         z.writestr("manifest.json", json.dumps(_manifest(format_version=99, parts={})))
     with pytest.raises(ValueError):
@@ -145,7 +145,7 @@ def test_reader_rejects_bad_manifest_and_version(tmp_path):
 
 
 def test_reader_rejects_bad_table_and_blob_args(tmp_path):
-    p = tmp_path / "b.assay"
+    p = tmp_path / "b.evisay"
     with BundleWriter(p) as w:
         w.finish(_manifest())
     r = BundleReader(p)
@@ -157,12 +157,12 @@ def test_reader_rejects_bad_table_and_blob_args(tmp_path):
 
 
 def test_verify_reports_missing_part(tmp_path):
-    src = tmp_path / "a.assay"
+    src = tmp_path / "a.evisay"
     with BundleWriter(src) as w:
         with w.part("tables/x.jsonl") as f:
             f.write(b"{}\n")
         w.finish(_manifest())
-    dst = tmp_path / "b.assay"
+    dst = tmp_path / "b.evisay"
     with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, "w") as zo:
         for info in zi.infolist():
             if info.filename != "tables/x.jsonl":
@@ -171,7 +171,7 @@ def test_verify_reports_missing_part(tmp_path):
 
 
 def test_part_rows_counted(tmp_path):
-    p = tmp_path / "b.assay"
+    p = tmp_path / "b.evisay"
     with BundleWriter(p) as w:
         with w.part("tables/x.jsonl") as f:
             f.write(encode_row({"a": 1}))

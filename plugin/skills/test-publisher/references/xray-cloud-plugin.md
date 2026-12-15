@@ -10,10 +10,10 @@ for the AI label, ask the user once.
 - **Create test**: `create_test` `{projectKey, summary, description?, steps?: [{action, result?, data?}], testType?: "Manual",
   folderPath?, labels via fields}`. It refuses a same-summary test (`possible_duplicates`, with the candidate keys). A
   same-summary test may be someone else's: stop, show the user the candidate key(s) (`get_test` or `search_tests` for
-  their summaries if needed) and ask them to choose one of three: link to it and update it (`assay tm link` to the
+  their summaries if needed) and ask them to choose one of three: link to it and update it (`evisay tm link` to the
   chosen key, then update it as a linked test), create anyway (`create_test` again with `allowDuplicates: true`), or
-  skip this test. Never choose for the user; run `assay tm link` only after that answer. `summary` is the Assay title;
-  `description` holds the preconditions and `Assay test ACME-T12 v3` and, when there is no story link, the story key
+  skip this test. Never choose for the user; run `evisay tm link` only after that answer. `summary` is the Evisay title;
+  `description` holds the preconditions and `Evisay test ACME-T12 v3` and, when there is no story link, the story key
   as plain text.
 - **Update test**: `edit_test` `{projectKey, testKey, summary?, description?, labels?}` (Jira fields).
 - **Steps, replaced in full**: `get_test_steps {projectKey, testKey}`, `remove_test_step {projectKey, testKey, stepNumber}` from
@@ -29,15 +29,15 @@ for the AI label, ask the user once.
   `create_test_execution` with `testPlanKey`, or `add_test_executions_to_test_plan {projectKey, testPlanKey,
   testExecutionKeys}`.
 - **Execution without results**: `create_test_execution {projectKey, summary, description?, testKeys?, testPlanKey?}`.
-- **Results by file**: `assay tm results --execution <E> --format xray-json --out <file>` writes Xray JSON, then
+- **Results by file**: `evisay tm results --execution <E> --format xray-json --out <file>` writes Xray JSON, then
   `import_execution_results {projectKey, format: "xray", filePath: "<absolute path of --out>", testExecKey?}`.
-  First publish: no `testExecKey`; Xray creates the execution and returns its key: `assay tm link --tool xray-cloud
+  First publish: no `testExecKey`; Xray creates the execution and returns its key: `evisay tm link --tool xray-cloud
   --kind execution …`. Republish after a rerun: pass `testExecKey` (the linked key), so the same tool execution is
   updated. Limit 25 MB (the command's default); the server reads the file itself. If it answers `needs_answer`
   (unmatched or ambiguous tests), show it to the user; `allowCreateTests` only with the user's consent.
   Never pass `content` and never read the file.
 - **Per-test statuses** (only when the file path cannot be used): `update_test_run {projectKey, testExecutionKey, testKey,
-  status: "PASSED"|"FAILED"|"ABORTED"|"TODO", attachments?: [absolute paths]}`. Status names are those `assay tm
+  status: "PASSED"|"FAILED"|"ABORTED"|"TODO", attachments?: [absolute paths]}`. Status names are those `evisay tm
   results` uses: blocked and data_issue are ABORTED (data_issue with the comment `data issue: <note>`), not_run is TODO;
   `test_management.statuses` overrides them.
 - **Capabilities**: tests, steps, sets, plans, executions, upload by path: yes. Requirement link: no.
@@ -48,7 +48,7 @@ make the link through the tracker's MCP inside the same publish operation, after
 Atlassian MCP's issue-link operation (find it with its `discover` tool), link type "Tests", the test as the issue that
 tests and the story as the issue that is tested. The same for the test execution and test plan where the link type
 applies, once that plan or execution exists. It is a write to Jira: the preview names each link
-(`ACME-T12 tests RND-915`), and after the user's one yes the skill runs `assay gate approve <story key> tracker_write` for each linked
+(`ACME-T12 tests RND-915`), and after the user's one yes the skill runs `evisay gate approve <story key> tracker_write` for each linked
 story before the first link (the tracker gate denies `createIssueLink` and the execute-write route otherwise). When the story is not a Jira issue,
 is on another site, or the tracker MCP has no link operation: no link; description names the story key, preview says
 `not linked: <why>`. `get_requirement_coverage` reads a story's coverage (read only).
@@ -57,11 +57,11 @@ is on another site, or the tracker MCP has no link operation: no link; descripti
 - All other tools of this server count as writes for the gate unless the catalog lists them as read tools:
   `search_*`, `get_*`, `list_*` are read.
 - Step edits through `add_test_steps` before existing steps re-create later steps; replace in full as above.
-- Tests are Manual; Assay's expected result goes into `result`.
+- Tests are Manual; Evisay's expected result goes into `result`.
 
 ## Reading tests (import and sync)
 
-Assay's own code makes these read calls (assay:test-sync); in the carried way you make exactly the calls it names
+Evisay's own code makes these read calls (evisay:test-sync); in the carried way you make exactly the calls it names
 and save each answer unchanged.
 
 - `list_folders {projectKey, path: "/"}` → the folder tree (`name`, `path`, `testsCount`, `children`).

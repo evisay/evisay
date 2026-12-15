@@ -10,8 +10,8 @@ PLUGIN = Path(__file__).resolve().parents[1]
 
 def _run(tmp_path, **env_overrides):
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
-    env.update({"ASSAY_HOME": str(tmp_path), "PYTHONPATH": str(PLUGIN), **env_overrides})
-    return subprocess.run([sys.executable, "-m", "assay", "config", "set", "user.name", "✅ 検査"],
+    env.update({"EVISAY_HOME": str(tmp_path), "PYTHONPATH": str(PLUGIN), **env_overrides})
+    return subprocess.run([sys.executable, "-m", "evisay", "config", "set", "user.name", "✅ 検査"],
                           capture_output=True, env=env, timeout=120)
 
 

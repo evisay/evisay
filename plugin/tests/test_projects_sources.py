@@ -1,6 +1,6 @@
 import pytest
 
-from assay.errors import Conflict, Invalid
+from evisay.errors import Conflict, Invalid
 
 UNICODE = "Fehler: „Notizbuch“ nicht gefunden\nПовторите попытку"
 

@@ -1,13 +1,13 @@
-"""`assay pr view|diff` on GitLab merge requests: the same commands and output as GitHub and Azure."""
+"""`evisay pr view|diff` on GitLab merge requests: the same commands and output as GitHub and Azure."""
 import dataclasses
 import json
 
 import httpx
 import pytest
 
-from assay import ci, cli, code_hosts, config
-from assay.code_hosts.github import GitHubHost
-from assay.code_hosts.gitlab import GitLabHost
+from evisay import ci, cli, code_hosts, config
+from evisay.code_hosts.github import GitHubHost
+from evisay.code_hosts.gitlab import GitLabHost
 
 DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+y\n"
 HEAD = "h" * 40
@@ -43,8 +43,8 @@ def seen(monkeypatch):
     real = code_hosts.get("gitlab")
     monkeypatch.setitem(code_hosts._REGISTRY, "gitlab", dataclasses.replace(
         real, make=lambda **kw: GitLabHost(**{**kw, "transport": transport})))
-    monkeypatch.setattr("assay.code_hosts.gitlab._clone_path", lambda repo: None)
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    monkeypatch.setattr("evisay.code_hosts.gitlab._clone_path", lambda repo: None)
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     return requests
 
 
@@ -106,8 +106,8 @@ def test_diff_prints_the_raw_diff(run_cli, capsys, svc, seen):
 
 
 def test_ci_run_reads_with_the_run_token(run_cli, seen, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
-    monkeypatch.setenv("ASSAY_GITLAB_TOKEN", "run-token-xyz")
+    monkeypatch.setenv("EVISAY_CI", "1")
+    monkeypatch.setenv("EVISAY_GITLAB_TOKEN", "run-token-xyz")
     ci.state_file().parent.mkdir(parents=True, exist_ok=True)
     ci.state_file().write_text(json.dumps({"host": "gitlab", "host_url": "https://gitlab.example.com"}))
     out = run_cli("pr", "view", URL)
