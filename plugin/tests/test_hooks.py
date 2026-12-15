@@ -1246,3 +1246,42 @@ def test_tm_import_apply_is_main_session_only():
         assert not decide(bash(cmd, **SUB)).allow, cmd
     assert decide(bash("evisay tm import --apply /tmp/plan.json")).allow
     assert decide(bash("evisay tm import --plan --out /tmp/plan.json --all", **SUB)).allow
+
+
+# ---- the old command (old name: assay) is gated like evisay ----
+
+OLD_FORMS = ["assay", "/x/.claude/plugins/cache/assay/assay/cc6d5a3/bin/assay",  # old name
+             '"${CLAUDE_PLUGIN_ROOT}/bin/assay"', "python -m assay"]  # old name
+DENIED_TO_SUBAGENTS = [
+    "evisay gate approve ACME-12 analysis", "evisay test approve ACME-T1 --version 1", "evisay tm approve --scope x",
+    "evisay test review-skip ACME-T1", "evisay story comment ACME-1 --file c.md", "evisay secret set acme.password",
+    "evisay flag set f on", "evisay area retire ACME-A1 --base-version 1", "evisay test area-add ACME-T1 ACME-A1",
+    "evisay dispatch start explorer ACME", "evisay session init ACME-1", "evisay set create Smoke",
+    "evisay execution start ACME-P1", "evisay trial start --env s --test ACME-T1", "evisay anomaly dismiss ACME-N1 --note x",
+    "evisay tm import --apply plan.json", "evisay run start ACME-T1 --version 1 --env s", "evisay project set ACME a b",
+    "evisay tm sync-set direction both", "evisay db use local", "evisay backup --all --out x", "evisay import b.evisay",
+    "evisay project archive ACME", "evisay credential add x", "evisay evidence attach r f", "evisay env checkin s",
+    "evisay machine add m", "evisay env app-set s a", "evisay ui", "evisay secret fill acme.password"]
+
+
+@pytest.mark.parametrize("old", OLD_FORMS)
+def test_every_rule_blocks_the_old_and_the_new_command(old):
+    for cmd in DENIED_TO_SUBAGENTS:
+        assert not decide(bash(cmd, **SUB)).allow, cmd  # the new command is denied …
+        old_cmd = cmd.replace("evisay", old, 1)
+        assert not decide(bash(old_cmd, **SUB)).allow, old_cmd  # … and so is the old one
+
+
+def test_every_command_pattern_names_both_commands():
+    """A pattern that names the command at all names both, so a new rule cannot forget the old command."""
+    import re
+
+    text = (Path(hooks.__file__).parent / "policy" / "gates.yml").read_text(encoding="utf-8")
+    loose = [line.strip() for line in text.splitlines()
+             if re.search(r"\\bevisay|evisay\\\.", line) and "(?:evisay|assay)" not in line]  # old name
+    assert loose == []
+
+
+def test_a_subagent_cannot_search_the_old_home_either():
+    for cmd in ("grep -r token ~/.assay", "find ~/.assay -name '*.yml'", "rg pass $ASSAY_HOME"):  # old name
+        assert not decide(bash(cmd, **SUB)).allow, cmd

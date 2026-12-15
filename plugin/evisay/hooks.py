@@ -28,7 +28,7 @@ SETUP_MSG = "Evisay's database is unavailable ({reason}). Run /evisay:setup, the
 # A subagent's first command binds it to its own agent run; the hook does the binding before the command runs.
 # Claude Code runs commands with Bash, or on Windows also with a PowerShell tool: both get the same command rules.
 SHELL_TOOLS = ("Bash", "PowerShell")
-BIND_RE = re.compile(r'\bevisay["\']?\s+dispatch\s+bind\s+([0-9a-f-]{36})\b')
+BIND_RE = re.compile(r'\b(?:evisay|assay)["\']?\s+dispatch\s+bind\s+([0-9a-f-]{36})\b')  # old name: assay
 BINDABLE = set(REGISTERED_AGENTS) | {"test-executor"}  # registered agent types: each binds only its own agent's runs
 NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R group/project (or set "
                 "tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
@@ -401,7 +401,9 @@ def _qa_home_access(tool: str, ti: dict, profile: str = "") -> str | None:
             return "secrets and saved browser sessions are never readable by agents; the browser driver loads them itself."
         if re.search(r"\bstate-load\b", command) and not STATE_LOAD.match(command):
             return "state-load takes only a saved browser session (a file under state/browser/)."
-        if re.search(r"\b(grep|rg|ag|ack|find|tar|zip|rsync|cp)\b[^|;&]*(\.evisay\b|EVISAY_HOME)", command):
+        # the home folder under either name (old name: ~/.assay is used in place after the rename)
+        if re.search(r"\b(grep|rg|ag|ack|find|tar|zip|rsync|cp)\b[^|;&]*(\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)",
+                     command):
             return "searching or copying Evisay's home folder is reserved for the main session."
         return None
     if tool not in FILE_WRITE_TOOLS and tool not in READ_TOOLS:

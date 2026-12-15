@@ -15,7 +15,7 @@ KEPT = ("assay_refuse_archived", "assay_archived_guard", "assay_check_archived",
 COMPAT_FILES = ("plugin/evisay/compat.py", "plugin/evisay/paths.py", "plugin/evisay/policy/gates.yml",
                 "plugin/evisay/launcher.py", "plugin/bin/evisay", "plugin/bin/evisay.cmd", "plugin/bin/evisay-setup",
                 "docs/migrating-to-evisay.md", "plugin/tests/test_name.py")
-MARKERS = ("formerly Assay", "old name")
+MARKERS = ("formerly Assay", "old name", "(?:evisay|assay)", "(?:EVISAY|ASSAY)")  # a pattern naming both on purpose
 
 
 def read(path: str) -> str:

@@ -88,12 +88,12 @@ tool_groups:
     - mcp__*Claude_Browser__*
 
 bash_patterns:
-  approve: '\bevisay["'']?\s+(gate\s+(approve|clear)|session\s+(close|cancel)|test\s+(approve|obsolete|restore|needs-change|origin|review-skip)|tm\s+approve|kb\s+(confirm|dispute|accept|reject|activate)|bug\s+(create|link|dismiss|import)|explore\s+approve|area\s+(policy|confirm)|review\s+confirm|artifact\s+(approve|posted|import-drafts)|pr\s+post|ci\s+(publish|outdated|react|cleanup)|frontier\s+exclude|role\s+forget|project\s+reset|run\s+void|run\s+bugs\s+(\S+\s+)?(add|remove))\b'
-  tracker_write: '\bevisay["'']?\s+story\s+(comment|tag)\b'
+  approve: '\b(?:evisay|assay)["'']?\s+(gate\s+(approve|clear)|session\s+(close|cancel)|test\s+(approve|obsolete|restore|needs-change|origin|review-skip)|tm\s+approve|kb\s+(confirm|dispute|accept|reject|activate)|bug\s+(create|link|dismiss|import)|explore\s+approve|area\s+(policy|confirm)|review\s+confirm|artifact\s+(approve|posted|import-drafts)|pr\s+post|ci\s+(publish|outdated|react|cleanup)|frontier\s+exclude|role\s+forget|project\s+reset|run\s+void|run\s+bugs\s+(\S+\s+)?(add|remove))\b'
+  tracker_write: '\b(?:evisay|assay)["'']?\s+story\s+(comment|tag)\b'
   browser: '\bplaywright-cli\b'
-  secret_fill: '\bevisay["'']?\s+secret\s+(fill|code|name)\b'
+  secret_fill: '\b(?:evisay|assay)["'']?\s+secret\s+(fill|code|name)\b'
   # Only the test-executor records an observed flag state (the run it executed is the evidence).
-  flag_set: '\bevisay["'']?\s+flag\s+set\b'
+  flag_set: '\b(?:evisay|assay)["'']?\s+flag\s+set\b'
   repo_write: '\bgit\b[^|;&]*?\s(commit|push|checkout|switch|reset|merge|rebase|clean|stash|apply|am|cherry-pick|revert|restore|rm|mv|add|tag|pull|init|clone|update-ref|config|gc|notes|worktree|submodule|replace|filter-branch|branch\s+-[dDmMcCf])\b'
   gh_write: '\bgh\s+(?!(pr\s+(view|list|diff|checks|status)|issue\s+(view|list)|repo\s+view|search|auth\s+status|run\s+(view|list))\b)\S+'
   # Any Azure CLI command except the reads an analysis needs.
@@ -162,7 +162,7 @@ profiles:
   # steps (`evisay ci publish`, `evisay ci outdated`, `evisay ci react`) post, outside the hook. The action's own step
   # also collects the discussion: Claude must not re-run `evisay pr discussion` with other trust settings.
   _ci:
-    deny_bash: [$approve, $gh_write, $az_write, $glab_write, '\bevisay["'']?\s+pr\s+discussion\b']
+    deny_bash: [$approve, $gh_write, $az_write, $glab_write, '\b(?:evisay|assay)["'']?\s+pr\s+discussion\b']
 
   _subagent:
     deny_tools: [$tracker_write, $real_browser, $desktop_risky, mcp__*__browser_run_code_unsafe,
@@ -175,33 +175,33 @@ profiles:
       - $glab_write
       - '\bglab\b[^|;&\n]*\bissue\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del|create|new)\b'
       - '\bglab\b[^|;&\n]*\bincident\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del)\b'
-      - '\bevisay["'']?\s+area\s+(retire|merge|accept|dismiss|revise)\b'
-      - '\bevisay["'']?\s+test\s+area-(add|remove|move)\b'
-      - '\bevisay["'']?\s+(dispatch\s+(?!bind\b)|session\s+(init|set|close|cancel))'
-      - '\bevisay["'']?\s+(set|plan)\s+(create|add|remove|archive|link|unlink|rename)\b'
-      - '\bevisay["'']?\s+execution\s+(start|rerun|finish)\b'
-      - '\bevisay["'']?\s+trial\s+(start|finish)\b'
-      - '\bevisay["'']?\s+anomaly\s+(dismiss|reopen|bug)\b'
+      - '\b(?:evisay|assay)["'']?\s+area\s+(retire|merge|accept|dismiss|revise)\b'
+      - '\b(?:evisay|assay)["'']?\s+test\s+area-(add|remove|move)\b'
+      - '\b(?:evisay|assay)["'']?\s+(dispatch\s+(?!bind\b)|session\s+(init|set|close|cancel))'
+      - '\b(?:evisay|assay)["'']?\s+(set|plan)\s+(create|add|remove|archive|link|unlink|rename)\b'
+      - '\b(?:evisay|assay)["'']?\s+execution\s+(start|rerun|finish)\b'
+      - '\b(?:evisay|assay)["'']?\s+trial\s+(start|finish)\b'
+      - '\b(?:evisay|assay)["'']?\s+anomaly\s+(dismiss|reopen|bug)\b'
       # a subagent may only build an import plan: a literal --plan, and no quoting or substitution that could hide a flag
-      - '\bevisay["'']?\s+tm\s+import\b(?![^|;&\n]*\s--plan(?=\s|$))'
-      - '\bevisay["'']?\s+tm\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
-      - '\bevisay["'']?\s+run\s+start\b(?![^|;&\n]*\s--(execution|trial)\b)'
-      - '\bevisay["'']?\s+(project\s+set|config\s+set|integrations\s+save-custom|tm\s+(link|unlink|done|sync-set))\b'
-      - '\bevisay["'']?\s+flag\s+set\b(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
-      - '\bevisay["'']?\s+secret\s+(set|forget|env|capture-totp)\b'
-      - '\bevisay["'']?\s+(db\s+use|backup|restore)\b'
-      - '\bevisay["'']?\s+import\b(?![^|;&\n]*\s--dry-run(?=\s|$))'
-      - '\bevisay["'']?\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
-      - '\bevisay["'']?\s+(project\s+(archive|unarchive)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
-      - '\bevisay["'']?\s+credential\s+(add|remove)\b'
-      - '\bevisay["'']?\s+evidence\s+attach\b'
+      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b(?![^|;&\n]*\s--plan(?=\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
+      - '\b(?:evisay|assay)["'']?\s+run\s+start\b(?![^|;&\n]*\s--(execution|trial)\b)'
+      - '\b(?:evisay|assay)["'']?\s+(project\s+set|config\s+set|integrations\s+save-custom|tm\s+(link|unlink|done|sync-set))\b'
+      - '\b(?:evisay|assay)["'']?\s+flag\s+set\b(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
+      - '\b(?:evisay|assay)["'']?\s+secret\s+(set|forget|env|capture-totp)\b'
+      - '\b(?:evisay|assay)["'']?\s+(db\s+use|backup|restore)\b'
+      - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*\s--dry-run(?=\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+(project\s+(archive|unarchive)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
+      - '\b(?:evisay|assay)["'']?\s+credential\s+(add|remove)\b'
+      - '\b(?:evisay|assay)["'']?\s+evidence\s+attach\b'
       # Environment rules and check-ins are the main session's (it carries out the steps, with the user's yes).
-      - '\bevisay["'']?\s+env\s+(checkin|checkout|rule-add|rule-remove)\b'
+      - '\b(?:evisay|assay)["'']?\s+env\s+(checkin|checkout|rule-add|rule-remove)\b'
       - 'env-checkins\.json'
       # Machines are the user's own setup (local config); subagents only open and close sessions on them.
-      - '\bevisay["'']?\s+machine\s+(add|remove|use|start|stop)\b'
+      - '\b(?:evisay|assay)["'']?\s+machine\s+(add|remove|use|start|stop)\b'
       # An app's address or build is shared project data, and a build is a program Evisay starts.
-      - '\bevisay["'']?\s+env\s+app-set\b'
+      - '\b(?:evisay|assay)["'']?\s+env\s+app-set\b'
       # Peekaboo's own command line (agent, clipboard, …), and ways around these checks or the desktop gates (a nested
       # shell, eval, AppleScript UI scripting). Best effort, like python -c above: agents use Peekaboo's MCP tools and
       # Evisay's commands only; a reason or note that names Peekaboo is refused too (say "the desktop driver").
@@ -219,8 +219,8 @@ profiles:
       - 'secrets\.yml'
       - '\b(cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b[^|;&]*state/browser'
       - '\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
-      - '\bevisay["'']?\s+ui\b'
-      - '\bevisay\.ui\.server\b'
+      - '\b(?:evisay|assay)["'']?\s+ui\b'
+      - '\b(?:evisay|assay)\.ui\.server\b'
       - '\b(curl|wget|nc)\b[^|;&\n]*(127\.0\.0\.1|localhost)'
 
   subagent-unknown:
@@ -237,7 +237,7 @@ profiles:
       - $browser
       - $secret_fill
       - $flag_set
-      - '\bevisay["'']?\s+kb\s+(propose|revise)\b'
+      - '\b(?:evisay|assay)["'']?\s+kb\s+(propose|revise)\b'
 
   analyst:
     deny_tools: [$browser, $desktop, Agent]
