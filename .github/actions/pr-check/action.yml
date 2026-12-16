@@ -209,6 +209,7 @@ runs:
         EVISAY_HOME: ${{ runner.temp }}/evisay-home
         EVISAY_CI: "1"
         EVISAY_DATABASE_URL: ${{ inputs.database-url }}
+        GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
         CLAUDE_PLUGIN_OPTION_TRACKER: ${{ inputs.tracker }}
         CLAUDE_PLUGIN_OPTION_TRACKER_ACCESS: ${{ inputs.tracker-access }}
         CLAUDE_PLUGIN_OPTION_TRACKER_URL: ${{ inputs.tracker-url }}

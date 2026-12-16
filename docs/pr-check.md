@@ -185,6 +185,25 @@ The verdict is a commit status, not a check run: a commit status always shows as
 checks, however many workflow runs the commit has. It needs `statuses: write` in the workflow permissions; without it
 the comment is still posted and the job shows the warning "Evisay verdict status skipped".
 
+### GitHub Issues as the tracker
+
+With `tracker: github` on GitHub, the check reads the story with the workflow's own token (`github-token`, which
+defaults to `github.token`); no separate tracker secret is needed. Give the job `issues: read`, next to the
+`pull-requests: write` it has today:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+```
+
+The tracker's default repository is the repository the pull request is in. Set `tracker-repo` to read issues from another repository.
+
+The workflow's token reaches only its own repository. Issues in another repository need a personal token (or a
+fine-grained token with Issues read access to it) in `tracker-token`, which wins over the workflow's token. For
+GitHub Enterprise Server set `tracker-url` to the API address.
+
 ## Self-hosted runners
 
 GitHub's hosted runners reach only what is on the public internet. When your tracker (for example Jira Data Center

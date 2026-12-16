@@ -180,20 +180,31 @@ def with_run_host(name: str, conn: dict | None, env: Mapping[str, str] | None = 
     return conn
 
 
+def _host_token(host: str, env: Mapping[str, str]) -> tuple[str | None, bool]:
+    """The tracker's token from the host's: on GitHub the job's own token (Bearer is GitHub's only form, so no flag;
+    none found is no token, the project's own secret then stands), elsewhere `host_token`."""
+    if host != "github":
+        return host_token(host, env)
+    try:
+        return github_token(env), False
+    except Invalid:
+        return None, False
+
+
 def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_sha: str, started: str,
              host: str = "github", host_url: str | None = None) -> dict:
     from evisay import trackers
 
     opts = plugin_config.read_options(env)
     pipeline_token, bearer = None, False  # the host token the tracker uses, and whether it goes with Bearer
-    same_vendor = host != "github" and (opts.get("tracker") or "").lower() == host
+    same_vendor = (opts.get("tracker") or "").lower() == host  # GitHub issues on GitHub too
     if same_vendor:
         if host_url and not opts.get("tracker_url"):
             opts["tracker_url"] = host_url
-        if host == "gitlab" and not opts.get("tracker_repo"):
-            opts["tracker_repo"] = unquote(repo)  # the merge request's project is where the issues live
+        if host in ("gitlab", "github") and not opts.get("tracker_repo"):
+            opts["tracker_repo"] = unquote(repo)  # the pull request's repository is where the issues live
         if not opts.get("tracker_token"):
-            pipeline_token, bearer = host_token(host, env)
+            pipeline_token, bearer = _host_token(host, env)
     try:
         has_default_url = trackers.get((opts.get("tracker") or "youtrack").lower()).default_base_url is not None
     except Invalid:  # an unknown tracker type is reported later, where it is used
@@ -228,10 +239,10 @@ def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_s
                 secrets.provider().set(tracker["token_alias"], opts["tracker_token"])
             else:
                 notes.append("shared project has no tracker token alias")
-        elif host != "github" and tracker.get("type") == host:  # the shared tracker is the host's vendor
+        elif tracker.get("type") == host:  # the shared tracker is the host's vendor
             from evisay import secrets
 
-            shared_token, shared_bearer = host_token(host, env)
+            shared_token, shared_bearer = _host_token(host, env)
             if shared_token:
                 secrets.provider().set(tracker.get("token_alias") or host, shared_token)
                 if shared_bearer:
