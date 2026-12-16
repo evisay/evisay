@@ -461,6 +461,13 @@ def issue_key(payload: dict) -> str | None:
 READ_TOOLS = {"Read", "Grep", "Glob"}
 RAW_READERS = re.compile(r"\b(cat|head|tail|less|more|grep|egrep|rg|ag|jq|sed|awk|python[0-9.]*|node|ruby|perl|base64|"
                          r"xxd|od|strings|cp|mv|tar|zip|curl|scp|rsync|open)\b")
+# A search or copy of the home folder (under either name): one of these words, then the folder or its variable later
+# in the same command (no `|`, `;` or `&` between). It starts only where a command starts and finds the first such word there
+# once (the lookahead and \1 do not backtrack), so it is linear; it matches exactly the lines that
+# `\b(grep|…|cp)\b[^|;&]*(\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)` matched (that one was quadratic: 69 s on
+# 150 KB of `cp `).
+QA_HOME_SEARCH = re.compile(r"(?:^|(?<=[|;&]))(?=([^|;&]*?\b(?:grep|rg|ag|ack|find|tar|zip|rsync|cp)\b))\1"
+                            r"[^|;&]*(?:\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)")
 # One command on one line, and its path is a plain literal path ending it: no `..`, no `$` or backticks (a
 # substitution could append any file), and no `;`, `&`, `|`, `<`, `>` or newline (a second command could read a
 # session). Quotes may wrap the path, and inside matching quotes a space is allowed (a home folder with a space).
@@ -506,8 +513,7 @@ def _qa_home_access(tool: str, ti: dict, profile: str = "") -> str | None:
         if re.search(r"\bstate-load\b", command) and not STATE_LOAD.match(command):
             return "state-load takes only a saved browser session (a file under state/browser/)."
         # the home folder under either name (old name: ~/.assay is used in place after the rename)
-        if re.search(r"\b(grep|rg|ag|ack|find|tar|zip|rsync|cp)\b[^|;&]*(\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)",
-                     command):
+        if QA_HOME_SEARCH.search(command):
             return "searching or copying Evisay's home folder is reserved for the main session."
         return None
     if tool not in FILE_WRITE_TOOLS and tool not in READ_TOOLS:

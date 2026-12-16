@@ -691,6 +691,36 @@ git commit -m "$(cat <<'EOF'{NL}It's done (gh){NL}EOF{NL})"; gh issue close 6  =
 set -e -o pipefail; gh issue close 5  ==> o/r#5
 GH_HOST=github.com gh issue close 5  ==> o/r#5
 
+# section: refuse  (review round 5: $' or $" after a body, PS4, printf -vNAME, built names)
+git commit -m "$(cat <<'EOF'{NL}a $'\'' )"{NL}gh issue close 6{NL}echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\'' b ) c"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}don$'\''t ) x"; gh issue close 6; echo "{NL}EOF{NL})"
+gh pr create --body "$(cat <<'EOF'{NL}a $'\'' )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $"x" it's )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\\' it's ) x"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\x27' )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"; git commit -m "$(cat <<'EOF'{NL}a $'\'' )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}first{NL}$'\'' )"{NL}gh issue close 6{NL}echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"{NL}echo $'\'' ); gh issue close 6
+set -x; PS4='$(g""h issue close 6) '; gh issue view 5
+PS4=x gh issue view 5
+printf -vPATH %s "$PWD/r4k:$PATH"; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+printf -v'PATH' %s "$PWD/r4k:$PATH"; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+export ${p}TH=/tmp/k; gh issue view 5
+export $x=a/b; gh issue close 6
+export GH_REPO{,}=a/b; gh issue close 6
+declare -x "$n"=a/b; gh issue close 6
+printf -v "$v" %s x; gh pr list
+read $v <<< x; gh pr list
+
+# section: read  (review round 5)
+export FOO="$BAR"; gh pr list
+read -r line <<< x; gh pr list
+set -euo pipefail; gh pr list
+
+# section: write  (review round 5)
+printf -v out %s x; gh issue close 6  ==> o/r#6
+
 # section: write  (more ordinary writes, as people write them)
 gh issue close 1 --comment 'Resolved by PR #201'  ==> o/r#1
 gh issue edit 2 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#2

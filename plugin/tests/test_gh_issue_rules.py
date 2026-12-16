@@ -485,6 +485,53 @@ ROUND_4 = [
 ]
 
 
+def _open(body):  # "$(cat <<'EOF'⏎body  (the reviewer's lines close the substitution themselves)
+    return "\"$(cat <<'EOF'\n" + body
+
+
+ROUND_5 = [
+    # 1: an ANSI-C or locale quote after the body: bash 3.2 reads it, the model does not -> not literal
+    ("git commit -m " + _open("a $'\\'' )\"\ngh issue close 6\necho \"\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("a $'\\'' b ) c\"; gh issue close 6; echo \"\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("don$'\\''t ) x\"; gh issue close 6; echo \"\nEOF\n)\""), [], False),
+    ("gh pr create --body " + _open("a $'\\'' )\"; gh issue close 6; echo \"\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("a $\"x\" it's )\"; gh issue close 6; echo \"\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("a $'\\\\' it's ) x\"; gh issue close 6; echo \"\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("a $'\\x27' )\"; gh issue close 6; echo \"\nEOF\n)\""), [], False),
+    ("git commit -m " + lit("It's (gh)") + "; git commit -m " + _open("a $'\\'' )\"; gh issue close 6; echo \"\nEOF\n)\""),
+     [], False),
+    ("git commit -m " + _open("first\n$'\\'' )\"\ngh issue close 6\necho \"\nEOF\n)\""), [], False),
+    ("git commit -m " + lit("It's (gh)") + "\necho $'\\'' ); gh issue close 6", [], False),
+    # the odd-apostrophe bodies of round 4 stay literal
+    ("git commit -m " + lit("It's done (gh)") + "; gh issue close 6", ["o/r#6"], True),
+    ("gh pr create --title t --body " + lit("Don't merge yet (needs gh 2.40)"), [], True),
+    # 2: PS4 runs under set -x
+    ("set -x; PS4='$(g\"\"h issue close 6) '; gh issue view 5", [], False),
+    ("PS4=x gh issue view 5", [], False),
+    # 3: printf -vNAME, and names the shell builds
+    ("printf -vPATH %s \"$PWD/r4k:$PATH\"; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("printf -v'PATH' %s \"$PWD/r4k:$PATH\"; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("export ${p}TH=/tmp/k; gh issue view 5", [], False),
+    ("export $x=a/b; gh issue close 6", [], False),
+    ("export GH_REPO{,}=a/b; gh issue close 6", [], False),
+    ("declare -x \"$n\"=a/b; gh issue close 6", [], False),
+    ("printf -v \"$v\" %s x; gh pr list", [], False),
+    ("read $v <<< x; gh pr list", [], False),
+    ("export FOO=1 && gh pr list", [], True),
+    ("export FOO=\"$BAR\"; gh pr list", [], True),
+    ("read -r line <<< x; gh pr list", [], True),
+    ("printf -v out %s x; gh issue close 6", ["o/r#6"], True),
+]
+
+
+@pytest.mark.parametrize("command,keys,readable", ROUND_5)
+def test_cli_keys_round_5(command, keys, readable):
+    got_keys, got_readable = K.cli_keys(command, CTX)
+    assert got_readable is readable, command
+    if readable:
+        assert got_keys == keys, command
+
+
 @pytest.mark.parametrize("command,keys,readable", ROUND_4)
 def test_cli_keys_round_4(command, keys, readable):
     got_keys, got_readable = K.cli_keys(command, CTX)
@@ -515,7 +562,7 @@ EVERYDAY_COMMIT = ("git commit -m \"$(cat <<'EOF'\nFix the gh wrapper (closes #1
 EVERYDAY = [EVERYDAY_PR, EVERYDAY_COMMIT, "gh pr view 5 --json title | jq .title", "gh pr checks", "gh run watch",
             "gh issue view 5", "gh issue list --label close", "gh search issues close",
             "gh api repos/o/r/pulls/5/comments -f body=x", "gh release create v1 --notes \"$(cat CHANGELOG.md)\"",
-            "cd sub && gh pr status", "export FOO=1 && gh pr list"]
+            "cd sub && gh pr status", "export FOO=1 && gh pr list", "set -euo pipefail; gh pr list"]
 
 
 @pytest.mark.parametrize("command", EVERYDAY)
@@ -855,9 +902,14 @@ def test_a_line_over_the_cap_is_refused_at_once(github, svc, project, size):
 
 
 @pytest.mark.parametrize("line", ["cat " * 250_000 + "; gh issue close 6",
-                                  "echo \"$(cat <<'E'\nE\nx\" " * 40_000 + "; gh issue close 6"])
+                                  "echo \"$(cat <<'E'\nE\nx\" " * 40_000 + "; gh issue close 6",
+                                  "cp " * 340_000 + "; gh issue close 6",
+                                  "evisay import --dry-run " * 42_000 + "; gh issue close 6",
+                                  "evisay tm import --plan " * 42_000 + "; gh issue close 6",
+                                  ("gla" + "b issue view ") * 70_000 + "; gh issue close 6"])
 def test_a_subagent_is_refused_quickly_on_a_long_line_of_readers(github, line):
-    """Review round 4, finding 3: the state/browser deny pattern was quadratic (23 s at 200 KB of `cat `)."""
+    """Review round 4, finding 3: the state/browser deny pattern was quadratic (23 s at 200 KB of `cat `); round 5,
+    finding 4: so was the home-folder pattern (69 s at 150 KB of `cp `)."""
     assert len(line) >= 860_000
     for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
         cached.cache_clear()

@@ -99,7 +99,8 @@ bash_patterns:
   secret_fill: '\b(?:evisay|assay)["'']?\s+secret\s+(fill|code|name)\b'
   # Only the test-executor records an observed flag state (the run it executed is the evidence).
   flag_set: '\b(?:evisay|assay)["'']?\s+flag\s+set\b'
-  repo_write: '\bgit\b[^|;&]*?\s(commit|push|checkout|switch|reset|merge|rebase|clean|stash|apply|am|cherry-pick|revert|restore|rm|mv|add|tag|pull|init|clone|update-ref|config|gc|notes|worktree|submodule|replace|filter-branch|branch\s+-[dDmMcCf])\b'
+  # Linear form (each command's first git, then the verb after it) of `\bgit\b[^|;&]*?\s(commit|…)\b`, same matches.
+  repo_write: '(?:^|(?<=[|;&]))(?=([^|;&]*?\bgit\b))\1[^|;&]*?\s(commit|push|checkout|switch|reset|merge|rebase|clean|stash|apply|am|cherry-pick|revert|restore|rm|mv|add|tag|pull|init|clone|update-ref|config|gc|notes|worktree|submodule|replace|filter-branch|branch\s+-[dDmMcCf])\b'
   gh_write: '\bgh\s+(?!(pr\s+(view|list|diff|checks|status)|issue\s+(view|list)|repo\s+view|search|auth\s+status|run\s+(view|list))\b)\S+'
   # Any Azure CLI command except the reads an analysis needs.
   az_write: '\baz\s+(?!(boards\s+(work-item\s+show|query)|repos\s+pr\s+(show|list)|pipelines\s+runs\s+(show|list)|account\s+show)\b)\S+'
@@ -206,8 +207,10 @@ profiles:
       - '\baz\s+boards\s+work-item\s+(update|create|delete)\b'
       - $az_write
       - $glab_write
-      - '\bglab\b[^|;&\n]*\bissue\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del|create|new)\b'
-      - '\bglab\b[^|;&\n]*\bincident\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del)\b'
+      # Linear forms (each command's first glab, then its first issue/incident after it, then the verb) of
+      # `\bglab\b[^|;&\n]*\bissue\b[^|;&\n]*\b(?:note|…)\b` and the incident one, with the same matches.
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\bglab\b))\1(?=([^|;&\n]*?\bissue\b))\2[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del|create|new)\b'
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\bglab\b))\1(?=([^|;&\n]*?\bincident\b))\2[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del)\b'
       - '\b(?:evisay|assay)["'']?\s+area\s+(retire|merge|accept|dismiss|revise)\b'
       - '\b(?:evisay|assay)["'']?\s+test\s+area-(add|remove|move)\b'
       - '\b(?:evisay|assay)["'']?\s+(dispatch\s+(?!bind\b)|session\s+(init|set|close|cancel))'
@@ -216,15 +219,21 @@ profiles:
       - '\b(?:evisay|assay)["'']?\s+trial\s+(start|finish)\b'
       - '\b(?:evisay|assay)["'']?\s+anomaly\s+(dismiss|reopen|bug)\b'
       # a subagent may only build an import plan: a literal --plan, and no quoting or substitution that could hide a flag
-      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b(?![^|;&\n]*\s--plan(?=\s|$))'
-      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
-      - '\b(?:evisay|assay)["'']?\s+run\s+start\b(?![^|;&\n]*\s--(execution|trial)\b)'
+      # Written to run in linear time, with the same matches as the plain forms (`H(?![^|;&\n]*T)` and
+      # `H[^|;&\n]*X`; tests/test_linear_patterns.py keeps those and compares). "Without T after it": only the last
+      # head of a command is tried (a later head on the same line of that command has less after it). "With X after
+      # it": the first head of each command, plus, as a second pattern, any head that spans a line break.
+      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+tm[^\S\n]+import\b)(?![^|;&\n]*\s--plan(?=\s|$))'
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+tm[^\S\n]+import\b))\1[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
+      - '\b(?:evisay|assay)["'']?(?:[^\S\n]*\n\s*tm\s+|[^\S\n]+tm[^\S\n]*\n\s*)import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
+      - '\b(?:evisay|assay)["'']?\s+run\s+start\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+run[^\S\n]+start\b)(?![^|;&\n]*\s--(execution|trial)\b)'
       - '\b(?:evisay|assay)["'']?\s+(project\s+set|config\s+set|integrations\s+save-custom|tm\s+(link|unlink|done|sync-set))\b'
-      - '\b(?:evisay|assay)["'']?\s+flag\s+set\b(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
+      - '\b(?:evisay|assay)["'']?\s+flag\s+set\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+flag[^\S\n]+set\b)(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
       - '\b(?:evisay|assay)["'']?\s+secret\s+(set|forget|env|capture-totp)\b'
       - '\b(?:evisay|assay)["'']?\s+(db\s+use|backup|restore)\b'
-      - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*\s--dry-run(?=\s|$))'
-      - '\b(?:evisay|assay)["'']?\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+import\b)(?![^|;&\n]*\s--dry-run(?=\s|$))'
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+import\b))\1[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
+      - '\b(?:evisay|assay)["'']?[^\S\n]*\n\s*import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
       - '\b(?:evisay|assay)["'']?\s+(project\s+(archive|unarchive)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
       - '\b(?:evisay|assay)["'']?\s+credential\s+(add|remove)\b'
       - '\b(?:evisay|assay)["'']?\s+evidence\s+attach\b'
@@ -244,7 +253,9 @@ profiles:
       - '\bosascript\b'
       # The Windows driver's own servers, and PowerShell UI Automation or synthetic keys (best effort, as above).
       - '(?i)flaui|winpilot'
-      - '(?i)\b(powershell|pwsh)(\.exe)?\b[^|;&\n]*(UIAutomation|SendKeys|SendWait|SetForegroundWindow)'
+      # Linear form (as the state/browser one below) of `\b(powershell|pwsh)(\.exe)?\b[^|;&\n]*(UIAutomation|…)`,
+      # with the same matches: the first such word of each command, then the name later in that command.
+      - '(?i)(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:powershell|pwsh)\b))\1[^|;&\n]*(UIAutomation|SendKeys|SendWait|SetForegroundWindow)'
       - 'python[0-9.]*\s+(-c\b|-\s|-$|<<)'
       - '\bpsql\b'
       - 'active-agent\.json'
@@ -255,10 +266,12 @@ profiles:
       # first such word there once (the lookahead and \1 do not backtrack), then looks for state/browser after it.
       # It matches exactly the lines that `\b(cat|…|tar)\b[^|;&]*state/browser` matches.
       - '(?:^|(?<=[|;&]))(?=([^|;&]*?\b(?:cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b))\1[^|;&]*state/browser'
-      - '\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
+      # Linear form of `\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|…|state-save)\b`, with the same matches.
+      - '(?:^|(?<=[|;&]))(?=([^|;&]*?\bplaywright-cli\b))\1[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
       - '\b(?:evisay|assay)["'']?\s+ui\b'
       - '\b(?:evisay|assay)\.ui\.server\b'
-      - '\b(curl|wget|nc)\b[^|;&\n]*(127\.0\.0\.1|localhost)'
+      # Linear form of `\b(curl|wget|nc)\b[^|;&\n]*(127\.0\.0\.1|localhost)`, with the same matches.
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:curl|wget|nc)\b))\1[^|;&\n]*(127\.0\.0\.1|localhost)'
 
   subagent-unknown:
     deny_tools: [$browser, $desktop]

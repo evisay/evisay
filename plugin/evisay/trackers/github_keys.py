@@ -9,39 +9,51 @@ something in it can change what a word means. It does not try to defeat delibera
 A line is unreadable when:
 - it is longer than 32,768 characters, or has more than 64 words `gh`;
 - it cannot be split as the shell would (an unbalanced quote, a heredoc without its terminator, `case` inside a
-  substitution, a substitution in `${…}` or in an unquoted heredoc);
+  substitution, a substitution in `${…}`, substitutions nested more than 16 deep, a heredoc inside a backtick
+  substitution, or an ordinary heredoc with an unquoted delimiter whose body holds `$(`, a backtick or a
+  backslash-newline: the whole line is then unreadable);
 - it has a gh run the splitter cannot see (a Windows path such as `C:\\tools\\gh.exe`);
 - a word `gh` in it is neither a gh run read in full nor text of a command that does not run it: echo, printf (not
-  `printf -v`), grep, rg (not `rg --pre`), cat, which, type, git commit/log (not with `-o`/`--output`), brew
-  install/info/…, each by its bare name or from /bin, /usr/bin, /usr/local/bin or /opt/homebrew/bin (`./cat` is
+  `printf -v`), grep, egrep, fgrep, rg (not `rg --pre`), cat, which, type, git commit/log (not with `-o`/`--output`),
+  brew install/info/…, each by its bare name or from /bin, /usr/bin, /usr/local/bin or /opt/homebrew/bin (`./cat` is
   another program); and that text's output must go nowhere but the terminal or a pure reader (grep, rg, wc, head,
-  tail, cat, less, jq, sort, uniq, cut, tr, named the same way): not to a file, not into a substitution, not out of a
-  group (braces, parentheses, if, for, while, case), not behind an assignment prefix;
+  tail, cat, less, jq, sort, uniq, cut, tr, named the same way; not `sort` with an `o` in a short flag, `--output` or
+  `--compress-program`, not `uniq` with an output file, not `less` with `-o`/`-O`, `--log-file`/`--LOG-FILE` or a
+  `+command`): not to a file, not into a substitution, not out of a group (braces, parentheses, if, for, while,
+  case), not behind an assignment prefix;
 - a word or heredoc that names gh expands (`$`, a backtick), even inside a free-text value;
 - it defines a function, or has a command that rewires the shell: alias, unalias, hash, enable, builtin, source, `.`,
   exec, trap, shopt, setopt, or `set` with anything but -e, -u, -x, -v (with - or +) and -o/+o pipefail, errexit,
   nounset or xtrace;
 - it runs a shell or a script anywhere: sh, bash, zsh, dash, ksh, fish, eval, xargs, parallel, a command word ending
   in `.sh`, or a command whose first argument ends in `.sh`;
-- a word in it names PATH, BROWSER, GH_BROWSER, GH_CONFIG_DIR, GH_HOST, GH_REPO, IFS, BASH_ENV, ENV, SHELLOPTS or
-  PROMPT_COMMAND in any form: the bare name (`printf -v PATH`, `read PATH`, `unset PATH`), `NAME=`, `NAME+=` or
-  `NAME[` (plain, export, declare, a prefix), except a `GH_REPO=` or `GH_HOST=` prefix of gh itself, which is read;
+- a word in it (quotes removed) names PATH, BROWSER, GH_BROWSER, GH_CONFIG_DIR, GH_HOST, GH_REPO, IFS, BASH_ENV,
+  ENV, SHELLOPTS, PROMPT_COMMAND or PS4 (which `set -x` runs): the word is the bare name (`printf -v PATH`, `read
+  PATH`, `unset PATH`), starts with `NAME=`, `NAME+=` or `NAME[` (plain, export, declare, a prefix), or is `-vNAME`
+  (`printf -vPATH`, `printf -v'PATH'`); except a `GH_REPO=` or `GH_HOST=` prefix of gh itself, which is read;
+- a variable name is built by the shell: an export/declare/typeset/readonly/local word whose name part (before `=` or
+  `+=`, or the whole word) holds `$`, a backtick, a substitution, `{` or a quote (`export ${p}TH=…`, `export $x=a/b`,
+  `export GH_REPO{,}=a/b`), the same in a `printf -v` target or a `read` argument; a `$` in the value
+  (`export FOO="$BAR"`) is not one;
 - a gh run has a word the shell may change: a `$` or backtick outside a quoted free-text value, an unquoted `*`, `?`,
   `[`, a leading `~`, or an unquoted `{` with a `,` or `..` (gh's own `{owner}` stays one word);
 - a gh run's first word is not one of gh's own commands (an alias, an extension), or it is `gh alias set|import|
   delete`, `gh extension exec|install|…`, `gh copilot`, `gh config set`, `gh repo set-default`, or `gh codespace
   ssh|cp` with gh after it;
-- a `gh issue` verb cannot be read with that verb's flags, names an issue it cannot place (a number after cd, pushd,
-  popd, git -C or env -C; another host; a pull request), or creates one (`create`, `new`);
+- a `gh issue` verb cannot be read with that verb's flags, names an issue it cannot place (a bare number after cd,
+  pushd, popd, `git -C`, `git --git-dir`/`--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`, `env -C`/`--chdir` or
+  `sudo -D`; another host; a pull request), or creates one (`create`, `new`);
 - a `gh api` write names an endpoint not plainly an issue or plainly not one: `..`, `.`, an empty segment, `%`, `\\`,
   a character that is not ASCII, another host, GraphQL with a mutation or a query from a file;
 - a literal heredoc body, `"$(cat <<'EOF' … EOF)"`, stands anywhere but as an argument of a command that is not gh or
   as the value of a free-text flag of a gh run other than `gh api`: -b/--body, -t/--title, -c/--comment, -n/--notes
   (for `gh issue`, only where the verb's flag takes free text; never --body-file). A body as a command word or before
   gh is refused. It is literal text only when the whole double-quoted word is exactly that, no body line starts with
-  the delimiter, and macOS /bin/bash 3.2 ends the substitution at the same `)` or fails before the end of the line
-  (an odd apostrophe). With an unquoted delimiter, a body holding `$(`, a backtick or a backslash-newline is not
-  literal, and one holding `$` expands.
+  the delimiter, and macOS /bin/bash 3.2 ends the substitution at the same `)`, or finds no `)` before the end of
+  the line (an odd apostrophe: bash 3.2 and sh then fail and run nothing) provided no `$'` or `$"` appears from the
+  substitution on (bash 3.2 reads `\\'` inside `$'…'`, which this model does not, so it could find a `)` there).
+  With an unquoted delimiter, a body holding `$(`, a backtick or a backslash-newline is not literal, and one holding
+  `$` expands.
 """
 from __future__ import annotations
 
@@ -141,7 +153,10 @@ _GH_SET_OPTIONS = frozenset(("pipefail", "errexit", "nounset", "xtrace"))
 _GH_SYSTEM_DIRS = frozenset(("/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"))
 # variables that change which program runs, how words split, or which repository or browser gh uses
 _GH_RISKY_VARS = frozenset(("PATH", "BROWSER", "GH_BROWSER", "GH_CONFIG_DIR", "GH_HOST", "GH_REPO", "IFS", "BASH_ENV",
-                            "ENV", "SHELLOPTS", "PROMPT_COMMAND"))
+                            "ENV", "SHELLOPTS", "PROMPT_COMMAND", "PS4"))
+_GH_NAMING = _GH_DECLARE | {"printf", "read"}  # commands whose arguments name variables
+_GH_NAME_PART_RE = re.compile(r"([^=]*?)\+?=")
+_GH_BUILT_NAME_RE = re.compile("[$`{'\"\\x00]")
 # such a name as a word, or a word that sets it: NAME, NAME=…, NAME+=…, NAME[…]
 _GH_RISKY_WORD_RE = re.compile(r"(" + "|".join(sorted(_GH_RISKY_VARS)) + r")(=|\+=|\[|\Z)")
 # the free-text flags whose value may be a literal heredoc body (not --body-file: its value names a file)
@@ -294,6 +309,7 @@ class _Scanner:
 
     def __init__(self, text: str, segments=None):
         self.text, self.n = text, len(text)
+        self.last_dollar_quote = max(text.rfind("$'"), text.rfind('$"'))  # the last $'…' or $"…" in the line
         self.segments = [] if segments is None else segments
         self.function_def = False
         self.masked = []  # (start, end): comments and heredoc bodies, which hold no commands
@@ -522,9 +538,9 @@ class _Scanner:
         Older shells (macOS /bin/bash 3.2 and /bin/sh) do not end the substitution at the heredoc's terminator: they
         end it at the `)` that balances `$(`, counting quotes in the body. The body is literal only when that `)` is
         the one after the terminator, or it finds none before the end of the line (then it fails and runs nothing from
-        that command on: verified under zsh, bash 3.2 and sh), and no body line starts with the delimiter (`EOF)`);
-        otherwise the general
-        reading decides (a body that names gh is then not read)."""
+        that command on: verified under zsh, bash 3.2 and sh) and no `$'` or `$"` follows (bash 3.2 reads `\'` in an
+        ANSI-C quote, which the model does not), and no body line starts with the delimiter (`EOF)`); otherwise the
+        general reading decides (a body that names gh is then not read)."""
         delim = m.group(1) or m.group(2) or m.group(3)
         text, n = self.text, self.n
         start = pos = m.end()
@@ -542,7 +558,9 @@ class _Scanner:
         tail = _GH_LITERAL_END_RE.match(text, end)
         # the older shell must end the substitution where the literal reading does, or run off the end of the line
         # (an odd apostrophe: it then fails with a syntax error and runs nothing from there on)
-        if tail is None or _old_shell_end(text, m.start() + 2) not in (tail.end() - 1, -1):
+        # ... but not when an ANSI-C or locale quote ($'…', $"…") follows, which the model does not read
+        old = _old_shell_end(text, m.start() + 2)
+        if tail is None or (old != tail.end() - 1 and (old != -1 or self.last_dollar_quote > m.start())):
             return None
         body = text[start:pos]
         if m.group(3) is not None:
@@ -750,18 +768,41 @@ def _harmless_set(args) -> bool:
     return True
 
 
+def _built_name(name: str, args) -> bool:
+    """True when a command that names variables gets a name the shell builds: `export ${p}TH=…`, `export $x=a/b`,
+    `export GH_REPO{,}=a/b`, `printf -v "$v" …`, `read $v`. A `$` in the value (`export FOO="$BAR"`) is not one."""
+    if name == "printf":
+        targets = [w[2:] for w in args if w.startswith("-v") and len(w) > 2]
+        targets += [args[i + 1] for i, w in enumerate(args[:-1]) if w == "-v"]
+    elif name == "read":
+        targets = [w for w in args if not w.startswith("-")]
+    else:
+        targets = [w for w in args if not w.startswith(("-", "+"))]
+    return any(_GH_BUILT_NAME_RE.search(_assignment_name(w)) for w in targets)
+
+
+def _assignment_name(word: str) -> str:
+    m = _GH_NAME_PART_RE.match(word)
+    return m.group(1) if m else word
+
+
 def _changes_meaning(seg: _Segment, gh_at) -> bool:
     """True when a command can change what the line's words mean or run code the line does not show: alias, hash,
     enable, builtin, source, exec, trap, set (but -e, -u, -x, -v, -o pipefail and the like) and the like; a shell,
     eval, xargs or parallel; a script (a command word ending in `.sh`, or a first argument that does); a heredoc body as
     a command word; or a risky variable's name in any form (`NAME`, `NAME=`, `NAME+=`, `NAME[`: export, printf -v,
-    read, a prefix), but a GH_REPO= or GH_HOST= prefix before gh itself, which is read."""
+    read, a prefix; `-vNAME` as one word), but a GH_REPO= or GH_HOST= prefix before gh itself, which is read; or a
+    name built by the shell (`$`, a backtick, `{`, a quote) in an export/declare/typeset/readonly/local word, a
+    `printf -v` target or a `read` argument."""
     words = seg.words
     for k, w in enumerate(words):
         m = _GH_RISKY_WORD_RE.match(w)
         if m and not (gh_at is not None and k < gh_at and m.group(1) in ("GH_REPO", "GH_HOST") and m.group(2) == "="):
             return True
-    if not any(w.literal or w.endswith(".sh") or w.rsplit("/", 1)[-1].lower() in _GH_SUSPECT for w in words):
+        if w.startswith("-v") and _GH_RISKY_WORD_RE.match(w, 2):
+            return True  # `printf -vPATH …`, `printf -v'PATH' …`
+    if not any(w.literal or w.endswith(".sh") or w.rsplit("/", 1)[-1].lower() in _GH_SUSPECT
+               or w.rsplit("/", 1)[-1] in ("printf", "read") for w in words):
         return False
     info = _info(seg)
     last = info[-1][0] if info and info[-1][0] is not None else len(words)
@@ -769,6 +810,8 @@ def _changes_meaning(seg: _Segment, gh_at) -> bool:
         if name == "set" and k is not None and _harmless_set(words[k + 1:]):
             continue
         if name in _GH_REWIRING or name in _GH_SHELLS or name.endswith(".sh") or (k is not None and words[k].literal):
+            return True
+        if k is not None and name in _GH_NAMING and _built_name(name, words[k + 1:]):
             return True
     return last + 1 < len(words) and words[last + 1].endswith(".sh")  # `python3 run.sh`, `nohup x.sh`
 
