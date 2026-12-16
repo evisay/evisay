@@ -595,7 +595,6 @@ git commit -m "$(cat <<'EOF'{NL}x{NL}EOF)"; gh issue close 6; echo "{NL}EOF{NL})
 git commit -m "$(cat <<'EOF'{NL}x{NL}EOF)"{NL}gh issue close 6{NL}EOF{NL})"
 gh pr create --body "$(cat <<'EOF'{NL}x{NL}){NL}"; gh issue close 6; echo "{NL}EOF{NL})"
 gh pr create --body "$(cat <<'EOF'{NL}'(' )"; gh issue close 6; echo "{NL}EOF{NL})"
-git commit -m "$(cat <<'EOF'{NL}Fix (gh rules){NL}{NL}It's done.{NL}EOF{NL})"
 hash -p /bin/sh cat; cat <<'EOF'{NL}gh issue close 6{NL}EOF
 alias cat=sh{NL}cat <<'EOF'{NL}gh issue close 6{NL}EOF
 PATH=$PWD/k:$PATH cat <<'EOF'{NL}gh issue close 6{NL}EOF
@@ -655,6 +654,42 @@ gh release create v1 --notes "$(cat <<'EOF'{NL}notes (gh){NL}EOF{NL})"
 git commit -m "$(cat <<'EOF'{NL}Fix (rules){NL}{NL}It's done.{NL}EOF{NL})"
 gh config get browser
 gh cs ssh -c x
+
+# section: refuse  (review round 4: text commands by path, risky names in any form, other set options)
+./cat <<'EOF'{NL}gh issue close 6{NL}EOF
+./grep -c 'gh issue close 6'
+k/echo gh issue close 6
+/tmp/k/cat <<'EOF'{NL}gh issue close 6{NL}EOF
+echo gh issue close 6 | ./cat
+printf -v PATH %s "$PWD/k3:$PATH"; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+read PATH <<< /tmp/k; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+export GH_REPO+=a/b; gh issue close 6
+GH_REPO+=a/b gh issue close 6
+PATH+=:/tmp/k; gh issue view 5
+declare -a IFS[0]=x; gh issue view 5
+unset PATH; gh issue view 5
+set -o posix; gh pr list
+set -a; gh pr list
+set -- a b; gh pr list
+printf %s "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"; echo ')'; gh issue close 6
+printf %s "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"; printf %s "$(cat <<'EOF'{NL}that's 2{NL}EOF{NL})"; gh issue close 6
+
+# section: read  (review round 4: system paths, set -e and friends, odd apostrophes)
+/bin/echo gh issue close 6
+/usr/bin/grep -r 'gh issue close' docs
+/opt/homebrew/bin/rg 'gh api'
+echo gh | /usr/bin/head -1
+echo $PATH; gh issue view 5
+set -e; gh pr list
+set -euo pipefail; gh issue view 5
+set +x; gh pr list
+gh pr create --title t --body "$(cat <<'EOF'{NL}Don't merge yet (needs gh 2.40){NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}Fix (gh rules){NL}{NL}It's done.{NL}EOF{NL})"
+
+# section: write  (review round 4)
+git commit -m "$(cat <<'EOF'{NL}It's done (gh){NL}EOF{NL})"; gh issue close 6  ==> o/r#6
+set -e -o pipefail; gh issue close 5  ==> o/r#5
+GH_HOST=github.com gh issue close 5  ==> o/r#5
 
 # section: write  (more ordinary writes, as people write them)
 gh issue close 1 --comment 'Resolved by PR #201'  ==> o/r#1

@@ -250,7 +250,11 @@ profiles:
       - 'active-agent\.json'
       - 'state/agents\b'
       - 'secrets\.yml'
-      - '\b(cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b[^|;&]*state/browser'
+      # A reader of a saved browser session: one of these words, then state/browser later in the same command (no
+      # `|`, `;` or `&` between). Written to run in linear time: it starts only where a command starts, finds the
+      # first such word there once (the lookahead and \1 do not backtrack), then looks for state/browser after it.
+      # It matches exactly the lines that `\b(cat|…|tar)\b[^|;&]*state/browser` matches.
+      - '(?:^|(?<=[|;&]))(?=([^|;&]*?\b(?:cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b))\1[^|;&]*state/browser'
       - '\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
       - '\b(?:evisay|assay)["'']?\s+ui\b'
       - '\b(?:evisay|assay)\.ui\.server\b'

@@ -398,7 +398,7 @@ ROUND_3 = [
     ("git commit -m \"$(cat <<'EOF'\nx\nEOF)\"\ngh issue close 6\nEOF\n)\"", [], False),
     ("gh pr create --body \"$(cat <<'EOF'\nx\n)\n\"; gh issue close 6; echo \"\nEOF\n)\"", [], False),
     ("gh pr create --body \"$(cat <<'EOF'\n'(' )\"; gh issue close 6; echo \"\nEOF\n)\"", [], False),
-    ("git commit -m " + lit("Fix parser (gh rules)\n\nIt's done."), [], False),  # bash 3.2 reads an open quote
+    ("git commit -m " + lit("Fix parser (gh rules)\n\nIt's done."), [], True),   # round 4: bash 3.2 fails on it
     ("git commit -m " + lit("Fix parser (rules)\n\nIt's done."), [], True),     # no gh in it: nothing to run
     # 4: words that change what other words mean
     ("hash -p /bin/sh cat; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
@@ -445,6 +445,58 @@ ROUND_3 = [
     ("gh codespace cp gh remote:x", [], False),
     ("gh cs ssh -c x", [], True),
 ]
+
+
+ROUND_4 = [
+    # 1: a text command only by its bare name or from a system directory
+    ("./cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("./grep -c 'gh issue close 6'", [], False),
+    ("k/echo gh issue close 6", [], False),
+    ("/tmp/k/cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("echo gh issue close 6 | ./cat", [], False),
+    ("/bin/echo gh issue close 6", [], True),
+    ("/usr/bin/grep -r 'gh issue close' docs", [], True),
+    ("/opt/homebrew/bin/rg 'gh api'", [], True),
+    ("echo gh | /usr/bin/head -1", [], True),
+    # 2: a risky name in any form
+    ("printf -v PATH %s \"$PWD/k3:$PATH\"; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("read PATH <<< /tmp/k; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("export GH_REPO+=a/b; gh issue close 6", [], False),
+    ("GH_REPO+=a/b gh issue close 6", [], False),
+    ("PATH+=:/tmp/k; gh issue view 5", [], False),
+    ("declare -a IFS[0]=x; gh issue view 5", [], False),
+    ("unset PATH; gh issue view 5", [], False),
+    ("echo $PATH; gh issue view 5", [], True),                                 # a use, not a word that names it
+    ("GH_HOST=github.com gh issue close 5", ["o/r#5"], True),
+    # 4a: set with only -e/-u/-x/-v and -o pipefail|errexit|nounset|xtrace
+    ("set -e; gh pr list", [], True),
+    ("set -euo pipefail; gh issue view 5", [], True),
+    ("set -e -o pipefail; gh issue close 5", ["o/r#5"], True),
+    ("set +x; gh pr list", [], True),
+    ("set -o posix; gh pr list", [], False),
+    ("set -a; gh pr list", [], False),
+    ("set -- a b; gh pr list", [], False),
+    ("set -o; gh pr list", [], False),
+    # 4b: an odd apostrophe sends bash 3.2 and sh off the end: they fail and run nothing; the literal stays
+    ("git commit -m " + lit("It's done (gh)") + "; gh issue close 6", ["o/r#6"], True),
+    ("gh pr create --title t --body " + lit("Don't merge yet (needs gh 2.40)"), [], True),
+    ("printf %s " + lit("It's (gh)") + "; echo ')'; gh issue close 6", [], False),  # bash 3.2 finds a `)`
+    ("printf %s " + lit("It's (gh)") + "; printf %s " + lit("that's 2") + "; gh issue close 6", [], False),
+]
+
+
+@pytest.mark.parametrize("command,keys,readable", ROUND_4)
+def test_cli_keys_round_4(command, keys, readable):
+    got_keys, got_readable = K.cli_keys(command, CTX)
+    assert got_readable is readable, command
+    if readable:
+        assert got_keys == keys, command
+
+
+def test_the_github_refusal_names_owner_and_repo(github, svc, project):
+    d = decide(bash("gh issue close $N"), svc)
+    assert not d.allow and "-R owner/repo" in d.message and NEED_KEY in d.message
+    assert hooks.NEED_KEY_MSG.count("-R group/project") == 1  # GitLab's text is unchanged
 
 
 @pytest.mark.parametrize("command,keys,readable", ROUND_3)
@@ -800,6 +852,19 @@ def test_a_line_over_the_cap_is_refused_at_once(github, svc, project, size):
     start = time.perf_counter()
     assert K.cli_keys(line, CTX) == ([], False)
     assert time.perf_counter() - start < 0.01
+
+
+@pytest.mark.parametrize("line", ["cat " * 250_000 + "; gh issue close 6",
+                                  "echo \"$(cat <<'E'\nE\nx\" " * 40_000 + "; gh issue close 6"])
+def test_a_subagent_is_refused_quickly_on_a_long_line_of_readers(github, line):
+    """Review round 4, finding 3: the state/browser deny pattern was quadratic (23 s at 200 KB of `cat `)."""
+    assert len(line) >= 860_000
+    for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
+        cached.cache_clear()
+    start = time.perf_counter()
+    d = decide(bash(line, **SUB))
+    assert time.perf_counter() - start < 2.5
+    assert not d.allow
 
 
 def test_a_long_line_is_decided_quickly(github):

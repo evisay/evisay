@@ -32,16 +32,22 @@ BIND_RE = re.compile(r'\b(?:evisay|assay)["\']?\s+dispatch\s+bind\s+([0-9a-f-]{3
 BINDABLE = set(REGISTERED_AGENTS) | {"test-executor"}  # registered agent types: each binds only its own agent's runs
 NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R group/project (or set "
                 "tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
+GITHUB_NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R owner/repo (or "
+                       "set tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
 CLI_MAX_LINE = 32_768  # the command parsers read no longer line (github_keys.MAX_LINE)
 TOO_LONG_HINT = ("the command is too long for the gate to read; put long text in a file (--body-file) and pass the "
                  "file instead")
 
 
-def _need_key_msg(command: str) -> str:
-    return TOO_LONG_HINT if len(command) > CLI_MAX_LINE else NEED_KEY_MSG
+def _need_key_msg(command: str, ttype_cache: list) -> str:
+    """The refusal for a write the parser could not read: the too-long hint for a line over the cap, else how to name
+    the issue (owner/repo on GitHub, group/project elsewhere)."""
+    if len(command) > CLI_MAX_LINE:
+        return TOO_LONG_HINT
+    return GITHUB_NEED_KEY_MSG if ttype_cache and ttype_cache[0][0] == "github" else NEED_KEY_MSG
 
 
-UNBOUND_MSG ="run `evisay dispatch bind <agent run id>` from your prompt first; every other tool is held until then."
+UNBOUND_MSG = "run `evisay dispatch bind <agent run id>` from your prompt first; every other tool is held until then."
 
 
 @dataclass
@@ -924,7 +930,7 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
             keys, readable = _cli_keys(command, svc)
         if not readable:  # never a subagent's own item in place of what the command really writes to
             if via == "bash" and rule.get("need_key"):
-                return deny(_need_key_msg(command))
+                return deny(_need_key_msg(command, ttype_cache))
             if profile == "main":
                 continue
             return deny(str(rule.get("message") or f"gate {rule.get('gate')} required").replace(
@@ -936,7 +942,7 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
         template = str(rule.get("message") or f"gate {gate} required")
         if not keys and profile == "main":
             if via == "bash" and rule.get("need_key"):
-                return deny(_need_key_msg(command))
+                return deny(_need_key_msg(command, ttype_cache))
             continue  # not a write to a story Evisay knows about
         if not keys:
             return deny(template.replace("{key}", "<STORY-KEY>") + " (no story key found in the tool input)")
