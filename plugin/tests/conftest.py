@@ -28,16 +28,37 @@ def never_the_real_user_path(monkeypatch):
     monkeypatch.setattr(launcher, "_broadcast_env_change", lambda: None)
 
 
+def stop_home_database(home) -> None:
+    """Stop the local database a test started under its EVISAY_HOME (Evisay keeps it running between commands on
+    purpose; a test must not leave it running, or the machine runs out of shared memory over many runs)."""
+    import os
+
+    if not (home / "data" / "pg").exists():
+        return
+    from evisay.ci import stop_local_database
+
+    before = os.environ.get("EVISAY_HOME")
+    os.environ["EVISAY_HOME"] = str(home)
+    try:
+        stop_local_database(wait_s=15)
+    finally:
+        if before is None:
+            os.environ.pop("EVISAY_HOME", None)
+        else:
+            os.environ["EVISAY_HOME"] = before
+
+
 @pytest.fixture(autouse=True)
 def qa_home(tmp_path, monkeypatch):
-    """Every test runs against its own EVISAY_HOME."""
+    """Every test runs against its own EVISAY_HOME; a local database started there is stopped when the test ends."""
     home = tmp_path / "qa-home"
     monkeypatch.setenv("EVISAY_HOME", str(home))
     monkeypatch.setenv("EVISAY_LAUNCHER_DIR", str(tmp_path / "launcher-bin"))  # never the real ~/.local/bin
     for k in list(__import__("os").environ):
         if k.startswith("EVISAY_SECRET_"):
             monkeypatch.delenv(k)
-    return home
+    yield home
+    stop_home_database(home)
 
 
 @pytest.fixture(scope="session")
