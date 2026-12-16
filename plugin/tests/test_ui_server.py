@@ -1422,3 +1422,11 @@ def test_spawn_does_not_use_selectors_or_require_fchmod():
     src = Path(ui_cli.__file__).read_text(encoding="utf-8")
     assert "selectors" not in src
     assert 'hasattr(os, "fchmod")' in src
+
+
+def test_ui_gate_approve_on_an_execution_session(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    ex = svc.open_session("ACME", "ACME-E8", "execution", "execution", subject_kind="execution")
+    resp, _ = post(port, f"/api/sessions/{ex.key}/gates/execution/approve", {}, cookie)
+    assert resp.status == 200 and "execution" in svc.gate_status(ex.key)

@@ -688,7 +688,7 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/sessions/{KEY}/cancel", lambda svc, b, k: {"session": svc.close_session(k, cancel=True).to_dict()}),
     (rf"/api/sessions/{KEY}/gates/([a-z][a-z0-9_]*)/approve", lambda svc, b, k, g: {
         "gate": svc.approve_gate(k, g, _text(b, "note", required=False) or UI_APPROVAL_NOTE,
-                                 kind="story").to_dict()}),
+                                 prefer_kind="story").to_dict()}),
     (rf"/api/artifacts/{KEY}/approve", lambda svc, b, k: {"artifact": svc.approve_artifact(
         k, _int(b, "version"), UI_APPROVAL_NOTE).to_dict()}),
     *AREA_POSTS,
