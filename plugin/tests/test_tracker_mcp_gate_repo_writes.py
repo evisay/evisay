@@ -1,5 +1,7 @@
 """A subagent's repository writes on a tracker vendor's MCP server (merge and pull requests, branches) are not tracker
 writes: they pass, while issue and work-item writes stay denied. A tool another vendor's map does not name passes."""
+import copy
+
 import pytest
 
 from evisay import agent_bindings, config, hooks, integrations
@@ -131,3 +133,51 @@ def test_tracker_names_tool(qa_home):
     assert integrations.tracker_names_tool(GITLAB + "brand_new_tool", "gitlab") is False
     assert integrations.tracker_names_tool("mcp__nothing__save_note", "gitlab") is False
     assert integrations.tracker_names_tool("Bash", "gitlab") is False
+
+
+def test_tracker_names_tool_raises_when_the_catalog_cannot_be_read(qa_home, monkeypatch):
+    def boom(category):
+        raise ValueError("catalog unreadable")
+    monkeypatch.setattr(integrations, "tools", boom)
+    with pytest.raises(ValueError):
+        integrations.tracker_names_tool(GITLAB + "save_note", "gitlab")
+
+
+def test_a_subagent_write_is_denied_when_the_map_cannot_be_read(jira, monkeypatch):
+    def boom(*a, **k):
+        raise ValueError("catalog unreadable")
+    monkeypatch.setattr(integrations, "tracker_names_tool", boom)
+    d = decide({**call(GITLAB, "brand_new_tool", project_id="acme/notes"), **bound()})
+    assert not d.allow and GITLAB_DENY in d.message
+
+
+def test_a_subagent_note_on_a_merge_request_url_is_allowed(jira, qa_home):
+    mr = call(GITLAB, "save_note", url="https://gitlab.com/acme/notes/-/merge_requests/7", body="hi")
+    assert decide({**mr, **bound()}).allow
+    active.remember("GL", "gitlab", "acme/notes")
+    assert decide({**mr, **bound("explorer", "GL")}).allow
+    assert decide({**mr, **SUB}).allow
+
+
+def test_an_azure_scope_write_passes_in_the_main_session_of_an_azure_project(qa_home):
+    config.set_value("active_project", "ACME")
+    active.remember("ACME", "azure")
+    thread = call(AZURE, "repo_pull_request_thread_write", action="create", pullRequestId=7, content="hi")
+    assert decide(thread).allow
+
+
+def test_a_pass_still_lets_the_glob_rules_apply(jira):
+    policy = copy.deepcopy(POLICY)
+    policy["profiles"]["_subagent"]["deny_tools"] = (policy["profiles"]["_subagent"].get("deny_tools") or []) + [
+        "mcp__*__save_merge_request"]
+    payload = {**call(GITLAB, "save_merge_request", project_id="acme/notes", title="t"), **bound()}
+    d = hooks.pre_tool_use(payload, policy, lambda: (_ for _ in ()).throw(AssertionError("no database")))
+    assert not d.allow and GITLAB_DENY not in d.message
+
+
+def test_a_classification_error_is_denied_to_a_subagent(jira, monkeypatch):
+    def boom(*a, **k):
+        raise ValueError("cannot classify")
+    monkeypatch.setattr(integrations, "tracker_classify", boom)
+    d = decide({**call(GITLAB, "save_merge_request", project_id="acme/notes", title="t"), **bound()})
+    assert not d.allow
