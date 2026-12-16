@@ -556,7 +556,7 @@ def _propose_tracker_map(names: list[str], schemas: dict, notes: list[str], comp
                 made = [a for a in enum if a in _CREATE_ACTIONS]
                 if made:
                     create_tools[n] = made
-        elif method_creates:
+        elif method_creates and (_is_issue_create_name(n) or _is_issue_tool(n)):
             # the tool tells its actions apart with `method` (GitHub's issue_write): only `create` creates
             action_args[n] = "method"
             create_tools[n] = ["create"]
@@ -609,8 +609,8 @@ def save_custom(category: str, tool: str, server_name: str, mapping: dict, read_
     Evidence operations (upload_results_file, attach_evidence) are saved unverified unless listed in `verified`
     (the caller confirmed the tool's schema takes a path); `unverified` flags any other operation too.
 
-    A tracker server also saves its map (read_actions, key_args, create_tools, scope_tools, action_args), validated as a catalog
-    entry's; each read action must plainly read (`_is_read_action`). Test-management servers take no map.
+    A tracker server also saves its map (read_actions, key_args, create_tools, scope_tools, action_args), validated
+    as a catalog entry's; each read action must plainly read (`_is_read_action`). Test-management servers take no map.
 
     `offered_tools` (a tracker server's tool names, as `compare` reads them) refuses the save when they match a
     catalog server's verified map: a custom entry under that server's name would only narrow its reads."""

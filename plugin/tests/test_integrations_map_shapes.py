@@ -188,6 +188,21 @@ def test_map_other_proposes_the_two_part_project_and_the_method_argument(github)
     assert "pr_write" not in out["create_tools"] and "pr_write" not in out["action_args"]
 
 
+def test_a_method_enum_with_create_proposes_a_create_only_for_issue_tools(github):
+    schemas = {name: {"properties": {"method": {"enum": ["create", "update", "delete"]},
+                                     "owner": {"type": "string"}, "repo": {"type": "string"}}}
+               for name in ("issue_write", "label_write", "pull_request_review_write")}
+    out = integrations.map_other("trackers", "zgh", list(schemas), schemas, tracker_type="github")
+    assert out["create_tools"] == {"issue_write": ["create"]}
+    assert out["action_args"] == {"issue_write": "method"}
+
+
+@pytest.mark.parametrize("method", [["create"], 1, "Create"])
+def test_a_method_that_is_not_exactly_create_is_a_write(github, method):
+    out = c("w", method=method, owner="o", repo="r", title="x")
+    assert out["kind"] == "write"
+
+
 def test_a_tool_with_an_action_enum_keeps_action(github):
     schemas = {"issue_write": {"properties": {"action": {"enum": ["create", "update"]},
                                               "method": {"enum": ["create", "update"]}}}}
@@ -195,7 +210,7 @@ def test_a_tool_with_an_action_enum_keeps_action(github):
     assert out["action_args"] == {} and out["create_tools"] == {"issue_write": ["create"]}
 
 
-def test_other_trackers_proposals_are_unchanged(github):
+def test_owner_repo_composite_is_only_for_composite_formats(github):
     out = integrations.map_other("trackers", "zgh", list(SCHEMAS), SCHEMAS, tracker_type="azure")
     # the owner + repo composite is proposed only for a composite key format; the method argument is any vendor's
     assert not any(isinstance(p, dict) for paths in out["key_args"].values() for p in paths)
