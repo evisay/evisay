@@ -7,7 +7,7 @@ import pytest
 
 from evisay import agent_bindings, config, hooks
 from evisay.errors import Unavailable
-from evisay.trackers import active
+from evisay.trackers import active, github_keys
 from evisay.trackers.github_keys import GitHubKeys
 from evisay.trackers.keys import KeyContext
 
@@ -111,7 +111,7 @@ MORE_CASES = [  # flags, forms and refusals beyond the brief's table
     ("\"gh\" issue close 5", ["o/r#5"], True),
     ("gh.exe issue close 5", ["o/r#5"], True),
     ("/opt/homebrew/bin/gh issue close 5", ["o/r#5"], True),
-    ("gh$'' issue close 5", [], False),                                # a gh run the splitter cannot read
+    ("gh$'' issue close 5", ["o/r#5"], True),                          # ANSI-C quoting is read (round 2)
     ("gh issue create -t x -b 'close 5'", [], False),                   # a create names no issue (cli_creates)
     ("gh issue list -l bug -L 5 --search 'close'", [], True),
     ("gh issue list --frobnicate close", [], False),
@@ -203,8 +203,10 @@ UNACCOUNTED_GH = [  # review round 1, C2: a gh the parser does not read in full 
     ("gh issue close 5; echo close 6 | xargs gh issue", [], False),
     ("gh issue close 5; gh api -X PATCH $EP -f state=closed", [], False),
     ("gh issue close 5; gh api graphql -F query=@m.graphql", [], False),
-    ("echo \"$(gh issue close 6)\"", [], False),
-    ("echo `gh issue close 6`", [], False),
+    ("echo \"$(gh issue close 6)\"", ["o/r#6"], True),                       # round 2: a substitution's commands
+    ("echo `gh issue close 6`", ["o/r#6"], True),                            # are read as runs of their own
+    ("echo \"$(echo gh issue close 6)\" | sh", [], False),
+    ("sh -c \"$(echo gh issue close 6)\"", [], False),                       # captured text that names gh
     ("git -c alias.x='!gh issue close 6' x", [], False),
     ("alias c='gh issue close 6'", [], False),
     # accounted for: text in a command that does not run it, a comment, a substitution that is itself a gh run
@@ -243,7 +245,7 @@ FREE_TEXT = [  # review round 1, body exception: a quoted substitution in a free
     ("gh issue edit 5 --add-label \"$L\"", [], False),                       # not a free-text flag
     ("gh issue close \"$N\"", [], False),
     ("gh issue close 5 -R \"$R\"", [], False),
-    ("gh issue comment 5 -b \"$(gh issue close 6)\"", [], False),            # the substitution runs gh
+    ("gh issue comment 5 -b \"$(gh issue close 6)\"", ["o/r#6", "o/r#5"], True),  # the substitution's run is read
     ("gh api -X PATCH repos/x/y/issues/5 -f body=\"$B\"", ["x/y#5"], True),
     ("gh api -X PATCH repos/x/y/issues/5 -f body=$B", [], False),
     ("gh api -X PATCH repos/x/y/issues/5 -H \"Authorization: token $T\"", [], False),
@@ -257,6 +259,124 @@ FREE_TEXT = [  # review round 1, body exception: a quoted substitution in a free
 
 @pytest.mark.parametrize("command,keys,readable", QUOTED_AND_HIDDEN + UNACCOUNTED_GH + MOVED + FREE_TEXT)
 def test_cli_keys_round_1(command, keys, readable):
+    got_keys, got_readable = K.cli_keys(command, CTX)
+    assert got_readable is readable, command
+    if readable:
+        assert got_keys == keys, command
+
+
+LITERAL_PR = "gh pr create --title t --body \"$(cat <<'EOF'\n## Summary\n- run gh issue close 6 after merge\nEOF\n)\""
+LITERAL_COMMIT = "git commit -m \"$(cat <<'EOF'\nFix: gh issue close 6 is done by hand\n\nBody.\nEOF\n)\""
+
+ROUND_2 = [
+    # finding 2: a gh word other than issue/api must be one of gh's own commands
+    ("gh alias set c 'issue close'; gh c 6", [], False),
+    ("gh c 6", [], False),
+    ("gh co 12", [], False),                                                  # a user's alias
+    ("gh myext close 6", [], False),
+    ("gh extension exec myext close 6", [], False),
+    ("gh ext install owner/gh-x", [], False),
+    ("gh extensions upgrade --all", [], False),
+    ("gh alias delete c", [], False),
+    ("gh alias import -", [], False),
+    ("gh copilot -p 'close issue 6'", [], False),                             # an agent that may run gh itself
+    ("gh $X close 6", [], False),
+    ("gh alias list", [], True),
+    ("gh alias", [], True),
+    ("gh extension list", [], True),
+    ("gh ext search x", [], True),
+    ("gh extension browse", [], True),
+    ("gh label create bug -c ff0000", [], True),                              # repository labels: not an issue
+    ("gh project item-add 1 --owner o --url https://github.com/o/r/issues/6", [], True),  # Projects: a non-goal
+    ("gh search issues bug --state open", [], True),
+    ("gh pr comment 5 -b x", [], True),
+    ("gh cs list", [], True),
+    ("gh help issue", [], True),
+    ("gh version", [], True),
+    ("gh --version", [], True),
+    # finding 3: text with gh written to a file, or piped into anything but a pure reader
+    ("echo gh issue close 6 > run.sh; sh run.sh", [], False),
+    ("echo gh issue close 6 >> run.sh", [], False),
+    ("echo gh issue close 6 >| run.sh", [], False),
+    ("echo gh issue close 6 &> run.sh", [], False),
+    ("echo gh issue close 6 >&run.sh", [], False),
+    ("echo gh issue close 6 > \"$F\"", [], False),
+    ("echo gh issue close 6 | tee run.sh; sh run.sh", [], False),
+    ("echo gh issue close 6 | dd of=run.sh", [], False),
+    ("echo gh issue close 6 | sponge run.sh", [], False),
+    ("echo gh issue close 6 | sort -o run.sh; sh run.sh", [], False),
+    ("echo gh issue close 6 | uniq - run.sh", [], False),
+    ("echo gh issue close 6 | less -o run.sh", [], False),
+    ("echo gh issue close 6 | grep gh > run.sh", [], False),
+    ("printf 'gh issue close 6' > r.sh && bash r.sh", [], False),
+    ("printf -v c 'gh issue close 6'; $c", [], False),
+    ("echo \"notes about gh\" >> notes.md", [], False),                       # accepted: refused
+    ("cat > f <<EOF\ngh issue close 6\nEOF", [], False),
+    ("cat <<'EOF' > f\ngh issue close 6\nEOF", [], False),
+    ("cat <<'EOF' | sh\ngh issue close 6\nEOF", [], False),
+    ("sh <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("bash <<< 'gh issue close 6'", [], False),
+    ("xargs -n1 <<'EOF' gh\nissue\nEOF", [], False),
+    ("echo gh issue close 6 > >(sh)", [], False),
+    ("{ echo gh issue close 6; } | sh", [], False),
+    ("(echo gh issue close 6) | sh", [], False),
+    ("for i in 6; do echo gh issue close $i; done | sh", [], False),
+    ("GIT_PAGER='gh issue close 6' git log", [], False),
+    ("echo gh issue close 6 2>/dev/null", [], True),
+    ("echo gh issue close 6 2>&1 | grep gh | sort | uniq -c", [], True),
+    ("cat <<'EOF'\ngh issue close 6\nEOF", [], True),
+    ("git commit -F - <<'EOF'\nfix: gh issue close 6\nEOF", [], True),
+    ("echo gh >/dev/null; gh issue close 5", ["o/r#5"], True),
+    # finding 4: endpoints with dot segments, encodings, empty segments, another host
+    ("gh api -X PATCH repos/o/r/pulls/../issues/6", [], False),
+    ("gh api -X PATCH repos/o/r/labels/../issues/6", [], False),
+    ("gh api -X PATCH repos/o/r/pulls/%2e%2e/issues/6", [], False),
+    ("gh api -X PATCH repos/o/r/pulls/%2E%2E/issues/6", [], False),
+    ("gh api -X PATCH repos/o/r/./issues/6", [], False),
+    ("gh api -X PATCH repos/o/r//issues/6", [], False),
+    ("gh api -X PATCH //repos/o/r/pulls/6", [], False),
+    ("gh api -X PATCH 'repos/o/r/pulls\\6'", [], False),
+    ("gh api -X PATCH repos/o/r/pulls/６", [], False),
+    ("gh api -X PATCH https://evil.example/repos/o/r/pulls/6", [], False),
+    ("gh api --hostname evil.example -X PATCH repos/o/r/pulls/6", [], False),
+    ("gh api -X PATCH https://api.github.com/repos/o/r/issues/6", ["o/r#6"], True),
+    ("gh api -X PATCH https://api.github.com/repos/o/r/pulls/6", [], True),
+    ("gh api -X PATCH repos/o/r/issues/6/", ["o/r#6"], True),
+    ("gh api -X PATCH repos/o/r/pulls/6?x=../issues/7", [], True),
+    # finding 5: a literal heredoc as the whole of a double-quoted word
+    (LITERAL_PR, [], True),
+    (LITERAL_COMMIT, [], True),
+    ("gh issue comment 5 --body \"$(cat <<'EOF'\nsee gh issue close 7\nEOF\n)\"", ["o/r#5"], True),
+    ("gh issue comment 5 --body \"$(cat <<\"EOF\"\nsee gh issue close 7\nEOF\n)\"", ["o/r#5"], True),
+    ("git commit -m \"$(cat <<EOF\nplain text about gh\nEOF\n)\"", [], True),
+    ("git commit -m \"$(cat <<EOF\nFix\n$(gh issue close 6)\nEOF\n)\"", [], False),
+    ("gh pr create --body \"$(cat <<EOF\ntext `gh issue close 6`\nEOF\n)\"", [], False),
+    ("git commit -m \"$(cat <<EOF\nbody $HOME about gh\nEOF\n)\"", [], False),
+    ("git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\nEOF\n)\"; gh issue close 6", ["o/r#6"], True),
+    ("git commit -m \"$(cat <<'EOF'\nmsg\nEOF\n)\"; gh issue close 6", ["o/r#6"], True),
+    ("git commit -m $(cat <<'EOF'\ngh issue close 6\nEOF\n)", [], False),           # not double-quoted: it splits
+    ("sh -c \"$(cat <<'EOF'\ngh issue close 6\nEOF\n)\"", [], False),
+    ("git commit -m \"x$(cat <<'EOF'\ngh issue close 6\nEOF\n)\"", [], False),       # not the whole value
+    ("cat <<-'EOF'\n\tgh issue close 6\n\tEOF\ngh issue close 5", ["o/r#5"], True),
+    ("cat <<EOF\nx\\\nEOF\ngh issue close 6\nEOF", [], False),                       # a continued body line
+    ("cat <<'EOF'\nno end", [], False),
+    # the minor forms: gh as an argument of a command that does not run it
+    ("brew install gh", [], True),
+    ("which gh", [], True),
+    ("command -v gh", [], True),
+    ("type gh", [], True),
+    ("brew sh gh", [], False),
+    # popd, like cd and pushd
+    ("popd; gh issue close 6", [], False),
+    ("popd; gh issue close 6 -R a/b", ["a/b#6"], True),
+    # the hard bound on gh words
+    ("echo " + "gh " * 63 + "; gh issue view 5", [], True),                  # 64 gh words
+    ("echo " + "gh " * 64 + "; gh issue view 5", [], False),                 # 65
+]
+
+
+@pytest.mark.parametrize("command,keys,readable", ROUND_2)
+def test_cli_keys_round_2(command, keys, readable):
     got_keys, got_readable = K.cli_keys(command, CTX)
     assert got_readable is readable, command
     if readable:
@@ -466,6 +586,77 @@ def test_in_a_jira_project_gh_is_decided_as_before(jira, command):
         assert d.allow, command
     else:
         assert not d.allow and "reserved for the main session (pattern" in d.message, command
+
+
+@pytest.mark.parametrize("command", [LITERAL_PR, LITERAL_COMMIT])
+def test_the_everyday_heredoc_forms_pass_as_in_a_jira_project(qa_home, command):
+    """Claude Code's own pull-request and commit forms, whose text says gh: they pass in a GitHub-tracker project for
+    the main session and a subagent, as they do in a Jira project. No backend call (the database is down here)."""
+    config.set_value("active_project", "ACME")
+    for tracker in (("jira",), ("github", "o/r")):
+        active.remember("ACME", *tracker)
+        assert decide(bash(command)).allow, tracker
+        assert decide(bash(command, **SUB)).allow, tracker
+
+
+ROUND_2_REFUSED = [
+    "git commit -m \"$(cat <<EOF\nFix\n$(gh issue close 6)\nEOF\n)\"",
+    "gh pr create --title t --body \"$(cat <<EOF\ntext $(gh issue close 6)\nEOF\n)\"",
+    "gh alias set c 'issue close'; gh c 6", "gh c 6", "gh myext close 6", "gh extension exec myext close 6",
+    "echo gh issue close 6 > run.sh; sh run.sh", "echo gh issue close 6 | tee run.sh; sh run.sh",
+    "printf 'gh issue close 6' > r.sh && bash r.sh", "cat > f <<'EOF'\ngh issue close 6\nEOF",
+    "gh api -X PATCH repos/o/r/pulls/../issues/6", "gh api -X PATCH repos/o/r/labels/../issues/6",
+    "gh api -X PATCH repos/o/r/pulls/%2e%2e/issues/6", "gh api -X PATCH https://evil.example/repos/o/r/pulls/6",
+    "popd; gh issue close 6",
+]
+
+
+@pytest.mark.parametrize("command", ROUND_2_REFUSED)
+def test_round_2_forms_are_refused(github, svc, project, command):
+    svc.open_session("ACME", "o/r#6", "A", "analysis")
+    d = decide(bash(command), svc)
+    assert not d.allow and NEED_KEY in d.message, command
+    d = decide(bash(command, **SUB))
+    assert not d.allow and (SUB_DENY in d.message or "reserved for the main session (pattern" in d.message), command
+
+
+def test_a_literal_body_ending_early_leaves_the_next_command_read(github, svc, project):
+    svc.open_session("ACME", "o/r#6", "A", "analysis")
+    command = "git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\nEOF\n)\"; gh issue close 6"
+    d = decide(bash(command), svc)
+    assert not d.allow and "evisay gate approve o/r#6 tracker_write" in d.message
+    d = decide(bash(command, **SUB))
+    assert not d.allow and SUB_DENY in d.message
+
+
+SIZE = 200_000
+ADVERSARIAL = {  # review round 2, finding 1: shapes that were quadratic, each followed by a write to o/r#6
+    "x gh gh": "x " + "gh " * (SIZE // 3) + "; gh issue close 6",
+    "echo gh gh": "echo " + "gh " * (SIZE // 3) + "; gh issue close 6",
+    "grep gh |": "grep gh | " * (SIZE // 10) + "cat; gh issue close 6",
+    "gh issue view 5;": "gh issue view 5; " * (SIZE // 17) + "gh issue close 6",
+    "heredoc lines": "cat <<'EOF'\n" + "a line of text\n" * (SIZE // 15) + "EOF\ngh issue close 6",
+    "quoted body": "gh pr create --body \"" + "word " * (SIZE // 5) + "\"; gh issue close 6",
+}
+
+
+@pytest.mark.parametrize("name", list(ADVERSARIAL))
+def test_a_200_kb_line_is_decided_quickly_and_refused(github, svc, project, name):
+    """Under a second through the hook (a hook that times out lets the call run), and never passed."""
+    svc.open_session("ACME", "o/r#6", "A", "analysis")
+    line = ADVERSARIAL[name]
+    assert len(line) >= SIZE * 0.95
+    for who in ({}, SUB):
+        for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
+            cached.cache_clear()  # each decision from cold
+        start = time.perf_counter()
+        d = decide(bash(line, **who), svc)
+        assert time.perf_counter() - start < 1.0, (name, who)
+        assert not d.allow, (name, who)
+        if who:
+            assert SUB_DENY in d.message, name
+        else:
+            assert NEED_KEY in d.message or "evisay gate approve o/r#6 tracker_write" in d.message, name
 
 
 def test_a_long_line_is_decided_quickly(github):

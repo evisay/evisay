@@ -6,8 +6,8 @@ import re
 import shlex
 from urllib.parse import quote, urlsplit
 
-from evisay.shell_forms import cli_name, command_words, join_continuations
-from evisay.trackers.keys import KeyContext, PathKeys, strip_redirections
+from evisay.shell_forms import cli_name, command_word_spans, command_words, unquote
+from evisay.trackers.keys import KeyContext, PathKeys
 
 _GH_PATH = r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+"  # exactly two segments: owner and repository
 _GH_ISSUE_PATH_RE = re.compile(rf"/({_GH_PATH})/issues/([0-9]{{1,9}})/?")
@@ -81,24 +81,438 @@ _GH_REPO_ENV_RE = re.compile(r"(?:GIT_DIR|GIT_WORK_TREE)=")
 _GH_ISSUE_ARG_RE = re.compile(r"#?([0-9]{1,9})")
 # the word gh in a word's text: `gh`, `gh.exe`, `/usr/bin/gh`, `sh -c 'gh issue close 6'` (not `gh-pages`, `ghost`)
 _GH_WORD_RE = re.compile(r"(?<![\w.-])gh(?:\.exe)?(?![\w-])(?!\.\w)", re.I)
-# commands that never run their arguments: a gh in their arguments is text (unless their output goes to a shell)
-_GH_TEXT_COMMANDS = frozenset(("echo", "printf", "grep", "egrep", "fgrep", "rg"))
+_GH_MAX_WORDS = 64  # a line with more gh words is not read at all, so that reading it stays cheap
+_GH_MAX_DEPTH = 16  # nested substitutions read; deeper is not read
+# commands that never run their arguments: a gh in their arguments is text, as long as their output goes nowhere but
+# the terminal or a reader (not a file, not a substitution, not a pipe into anything else)
+_GH_TEXT_COMMANDS = frozenset(("echo", "printf", "grep", "egrep", "fgrep", "rg", "cat", "which", "type"))
 _GH_TEXT_GIT = frozenset(("commit", "log"))
-# what such text may be piped into: commands that do not run what they read
-_GH_TEXT_SINKS = frozenset(("cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "sort",
-                            "uniq", "cut", "tr", "tee", "jq"))
+_GH_TEXT_BREW = frozenset(("install", "reinstall", "uninstall", "upgrade", "info", "list", "search"))
+# what such text may be piped into: readers that write nowhere but their standard output (sort -o, uniq's second
+# file and less's log file are refused where they are read)
+_GH_READERS = frozenset(("grep", "egrep", "fgrep", "rg", "wc", "head", "tail", "cat", "less", "jq", "sort", "uniq",
+                         "cut", "tr"))
+_GH_NULL_FILES = frozenset(("/dev/null", "/dev/stdout", "/dev/stderr"))
+_GH_OUTPUT_REDIRECTS = frozenset((">", ">>", ">|", "&>", "&>>", "<>"))
 _GH_MOVE_COMMANDS = frozenset(("cd", "pushd", "popd"))
 _GH_CHDIR_FLAGS = frozenset(("-C", "--chdir", "-D"))  # env -C, sudo -D: gh runs in another directory
+# gh's own commands other than issue and api, from `gh --help` of gh 2.96 with the aliases each command's help lists;
+# none writes to an issue (pull requests, labels, projects and the rest are repository writes, gated elsewhere).
+# Any other first word is an alias or an extension: what it runs is not in the line.
+_GH_BUILTINS = frozenset((
+    "auth", "browse", "codespace", "cs", "discussion", "gist", "org", "pr", "project", "release", "repo", "skill",
+    "skills", "cache", "run", "workflow", "agent-task", "agent-tasks", "agent", "agents", "attestation", "at",
+    "completion", "config", "gpg-key", "label", "licenses", "preview", "ruleset", "rs", "search", "secret", "ssh-key",
+    "status", "variable", "help", "version"))
+_GH_RUNS_CODE = frozenset(("copilot",))  # runs the Copilot CLI, an agent that may run gh itself
+_GH_ALIAS_READS = frozenset(("list", "ls"))  # gh alias set|import|delete define what a later gh word runs
+_GH_EXTENSION_COMMANDS = frozenset(("extension", "extensions", "ext"))
+_GH_EXTENSION_READS = frozenset(("list", "ls", "search", "browse"))  # exec|install|upgrade|… run or fetch code
+# the shell's grouping words, at the start of a simple command: text inside a group may be piped or redirected as a
+# whole after it closes
+_GH_GROUP_OPEN = frozenset(("{", "if", "while", "until", "for", "select", "case"))
+_GH_GROUP_CLOSE = frozenset(("}", "fi", "done", "esac"))
+_GH_KEYWORD_PREFIX = frozenset(("!", "{", "if", "then", "else", "elif", "do", "while", "until", "time"))
+_GH_PLAIN_RE = re.compile(r"[^ \t\n'\"\\$`;&|()<>]+")
+_GH_DQ_PLAIN_RE = re.compile(r"[^\"\\$`]+")
+_GH_OP_RE = re.compile(r";;&|;;|;&|;|&&|&|\|\||\|&|\|")
+_GH_REDIRECT_RE = re.compile(r"<<<|<<-|<<|<>|<&|<|>>|>\||>&|>|&>>|&>")
+_GH_FD_RE = re.compile(r"[0-9]+")
+# the whole value of a double-quoted word that is `$(cat <<'DELIM'⏎…⏎DELIM⏎)`: the body is literal text
+_GH_LITERAL_RE = re.compile(r"\$\([ \t]*cat[ \t]*<<[ \t]*(?:'([A-Za-z0-9_]+)'|\"([A-Za-z0-9_]+)\"|([A-Za-z0-9_]+))"
+                            r"[ \t]*\n")
+_GH_LITERAL_END_RE = re.compile(r"[ \t\n]*\)\"")
 
 
 class _Word(str):
     """A shell word, unquoted, with what the shell does to it: `expands` when it holds a `$` or a backtick outside
     single quotes (the shell substitutes there), `splits` when one is outside any quotes (the result may become several
-    words), `comment` when it starts an unquoted `#`."""
+    words), `quoted` when any part of it was quoted or escaped. A command substitution stands as `\\x00` in the text:
+    what it runs is read as commands of its own."""
 
     expands = False
     splits = False
-    comment = False
+    quoted = False
+
+
+class _Bad(Exception):
+    """A line that cannot be split as the shell would split it."""
+
+
+class _Segment:
+    """A simple command: its words, the operator after it, whether its output goes to a file (`writes`), what it reads
+    on standard input from the line itself (heredoc bodies and here-strings, as words), whether its output is captured
+    by a substitution (`captured`) or it is inside a group (`grouped`: braces, parentheses, if, for, while, case),
+    and the command its output is piped to."""
+
+    __slots__ = ("words", "op", "writes", "inputs", "captured", "grouped", "pipe_to", "info", "flows", "sink")
+
+    def __init__(self, captured: bool, grouped: bool):
+        self.words, self.inputs = [], []
+        self.op = self.pipe_to = self.info = self.flows = self.sink = None
+        self.writes = False
+        self.captured, self.grouped = captured, grouped
+
+
+class _Context:
+    """The state of one level of a line being split: the top level, or the inside of a `$(…)`, `<(…)` or `>(…)`."""
+
+    def __init__(self, scanner, captured: bool, closing: bool, token: int):
+        self.sc, self.captured, self.closing, self.token = scanner, captured, closing, token
+        self.seg = self.pipe_from = self.redirect = None
+        self.parens = self.groups = 0
+        self.buf = []
+        self.started = self.expands = self.splits = self.quoted = False
+        self.keywords_only = True  # every word of the current command so far is a keyword like `then`
+
+    def segment(self) -> _Segment:
+        if self.seg is None:
+            self.seg = _Segment(self.captured, self.groups > 0 or self.parens > 0)
+        return self.seg
+
+    def end_word(self) -> None:
+        if not self.started:
+            return
+        w = _Word("".join(self.buf))
+        w.expands, w.splits, w.quoted = self.expands, self.splits, self.quoted
+        self.buf = []
+        self.started = self.expands = self.splits = self.quoted = False
+        seg = self.segment()
+        op, self.redirect = self.redirect, None
+        if op is None:
+            at_keyword = self.keywords_only and not w.quoted
+            self.keywords_only = at_keyword and w in _GH_KEYWORD_PREFIX
+            if at_keyword:
+                if w in _GH_GROUP_OPEN:
+                    self.groups += 1
+                    seg.grouped = True
+                elif w in _GH_GROUP_CLOSE:
+                    self.groups = max(0, self.groups - 1)
+                elif w == "function":
+                    self.sc.function_def = True
+                if self.closing and w == "case":
+                    raise _Bad  # its patterns end with `)`, which would end the substitution here
+            seg.words.append(w)
+        elif op in ("<<", "<<-"):
+            self.sc.pending.append((seg, str(w), w.quoted, op == "<<-", self.token))
+        elif op == "<<<":
+            seg.inputs.append(w)
+        elif op in _GH_OUTPUT_REDIRECTS or (op == ">&" and (w.expands or not _GH_FD_RE.fullmatch(w) and w != "-")):
+            if w.expands or w not in _GH_NULL_FILES:
+                seg.writes = True
+        # `<` and `<&` read a file or a descriptor
+
+    def end_segment(self, op) -> None:
+        self.end_word()
+        if self.redirect is not None:
+            raise _Bad  # an operator without its target
+        seg, self.seg = self.seg, None
+        self.keywords_only = True
+        if seg is None:
+            return  # `(…) | x`: the commands inside the parentheses are grouped, their text never accounted
+        seg.op = op
+        self.sc.segments.append(seg)
+        if self.pipe_from is not None:
+            self.pipe_from.pipe_to = seg
+        self.pipe_from = seg if _is_pipe(op) else None
+
+
+class _Scanner:
+    """Splits a shell line into simple commands as the shell would: quotes, escapes, continued lines, comments,
+    redirections, heredocs, `$(…)`, backticks, `<(…)` and `>(…)` (whose commands are read as commands of their own,
+    their output captured), and `${…}`. Raises _Bad for anything it cannot split soundly."""
+
+    def __init__(self, text: str, segments=None):
+        self.text, self.n = text, len(text)
+        self.segments = [] if segments is None else segments
+        self.function_def = False
+        self.masked = []  # (start, end): comments and heredoc bodies, which hold no commands
+        self.pending = []  # heredocs waiting for the end of their line: (segment, delimiter, quoted, <<-, context)
+        self.contexts = 0
+
+    def masked_text(self) -> str:
+        """The line with comments and heredoc bodies blanked."""
+        out, last = [], 0
+        for start, end in sorted(self.masked):
+            if start < last:
+                continue
+            out.append(self.text[last:start])
+            out.append(" " * (end - start))
+            last = end
+        out.append(self.text[last:])
+        return "".join(out)
+
+    def scan(self, i: int, depth: int, captured: bool, closing: bool) -> int:
+        """Reads commands from i to the end of the line, or (closing) to the `)` that ends a substitution; returns
+        the index after where it stopped."""
+        if depth > _GH_MAX_DEPTH:
+            raise _Bad
+        text, n = self.text, self.n
+        self.contexts += 1
+        cx = _Context(self, captured, closing, self.contexts)
+        while i < n:
+            ch = text[i]
+            nxt = text[i + 1:i + 2]
+            if ch in " \t":
+                cx.end_word()
+                i += 1
+            elif ch == "\n":
+                cx.end_segment(";")
+                i = self.heredocs(i + 1, cx.token)
+            elif ch == "\\":
+                if nxt == "\n":  # a continued line
+                    i += 2
+                    continue
+                cx.started = cx.quoted = True
+                cx.buf.append(nxt)
+                i += 2
+            elif ch == "#" and not cx.started:
+                j = text.find("\n", i)
+                j = n if j < 0 else j
+                self.masked.append((i, j))
+                i = j
+            elif ch in "<>" and nxt == "(" and not cx.started:  # process substitution
+                i = self.scan(i + 2, depth + 1, True, True)
+                cx.started = cx.expands = True
+                cx.buf.append("\x00")
+            elif ch in "<>" or (ch == "&" and nxt == ">"):
+                if cx.started and not cx.quoted and not cx.expands and _GH_FD_RE.fullmatch("".join(cx.buf)):
+                    cx.buf = []  # `2>`: the digits name a file descriptor
+                    cx.started = False
+                else:
+                    cx.end_word()
+                if cx.redirect is not None:
+                    raise _Bad
+                op = _GH_REDIRECT_RE.match(text, i).group()
+                cx.redirect = op
+                i += len(op)
+            elif ch in ";&|()":
+                cx.end_word()
+                if ch == "(":
+                    j = i + 1
+                    while j < n and text[j] in " \t":
+                        j += 1
+                    if text[j:j + 1] == ")":
+                        self.function_def = True  # `name ()`: a function definition
+                    cx.end_segment("(")
+                    cx.parens += 1
+                    i += 1
+                elif ch == ")":
+                    if cx.parens == 0 and closing:
+                        cx.end_segment(None)
+                        if any(p[4] == cx.token for p in self.pending):
+                            raise _Bad  # a heredoc whose body never came
+                        return i + 1
+                    cx.end_segment(")")
+                    cx.parens = max(0, cx.parens - 1)
+                    i += 1
+                else:
+                    op = _GH_OP_RE.match(text, i).group()
+                    cx.end_segment(op)
+                    i += len(op)
+            elif ch == "'":
+                j = text.find("'", i + 1)
+                if j < 0:
+                    raise _Bad
+                cx.started = cx.quoted = True
+                cx.buf.append(text[i + 1:j])
+                i = j + 1
+            elif ch == "$" and nxt == "'":  # ANSI-C quoting
+                j = i + 2
+                while j < n and text[j] != "'":
+                    j += 2 if text[j] == "\\" else 1
+                if j >= n:
+                    raise _Bad
+                cx.started = cx.quoted = True
+                cx.buf.append(unquote(text[i:j + 1]))
+                i = j + 1
+            elif ch == '"' or (ch == "$" and nxt == '"'):
+                i = self.dquote(i + (2 if ch == "$" else 1), cx, depth)
+            elif ch == "$" and nxt == "(":
+                i = self.scan(i + 2, depth + 1, True, True)
+                cx.started = cx.expands = cx.splits = True
+                cx.buf.append("\x00")
+            elif ch == "$" and nxt == "{":
+                raw, i = self.brace(i)
+                cx.started = cx.expands = cx.splits = True
+                cx.buf.append(raw)
+            elif ch == "$":
+                cx.started = cx.expands = cx.splits = True
+                cx.buf.append("$")
+                i += 1
+            elif ch == "`":
+                i = self.backtick(i + 1, depth, False)
+                cx.started = cx.expands = cx.splits = True
+                cx.buf.append("\x00")
+            else:
+                m = _GH_PLAIN_RE.match(text, i)
+                cx.started = True
+                cx.buf.append(m.group())
+                i = m.end()
+        if closing:
+            raise _Bad  # a substitution that never closes
+        cx.end_segment(None)
+        if self.pending:
+            raise _Bad  # a heredoc whose body never came
+        return n
+
+    def heredocs(self, i: int, token: int) -> int:
+        """Reads the bodies of the heredocs of the line that just ended, from i; returns the index after the last
+        terminator. A body is a word of its command's input: literal for a quoted delimiter; for an unquoted one,
+        expanding when it holds a `$`, and not read at all when it holds a command substitution or a continued line."""
+        if not self.pending:
+            return i
+        if any(p[4] != token for p in self.pending):
+            raise _Bad  # a heredoc started at another level of substitution
+        pending, self.pending = self.pending, []
+        text, n = self.text, self.n
+        for seg, delim, quoted, strip, _token in pending:
+            start = pos = i
+            while True:
+                if pos >= n:
+                    raise _Bad  # no terminator
+                nl = text.find("\n", pos)
+                end = n if nl < 0 else nl
+                line = text[pos:end]
+                if (line.lstrip("\t") if strip else line) == delim:
+                    body = text[start:pos]
+                    i = n if nl < 0 else end + 1
+                    break
+                pos = end + 1
+            self.masked.append((start, i))
+            w = _Word(body)
+            if not quoted:
+                if "$(" in body or "`" in body or "\\\n" in body:
+                    raise _Bad
+                w.expands = "$" in body
+            seg.inputs.append(w)
+        return i
+
+    def dquote(self, i: int, cx: _Context, depth: int) -> int:
+        """Reads a double-quoted string from i (after its quote) into the word; returns the index after its end."""
+        text, n = self.text, self.n
+        cx.started = cx.quoted = True
+        m = _GH_LITERAL_RE.match(text, i)
+        if m:
+            end = self.literal(m, cx)
+            if end is not None:
+                return end
+        while True:
+            if i >= n:
+                raise _Bad
+            m = _GH_DQ_PLAIN_RE.match(text, i)
+            if m:
+                cx.buf.append(m.group())
+                i = m.end()
+                continue
+            c, nxt = text[i], text[i + 1:i + 2]
+            if c == '"':
+                return i + 1
+            if c == "\\":
+                if nxt == "\n":
+                    i += 2
+                elif nxt and nxt in '$`"\\':
+                    cx.buf.append(nxt)
+                    i += 2
+                else:
+                    cx.buf.append("\\")
+                    i += 1
+            elif c == "$" and nxt == "(":
+                i = self.scan(i + 2, depth + 1, True, True)
+                cx.expands = True
+                cx.buf.append("\x00")
+            elif c == "$" and nxt == "{":
+                raw, i = self.brace(i)
+                cx.expands = True
+                cx.buf.append(raw)
+            elif c == "$":
+                cx.expands = True
+                cx.buf.append("$")
+                i += 1
+            else:  # a backtick
+                i = self.backtick(i + 1, depth, True)
+                cx.expands = True
+                cx.buf.append("\x00")
+
+    def literal(self, m, cx: _Context):
+        """`"$(cat <<'DELIM'⏎body⏎DELIM⏎)"`, the whole of a double-quoted string, as the literal text of its body;
+        the index after the closing quote, or None when the string is not exactly that. With an unquoted delimiter the
+        body is literal too unless it holds a `$` (then it expands); a command substitution in it is left to the
+        general reading, which does not read it."""
+        delim = m.group(1) or m.group(2) or m.group(3)
+        text, n = self.text, self.n
+        start = pos = m.end()
+        while True:
+            if pos >= n:
+                return None
+            nl = text.find("\n", pos)
+            end = n if nl < 0 else nl
+            if text[pos:end] == delim:
+                break
+            pos = end + 1
+        tail = _GH_LITERAL_END_RE.match(text, end)
+        if tail is None:
+            return None
+        body = text[start:pos]
+        if m.group(3) is not None:
+            if "$(" in body or "`" in body or "\\\n" in body:
+                return None
+            cx.expands = cx.expands or "$" in body
+        cx.buf.append(body)
+        self.masked.append((start, end))
+        return tail.end()
+
+    def backtick(self, i: int, depth: int, in_dquote: bool) -> int:
+        """Reads the commands of a backtick substitution starting at i (after the backtick); returns the index after
+        the closing one."""
+        text, n = self.text, self.n
+        j = i
+        while j < n and text[j] != "`":
+            j += 2 if text[j] == "\\" else 1
+        if j >= n:
+            raise _Bad
+        body = re.sub(r'\\([\\`$"])' if in_dquote else r"\\([\\`$])", r"\1", text[i:j])
+        if "<<" in body:
+            raise _Bad
+        sub = _Scanner(body, self.segments)
+        sub.scan(0, depth + 1, True, False)
+        self.function_def = self.function_def or sub.function_def
+        return j + 1
+
+    def brace(self, i: int):
+        """(the text of a `${…}` starting at i, the index after it). One that holds a substitution is not read."""
+        text, n = self.text, self.n
+        j, level = i + 2, 1
+        while j < n:
+            c = text[j]
+            if c == "\\":
+                j += 2
+                continue
+            if c == "'":
+                k = text.find("'", j + 1)
+                if k < 0:
+                    raise _Bad
+                j = k + 1
+                continue
+            if c == '"':
+                k = j + 1
+                while k < n and text[k] != '"':
+                    k += 2 if text[k] == "\\" else 1
+                if k >= n:
+                    raise _Bad
+                j = k + 1
+                continue
+            if c == "{":
+                level += 1
+            elif c == "}":
+                level -= 1
+                if level == 0:
+                    raw = text[i:j + 1]
+                    if "$(" in raw or "`" in raw or "<(" in raw or ">(" in raw:
+                        raise _Bad
+                    return raw, j + 1
+            j += 1
+        raise _Bad
 
 
 class _Unreadable(Exception):
@@ -109,105 +523,66 @@ class _Unreadable(Exception):
         self.create = create
 
 
-def _split(command: str):
-    """The simple commands of a shell line, each as (words, the operator after it), and whether the line defines a
-    shell function; None for an unbalanced quote. Split as the shell would at `;`, `&`, `|`, `(`, `)` and newlines
-    outside quotes; redirections are dropped and continued lines joined first."""
-    text = strip_redirections(join_continuations(command))
-    segments, words, buf = [], [], []
-    state = {"in": False, "expands": False, "splits": False, "comment": False}
-    function_def, last_op = False, None
-    i, n = 0, len(text)
-
-    def end_word():
-        if state["in"]:
-            w = _Word("".join(buf))
-            w.expands, w.splits, w.comment = state["expands"], state["splits"], state["comment"]
-            words.append(w)
-        buf.clear()
-        state.update({"in": False, "expands": False, "splits": False, "comment": False})
-
-    def end_segment(op):
-        end_word()
-        if words:
-            segments.append((list(words), op))
-            words.clear()
-
-    while i < n:
-        ch = text[i]
-        if ch in " \t":
-            end_word()
-            i += 1
-            continue
-        if ch == "\n" or ch in ";&|()<>":
-            j = i + 1
-            if ch != "\n":
-                while j < n and text[j] in ";&|()<>":
-                    j += 1
-            op = ";" if ch == "\n" else text[i:j]
-            had_words = state["in"] or bool(words)
-            if "()" in op or (op.startswith(")") and last_op is not None and last_op.endswith("(")
-                              and not had_words):
-                function_def = True
-            end_segment(op)
-            last_op = op
-            i = j
-            continue
-        if not state["in"]:
-            state["comment"] = ch == "#"
-        state["in"] = True
-        last_op = None
-        if ch == "\\":
-            if i + 1 < n:
-                buf.append(text[i + 1])
-            i += 2
-            continue
-        if ch == "'":
-            j = text.find("'", i + 1)
-            if j < 0:
-                return None
-            buf.append(text[i + 1:j])
-            i = j + 1
-            continue
-        if ch == '"':
-            i += 1
-            while True:
-                if i >= n:
-                    return None
-                c = text[i]
-                if c == '"':
-                    i += 1
-                    break
-                if c == "\\" and i + 1 < n and text[i + 1] in '$`"\\':
-                    buf.append(text[i + 1])
-                    i += 2
-                    continue
-                if c in "$`":
-                    state["expands"] = True
-                buf.append(c)
-                i += 1
-            continue
-        if ch in "$`":
-            state["expands"] = state["splits"] = True
-        buf.append(ch)
-        i += 1
-    end_segment(None)
-    return segments, function_def
-
-
 def _is_pipe(op) -> bool:
-    return op is not None and op.startswith("|") and not op.startswith("||")
+    return op in ("|", "|&")
 
 
-def _gh_at(words):
-    """The index of the word that runs gh in a simple command (after assignments and wrappers, `sudo -u gh gh` gives
-    the second), or None when gh is not its command."""
-    for i, w in enumerate(words):
-        if cli_name(w) == "gh":
-            found = command_words(shlex.join(words[:i + 1]))
-            if found and cli_name(found[-1]) == "gh":
-                return i
-    return None
+def _info(seg: _Segment):
+    """[(index of the word, program name)] of a simple command's command words, wrappers first and the command it
+    runs last (`sudo -u gh gh` gives sudo and the second gh); computed once per command."""
+    if seg.info is None:
+        quoted = [shlex.quote(w) for w in seg.words]
+        starts, pos = {}, 0
+        for k, q in enumerate(quoted):
+            starts[pos] = k
+            pos += len(q) + 1
+        seg.info = [(starts.get(s), cli_name(plain)) for s, _e, plain in command_word_spans(" ".join(quoted))]
+    return seg.info
+
+
+def _pure_reader(seg: _Segment) -> bool:
+    """A command that only reads what is piped into it and writes it nowhere but its standard output."""
+    if seg.sink is None:
+        info = _info(seg)
+        ok = len(info) == 1 and info[0][0] is not None and info[0][1] in _GH_READERS and not seg.inputs
+        if ok:
+            name, args = info[0][1], seg.words[info[0][0] + 1:]
+            short = [a for a in args if a.startswith("-") and not a.startswith("--")]
+            if name == "sort":  # -o FILE, --output, --compress-program
+                ok = not any("o" in a for a in short) and not any(a.startswith(("--o", "--c")) for a in args)
+            elif name == "uniq":  # uniq INPUT OUTPUT
+                ok = sum(1 for a in args if not a.startswith("-") or a == "-") <= 1
+            elif name == "less":  # -o/-O log file, +cmd
+                ok = not any("o" in a or "O" in a for a in short) and not any(
+                    a.startswith(("--l", "--L", "+")) for a in args)
+            elif name == "rg":
+                ok = not any(a.startswith("--pre") for a in args)
+        seg.sink = ok
+    return seg.sink
+
+
+def _flows(seg: _Segment) -> bool:
+    """True when a command's output goes nowhere but the terminal or readers: not to a file, not into a substitution,
+    and through pipes only into pure readers that do the same."""
+    path, s = [], seg
+    while True:
+        if s.flows is not None:
+            result = s.flows
+            break
+        path.append(s)
+        if s.writes or s.captured:
+            result = False
+            break
+        if not _is_pipe(s.op):
+            result = True
+            break
+        if s.pipe_to is None or not _pure_reader(s.pipe_to):
+            result = False
+            break
+        s = s.pipe_to
+    for p in path:
+        p.flows = result
+    return result
 
 
 def _flag_table(verb: str):
@@ -362,11 +737,11 @@ def _api_endpoint(path: str):
     """What a REST path names: ("issue", owner, repo, number) under `repos/<owner>/<repo>/issues/<n>[/…]`;
     ("issues", owner, repo) for `repos/<owner>/<repo>/issues` (a create when POSTed); ("none",) for an endpoint that is
     plainly not an issue; ("unknown",) for anything else (`repositories/<id>/…`, a comment id, an unknown segment).
-    Segments are compared in any case."""
+    Segments are compared in any case. An empty, `.` or `..` segment is unknown (one trailing `/` is allowed)."""
     parts = path.split("/")
-    while parts and parts[-1] == "":
+    if parts and parts[-1] == "":
         parts.pop()
-    if not parts or "" in parts:
+    if not parts or any(p in ("", ".", "..") for p in parts):
         return ("unknown",)
     low = [p.lower() for p in parts]
     if low[0] in _GH_API_NON_ISSUE_ROOTS:
@@ -464,20 +839,26 @@ class GitHubKeys(PathKeys):
         (keys, True): every issue written to; ([], False): the line may write to an issue it cannot name (a create
         included: see cli_creates).
 
-        The line is split as the shell would. Every word `gh` in it must be accounted for: the command word of a gh
-        run (`GH`, `"gh"`, `gh.exe`, behind `env` or `sudo`) that is read in full, or text in the arguments of a
-        command that does not run them (echo, printf, grep, rg, git commit/log, a gh run's own arguments, a comment)
-        whose output does not go on to anything but a reader; anything else (`sh -c`, `eval`, `xargs`, `find -exec`,
-        `ssh`, a function definition, a substitution that mentions gh) is not read.
+        The line is split as the shell would (quotes, escapes, comments, redirections, heredocs; the commands of a
+        `$(…)`, backtick or `<(…)` substitution are runs of their own). A line with more than 64 words `gh` is not
+        read. Every word `gh` in it must be accounted for: the command word of a gh run (`GH`, `"gh"`, `gh.exe`,
+        behind `env` or `sudo`) that is read in full, or text in the arguments or heredoc of a command that does not
+        run them (echo, printf, grep, rg, cat, git commit/log, …, a gh run's own arguments, a comment) whose output goes
+        nowhere but the terminal or a pure reader: not to a file, not into a substitution, not out of a group. Anything
+        else (`sh -c`, `eval`, `xargs`, `find -exec`, `ssh`, `> run.sh`, `| tee`, a function definition) is not read.
+        `"$(cat <<'EOF'⏎…⏎EOF⏎)"`, the whole of a double-quoted word, is literal text.
 
-        In a gh run, `gh [-R X] issue <verb> [args]` with flags anywhere after gh, or `gh api`. A verb's issues are its
+        In a gh run, the first word must be one of gh's own commands: an alias or an extension is not read, nor are
+        `gh alias set|import|delete`, `gh extension exec|install|…` and `gh copilot`; gh's other commands write to no
+        issue. `gh [-R X] issue <verb> [args]` with flags anywhere after gh, or `gh api`. A verb's issues are its
         positionals (numbers, `#n` or issue URLs; transfer's second is the destination repository) and the values of
         its issue flags (`--parent`, `--add-blocked-by`, `--duplicate-of`, …, comma-separated); a number is in the
         repository of the last -R/--repo, else of a `GH_REPO=` prefix, else tracker.default_repo, which is not used
         after a `cd`, `pushd`, `popd`, `git -C`/`--git-dir`, `GIT_DIR=` or `env -C` earlier in the line. A `$` or
         backtick in an issue or api run is read only inside a quoted free-text value (`-b "$(cat body.md)"`, an api
         field value). `gh api`: a write method on `repos/<o>/<r>/issues/<n>[/…]` names that issue; on an endpoint that
-        is plainly not an issue it is no issue write; any other write endpoint is not read; GraphQL is read only from a
+        is plainly not an issue it is no issue write; any other write endpoint is not read (another host, a `.` or `..`
+        or empty segment, a `%`, a backslash, a character that is not ASCII); GraphQL is read only from a
         literal query without `mutation`. Not read either: an unbalanced quote, a flag the verb does not have, a pull
         request URL, another host, a GH_REPO/GH_HOST set elsewhere in the line, xargs or parallel feeding gh."""
         keys, readable, _creates = _read_line(command, ctx)
@@ -490,31 +871,43 @@ class GitHubKeys(PathKeys):
 
     def _read(self, command: str, ctx: KeyContext) -> tuple[tuple[str, ...], bool, bool]:
         """(keys, readable, creates) of a line."""
-        split = _split(command)
-        if split is None:
+        count = 0
+        for _hit in _GH_WORD_RE.finditer(command):
+            count += 1
+            if count > _GH_MAX_WORDS:
+                return (), False, False
+        scanner = _Scanner(command)
+        try:
+            scanner.scan(0, 0, False, False)
+        except _Bad:
             return (), False, False
-        segments, function_def = split
         keys: list[str] = []
-        unreadable = function_def and bool(_GH_WORD_RE.search(command))
+        unreadable = scanner.function_def and count > 0
         creates = moved = elsewhere = False
         runs = 0
-        for index, (words, _op) in enumerate(segments):
-            at = _gh_at(words)
+        for seg in scanner.segments:
+            words = seg.words
+            gh_word = any(w.lower().startswith("gh") or "/" in w or "\\" in w for w in words)
+            info = _info(seg) if gh_word else []
+            at = info[-1][0] if info and info[-1][1] == "gh" else None
             if at is None:
-                if not self._accounted(segments, index):
+                if not self._accounted(seg):
                     unreadable = True
-                found = command_words(shlex.join(words))
-                name = cli_name(found[-1]) if found else ""
-                if name in _GH_MOVE_COMMANDS or (name == "git" and any(
-                        w in ("-C", "--git-dir", "--work-tree") or w.startswith(("--git-dir=", "--work-tree="))
-                        for w in words)):
-                    moved = True
+                if any(w.lower().endswith(("cd", "pushd", "popd")) or w in ("-C", "--git-dir", "--work-tree")
+                       or w.startswith(("--git-dir=", "--work-tree=")) for w in words):
+                    info = _info(seg)
+                    name = info[-1][1] if info else ""
+                    if name in _GH_MOVE_COMMANDS or (name == "git" and any(
+                            w in ("-C", "--git-dir", "--work-tree") or w.startswith(("--git-dir=", "--work-tree="))
+                            for w in words)):
+                        moved = True
                 moved = moved or any(_GH_REPO_ENV_RE.match(w) for w in words)
                 elsewhere = elsewhere or any(_GH_ENV_RE.match(w) for w in words)
                 continue
             runs += 1
-            if any(i != at and w.expands and _GH_WORD_RE.search(w) for i, w in enumerate(words)):
-                unreadable = True  # a substitution that runs gh
+            if any(i != at and w.expands and _GH_WORD_RE.search(w) for i, w in enumerate(words)) or any(
+                    w.expands and _GH_WORD_RE.search(w) for w in seg.inputs):
+                unreadable = True  # `${X:-gh …}`, an expanding heredoc that names gh
             before, after = words[:at], words[at + 1:]
             run_moved = moved or any(_GH_REPO_ENV_RE.match(w) or w in _GH_CHDIR_FLAGS or w.startswith("--chdir=")
                                      for w in before)
@@ -523,8 +916,8 @@ class GitHubKeys(PathKeys):
             except _Unreadable as exc:
                 unreadable = True
                 creates = creates or exc.create
-        if sum(cli_name(w) == "gh" for w in command_words(command)) > runs:
-            unreadable = True  # a gh run the splitter cannot see (`gh$'' …`, a Windows path)
+        if count and sum(cli_name(w) == "gh" for w in command_words(scanner.masked_text())) > runs:
+            unreadable = True  # a gh run the splitter cannot see (a Windows path)
         if keys and elsewhere:
             unreadable = True  # `export GH_REPO=…; gh …`: the repository is not the one read
         if unreadable:
@@ -532,38 +925,35 @@ class GitHubKeys(PathKeys):
         return tuple(dict.fromkeys(keys)), True, creates
 
     @staticmethod
-    def _accounted(segments, index: int) -> bool:
-        """True when every gh word in a simple command that does not run gh is harmless text: there is none, it is in
-        a comment, or the command is one that does not run its arguments, its words with gh are not substituted, and
-        its output goes on (through pipes) only to readers."""
-        words, _op = segments[index]
-        hits = [i for i, w in enumerate(words) if _GH_WORD_RE.search(w)]
-        if not hits:
+    def _accounted(seg: _Segment) -> bool:
+        """True when every gh word in a simple command that does not run gh is harmless text: there is none, or the
+        command is one that does not run its arguments (echo, printf without -v, grep, rg, cat, which, type, git
+        commit/log, brew install/info/…), the gh words are its arguments or its heredoc, none of them is substituted,
+        it is not inside a group, and its output goes nowhere but the terminal or pure readers."""
+        hits = [k for k, w in enumerate(seg.words) if _GH_WORD_RE.search(w)]
+        inputs = [w for w in seg.inputs if _GH_WORD_RE.search(w)]
+        if not hits and not inputs:
             return True
-        start = next((i for i, w in enumerate(words) if w.comment), None)
-        if start is not None and all(i >= start for i in hits):
-            return True
-        if any(words[i].expands for i in hits):
+        if any(seg.words[k].expands for k in hits) or any(w.expands for w in inputs):
             return False
-        found = command_words(shlex.join(words))
-        if len(found) != 1:
+        if seg.grouped or not _flows(seg):
             return False
-        name = cli_name(found[0])
+        info = _info(seg)
+        if len(info) != 1 or info[0][0] is None:
+            return False
+        at, name = info[0]
+        if any(k <= at for k in hits):
+            return False  # `GIT_PAGER='gh …' git log`: an assignment the command runs
+        args = seg.words[at + 1:]
         if name == "git":
-            at = next(i for i, w in enumerate(words) if cli_name(w) == "git")
-            if at + 1 >= len(words) or words[at + 1] not in _GH_TEXT_GIT:
-                return False
-        elif name not in _GH_TEXT_COMMANDS:
-            return False
-        j = index
-        while _is_pipe(segments[j][1]):
-            j += 1
-            if j >= len(segments):
-                return False
-            sink = command_words(shlex.join(segments[j][0]))
-            if len(sink) != 1 or cli_name(sink[0]) not in _GH_TEXT_SINKS:
-                return False
-        return True
+            return bool(args) and args[0] in _GH_TEXT_GIT
+        if name == "brew":
+            return bool(args) and args[0] in _GH_TEXT_BREW
+        if name == "printf":
+            return not any(a.startswith("-v") for a in args)  # printf -v NAME assigns what it prints
+        if name == "rg":
+            return not any(a.startswith("--pre") for a in args)  # rg --pre runs a command
+        return name in _GH_TEXT_COMMANDS
 
     def _run_keys(self, before, after, ctx: KeyContext, moved: bool) -> list[str]:
         """The issues one gh run writes to (raises _Unreadable)."""
@@ -580,10 +970,24 @@ class GitHubKeys(PathKeys):
             return []
         if any(w.expands for w in after[:first + 1]):
             raise _Unreadable  # the command gh runs, or a repository before it, is substituted
-        if after[first] == "api":
+        sub = after[first]
+        if sub == "api":
             return self._api_keys(before, after, ctx, moved)
-        if after[first] != "issue":
-            return []
+        if sub in ("alias",) + tuple(_GH_EXTENSION_COMMANDS):
+            rest = after[first + 1:]
+            at = _first_index(rest)
+            if at is not None and rest[at].expands:
+                raise _Unreadable
+            reads = _GH_ALIAS_READS if sub == "alias" else _GH_EXTENSION_READS
+            if at is None or rest[at] in reads:
+                return []
+            raise _Unreadable  # it defines what a gh word runs, or runs or installs an extension
+        if sub in _GH_RUNS_CODE:
+            raise _Unreadable
+        if sub != "issue":
+            if sub in _GH_BUILTINS:
+                return []
+            raise _Unreadable  # an alias or an extension: what it runs is not in the line
         parsed = _parse_issue_command(after)
         if parsed is None:
             if any(w.expands for w in after):
@@ -683,25 +1087,27 @@ class GitHubKeys(PathKeys):
         if method not in ("POST", "PUT", "PATCH", "DELETE"):
             return []
         host = web_host(ctx.base_url)
+        self._env(before, ctx)  # GH_HOST other than the tracker's: not read
+        if hostname is not None and hostname.strip().lower() != host:
+            raise _Unreadable  # another host: what its paths name is not known
+        if re.search(r"[%\\]|[^\x00-\x7f]", endpoint):
+            raise _Unreadable  # an encoded or escaped path may name another endpoint than it seems to
         path = endpoint
-        foreign = False
         if re.match(r"https?://", path, re.I):
             try:
                 url = urlsplit(path)
             except ValueError:
                 raise _Unreadable from None
             api_hosts = (host, "api.github.com") if host == "github.com" else (host,)
-            foreign = url.netloc.lower() not in api_hosts
+            if url.netloc.lower() not in api_hosts:
+                raise _Unreadable
             path = url.path
-        path = re.sub(r"^/*(?:api/v3/)?", "", path.split("?", 1)[0].split("#", 1)[0], flags=re.I)
+        path = re.sub(r"^/?(?:api/v3/)?", "", path.split("?", 1)[0].split("#", 1)[0], flags=re.I)
         what = _api_endpoint(path)
         if what[0] == "none":
             return []
-        if foreign or (hostname is not None and hostname.strip().lower() != host):
-            raise _Unreadable
         if what[0] == "unknown":
             raise _Unreadable
-        self._env(before, ctx)  # GH_HOST other than the tracker's: not read
         owner, repo = what[1], what[2]
         if "{" in owner + repo:  # gh fills {owner} and {repo} from the current repository
             default = self._run_repo(before, [], ctx, moved)

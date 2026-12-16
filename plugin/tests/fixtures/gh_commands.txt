@@ -290,7 +290,6 @@ gh issue comment $(cat n) -b x
 gh issue comment `cat n` -b x
 gh issue comment 5 -b `cat body.md`
 gh issue comment 5 --body $BODY
-gh issue comment 5 -b "$(gh issue close 6)"
 gh issue edit 5 --add-label "$L"
 gh issue close $N
 gh issue close "$N"
@@ -315,8 +314,6 @@ echo 5 | xargs gh issue close
 echo close 5 | xargs gh issue
 xargs gh issue view < ids
 gh issue close 5; echo close 6 | xargs gh issue
-gh$'' issue close 5
-$'gh' issue close 5
 gh issue close
 gh issue close 5 6
 gh issue comment 5 6 -b x
@@ -345,8 +342,6 @@ npx gh issue close 6
 f(){ gh issue $1 $2; }; gh issue close 5; f close 6
 f () { gh issue view 1; }; f
 function f { gh issue close 6; }; f
-echo "$(gh issue close 6)"
-echo `gh issue close 6`
 git -c alias.x='!gh issue close 6' x
 alias c='gh issue close 6'
 cd repo && gh issue close 5
@@ -487,6 +482,106 @@ gh help issue
 gh issue create --help
 cd repo && gh issue view 5
 cd repo && gh issue list
+
+# section: write  (review round 2: substitutions and ANSI-C quoting are read as runs of their own)
+gh issue comment 5 -b "$(gh issue close 6)"  ==> o/r#6,o/r#5
+gh$'' issue close 5  ==> o/r#5
+$'gh' issue close 5  ==> o/r#5
+echo "$(gh issue close 6)"  ==> o/r#6
+echo `gh issue close 6`  ==> o/r#6
+echo "$(echo "a b" ; gh issue close 6 ; echo "c")"  ==> o/r#6
+git commit -m "$(cat <<'EOF'{NL}msg{NL}EOF){NL}EOF{NL})"; gh issue close 6  ==> o/r#6
+gh issue comment 5 --body "$(cat <<'EOF'{NL}see gh issue close 7{NL}EOF{NL})"  ==> o/r#5
+cat <<-'EOF'{NL}	gh issue close 6{NL}	EOF{NL}gh issue close 5  ==> o/r#5
+echo gh >/dev/null; gh issue close 5  ==> o/r#5
+popd; gh issue close 6 -R a/b  ==> a/b#6
+gh api -X PATCH https://api.github.com/repos/o/r/issues/6  ==> o/r#6
+gh api -X PATCH repos/o/r/issues/6/  ==> o/r#6
+
+# section: refuse  (review round 2: aliases, extensions, files, endpoints, expanding heredocs)
+gh alias set c 'issue close'; gh c 6
+gh c 6
+gh co 12
+gh myext close 6
+gh extension exec myext close 6
+gh ext install owner/gh-x
+gh extensions upgrade --all
+gh alias delete c
+gh alias import -
+gh copilot -p 'close issue 6'
+gh $X close 6
+echo gh issue close 6 > run.sh; sh run.sh
+echo gh issue close 6 >> run.sh
+echo gh issue close 6 &> run.sh
+echo gh issue close 6 >&run.sh
+echo gh issue close 6 | tee run.sh; sh run.sh
+echo gh issue close 6 | dd of=run.sh
+echo gh issue close 6 | sponge run.sh
+echo gh issue close 6 | sort -o run.sh; sh run.sh
+echo gh issue close 6 | uniq - run.sh
+echo gh issue close 6 | less -o run.sh
+printf 'gh issue close 6' > r.sh && bash r.sh
+printf -v c 'gh issue close 6'; $c
+echo "notes about gh" >> notes.md
+cat > f <<EOF{NL}gh issue close 6{NL}EOF
+cat <<'EOF' > f{NL}gh issue close 6{NL}EOF
+cat <<'EOF' | sh{NL}gh issue close 6{NL}EOF
+sh <<'EOF'{NL}gh issue close 6{NL}EOF
+bash <<< 'gh issue close 6'
+echo gh issue close 6 > >(sh)
+{ echo gh issue close 6; } | sh
+(echo gh issue close 6) | sh
+for i in 6; do echo gh issue close $i; done | sh
+GIT_PAGER='gh issue close 6' git log
+echo "$(echo gh issue close 6)" | sh
+sh -c "$(echo gh issue close 6)"
+gh api -X PATCH repos/o/r/pulls/../issues/6
+gh api -X PATCH repos/o/r/labels/../issues/6
+gh api -X PATCH repos/o/r/pulls/%2e%2e/issues/6
+gh api -X PATCH repos/o/r/./issues/6
+gh api -X PATCH repos/o/r//issues/6
+gh api -X PATCH //repos/o/r/pulls/6
+gh api -X PATCH 'repos/o/r/pulls\6'
+gh api -X PATCH https://evil.example/repos/o/r/pulls/6
+gh api --hostname evil.example -X PATCH repos/o/r/pulls/6
+git commit -m "$(cat <<EOF{NL}Fix{NL}$(gh issue close 6){NL}EOF{NL})"
+gh pr create --body "$(cat <<EOF{NL}text $(gh issue close 6){NL}EOF{NL})"
+gh pr create --body "$(cat <<EOF{NL}text `gh issue close 6`{NL}EOF{NL})"
+git commit -m "$(cat <<EOF{NL}body $HOME about gh{NL}EOF{NL})"
+git commit -m $(cat <<'EOF'{NL}gh issue close 6{NL}EOF{NL})
+sh -c "$(cat <<'EOF'{NL}gh issue close 6{NL}EOF{NL})"
+git commit -m "x$(cat <<'EOF'{NL}gh issue close 6{NL}EOF{NL})"
+cat <<EOF{NL}x\{NL}EOF{NL}gh issue close 6{NL}EOF
+cat <<'EOF'{NL}gh issue close 6, and no end
+brew sh gh
+popd; gh issue close 6
+x gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh ; gh issue close 6
+
+# section: read  (review round 2: gh's own commands, literal heredoc bodies, text that goes nowhere but a reader)
+gh alias
+gh extension list
+gh ext search x
+gh extension browse
+gh label create bug -c ff0000
+gh project item-add 1 --owner o --url https://github.com/o/r/issues/6
+gh search issues bug --state open
+gh cs list
+gh version
+gh --version
+gh api -X PATCH https://api.github.com/repos/o/r/pulls/6
+gh api -X PATCH repos/o/r/pulls/6?x=../issues/7
+gh pr create --title t --body "$(cat <<'EOF'{NL}## Summary{NL}- run gh issue close 6 after merge{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}Fix: gh issue close 6 is done by hand{NL}{NL}Body.{NL}EOF{NL})"
+git commit -m "$(cat <<EOF{NL}plain text about gh{NL}EOF{NL})"
+git commit -F - <<'EOF'{NL}fix: gh issue close 6{NL}EOF
+cat <<'EOF'{NL}gh issue close 6{NL}EOF
+echo gh issue close 6 2>/dev/null
+echo gh issue close 6 2>&1 | grep gh | sort | uniq -c
+N=$(gh issue list --json number -q '.[0].number'); echo $N
+brew install gh
+which gh
+command -v gh
+type gh
 
 # section: write  (more ordinary writes, as people write them)
 gh issue close 1 --comment 'Resolved by PR #201'  ==> o/r#1
