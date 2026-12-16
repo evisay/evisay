@@ -32,7 +32,16 @@ BIND_RE = re.compile(r'\b(?:evisay|assay)["\']?\s+dispatch\s+bind\s+([0-9a-f-]{3
 BINDABLE = set(REGISTERED_AGENTS) | {"test-executor"}  # registered agent types: each binds only its own agent's runs
 NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R group/project (or set "
                 "tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
-UNBOUND_MSG = "run `evisay dispatch bind <agent run id>` from your prompt first; every other tool is held until then."
+CLI_MAX_LINE = 32_768  # the command parsers read no longer line (github_keys.MAX_LINE)
+TOO_LONG_HINT = ("the command is too long for the gate to read; put long text in a file (--body-file) and pass the "
+                 "file instead")
+
+
+def _need_key_msg(command: str) -> str:
+    return TOO_LONG_HINT if len(command) > CLI_MAX_LINE else NEED_KEY_MSG
+
+
+UNBOUND_MSG ="run `evisay dispatch bind <agent run id>` from your prompt first; every other tool is held until then."
 
 
 @dataclass
@@ -276,6 +285,9 @@ def _parser_forms(command: str) -> tuple[str, ...]:
     for the rules whose commands a key format's parser reads (`cli_keys`): their coarse patterns must see the words
     however they are quoted, and the parser then decides. Other rules never see this copy."""
     forms = _command_forms(command)
+    if len(command) > CLI_MAX_LINE:  # the parser will not read it: a cheap copy that shows a quoted word just as well
+        bare = re.sub(r"[\"'\\]", "", command.replace("\\\n", ""))
+        return forms if bare in forms else (*forms, bare)
     try:
         from evisay.shell_forms import join_continuations, unquote
 
@@ -912,7 +924,7 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
             keys, readable = _cli_keys(command, svc)
         if not readable:  # never a subagent's own item in place of what the command really writes to
             if via == "bash" and rule.get("need_key"):
-                return deny(NEED_KEY_MSG)
+                return deny(_need_key_msg(command))
             if profile == "main":
                 continue
             return deny(str(rule.get("message") or f"gate {rule.get('gate')} required").replace(
@@ -924,7 +936,7 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
         template = str(rule.get("message") or f"gate {gate} required")
         if not keys and profile == "main":
             if via == "bash" and rule.get("need_key"):
-                return deny(NEED_KEY_MSG)
+                return deny(_need_key_msg(command))
             continue  # not a write to a story Evisay knows about
         if not keys:
             return deny(template.replace("{key}", "<STORY-KEY>") + " (no story key found in the tool input)")

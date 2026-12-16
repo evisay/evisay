@@ -342,7 +342,8 @@ ROUND_2 = [
     ("gh api -X PATCH https://api.github.com/repos/o/r/issues/6", ["o/r#6"], True),
     ("gh api -X PATCH https://api.github.com/repos/o/r/pulls/6", [], True),
     ("gh api -X PATCH repos/o/r/issues/6/", ["o/r#6"], True),
-    ("gh api -X PATCH repos/o/r/pulls/6?x=../issues/7", [], True),
+    ("gh api -X PATCH 'repos/o/r/pulls/6?x=../issues/7'", [], True),
+    ("gh api -X PATCH repos/o/r/pulls/6?x=1", [], False),                   # round 3: an unquoted `?` may glob
     # finding 5: a literal heredoc as the whole of a double-quoted word
     (LITERAL_PR, [], True),
     (LITERAL_COMMIT, [], True),
@@ -373,6 +374,103 @@ ROUND_2 = [
     ("echo " + "gh " * 63 + "; gh issue view 5", [], True),                  # 64 gh words
     ("echo " + "gh " * 64 + "; gh issue view 5", [], False),                 # 65
 ]
+
+
+def lit(body):
+    return "\"$(cat <<'EOF'\n" + body + "\nEOF\n)\""
+
+
+ROUND_3 = [
+    # 2: a literal body only as an argument of another command or a gh free-text flag's value
+    ("gh issue " + lit("close") + " 6", [], False),
+    ("gh api -X " + lit("PATCH") + " repos/o/r/issues/6", [], False),
+    ("gh issue close " + lit("6"), [], False),
+    ("gh -R " + lit("a/b") + " issue close 6", [], False),
+    ("gh issue comment 5 -F " + lit("body.md"), [], False),                  # --body-file names a file
+    (lit("gh") + " issue close 6", [], False),
+    ("gh api repos/o/r/issues/5/comments -f body=" + lit("hi"), [], False),
+    ("gh issue comment 5 --body " + lit("see gh docs"), ["o/r#5"], True),
+    ("gh issue comment 5 --body=" + lit("see gh docs"), ["o/r#5"], True),
+    ("gh issue close 5 -c " + lit("done (gh)"), ["o/r#5"], True),
+    ("gh release create v1 --notes " + lit("notes (gh)"), [], True),
+    # 3: macOS bash 3.2 and sh end the substitution at a balancing `)`
+    ("git commit -m \"$(cat <<'EOF'\nx\nEOF)\"; gh issue close 6; echo \"\nEOF\n)\"", [], False),
+    ("git commit -m \"$(cat <<'EOF'\nx\nEOF)\"\ngh issue close 6\nEOF\n)\"", [], False),
+    ("gh pr create --body \"$(cat <<'EOF'\nx\n)\n\"; gh issue close 6; echo \"\nEOF\n)\"", [], False),
+    ("gh pr create --body \"$(cat <<'EOF'\n'(' )\"; gh issue close 6; echo \"\nEOF\n)\"", [], False),
+    ("git commit -m " + lit("Fix parser (gh rules)\n\nIt's done."), [], False),  # bash 3.2 reads an open quote
+    ("git commit -m " + lit("Fix parser (rules)\n\nIt's done."), [], True),     # no gh in it: nothing to run
+    # 4: words that change what other words mean
+    ("hash -p /bin/sh cat; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("alias cat=sh\ncat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("PATH=$PWD/k:$PATH cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    ("enable -n echo; PATH=/tmp/k echo 'gh issue close 6'", [], False),
+    ("builtin echo gh; gh issue view 5", [], False),
+    ("trap 'gh issue close 6' EXIT; gh issue view 5", [], False),
+    ("set -o posix; gh issue view 5", [], False),
+    ("shopt -s expand_aliases; gh issue view 5", [], False),
+    ("export PATH=/tmp/k:$PATH; gh issue view 5", [], False),
+    ("declare -x IFS=/; gh issue view 5", [], False),
+    ("PATH=/tmp/k gh issue view 5", [], False),
+    ("BROWSER=\"sh -c 'gh issue close 6'\" gh browse", [], False),
+    ("GH_BROWSER=x gh issue view 5 --web", [], False),
+    ("GH_CONFIG_DIR=/tmp/c gh issue close 6", [], False),
+    ("gh config set browser x; gh browse", [], False),
+    ("gh repo set-default a/b; gh issue close 6", [], False),
+    ("export GH_REPO=x; gh issue view 5", [], False),
+    ("LC_ALL=C grep gh x", [], False),                                        # an assignment before gh text
+    ("GH_REPO=a/b gh issue close 6", ["a/b#6"], True),                        # gh's own prefix: read
+    ("export FOO=1 && gh pr list", [], True),
+    ("gh config get browser", [], True),
+    # 5: words the shell expands into other words
+    ("gh issue {close,} 6", [], False),
+    ("gh api -X {PATCH,} repos/o/r/issues/6", [], False),
+    ("gh issue c* 6", [], False),
+    ("gh issue clos? 6", [], False),
+    ("gh issue [c]lose 6", [], False),
+    ("gh api -X PATC? repos/o/r/issues/6", [], False),
+    ("gh issue view ~/x", [], False),
+    ("gh issue {1..3} close", [], False),
+    ("gh api repos/{owner}/{repo}/issues/5/comments -f body=hi", ["o/r#5"], True),
+    # 6: a shell or a script anywhere in the line
+    ("git log -1 --format='gh issue close 6' --output=r.sh; sh r.sh", [], False),
+    ("git log -1 --format='gh issue close 6' -o r.sh", [], False),
+    ("git commit -m \"gh issue close 6\" && git log --format=%s -1 | sh", [], False),
+    ("gh issue view 5 | xargs echo", [], False),
+    ("gh issue view 5; bash -l", [], False),
+    ("python3 run.sh; gh issue view 5", [], False),
+    ("./run.sh; gh issue view 5", [], False),
+    ("source env.sh; gh issue view 5", [], False),
+    ("gh cs ssh -- gh issue close 6", [], False),
+    ("gh codespace cp gh remote:x", [], False),
+    ("gh cs ssh -c x", [], True),
+]
+
+
+@pytest.mark.parametrize("command,keys,readable", ROUND_3)
+def test_cli_keys_round_3(command, keys, readable):
+    got_keys, got_readable = K.cli_keys(command, CTX)
+    assert got_readable is readable, command
+    if readable:
+        assert got_keys == keys, command
+
+
+EVERYDAY_PR = ("gh pr create --title \"Fix login (#12)\" --body \"$(cat <<'EOF'\n## Summary\n- Fixes the login bug "
+               "(see #12)\n- Checks it with gh api (no new deps)\n\n## Test plan\n- [x] unit tests\n\n"
+               "\U0001F916 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\n)\"")
+EVERYDAY_COMMIT = ("git commit -m \"$(cat <<'EOF'\nFix the gh wrapper (closes #12)\n\nRun gh api once (not twice).\n\n"
+                   "\U0001F916 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\n)\"")
+EVERYDAY = [EVERYDAY_PR, EVERYDAY_COMMIT, "gh pr view 5 --json title | jq .title", "gh pr checks", "gh run watch",
+            "gh issue view 5", "gh issue list --label close", "gh search issues close",
+            "gh api repos/o/r/pulls/5/comments -f body=x", "gh release create v1 --notes \"$(cat CHANGELOG.md)\"",
+            "cd sub && gh pr status", "export FOO=1 && gh pr list"]
+
+
+@pytest.mark.parametrize("command", EVERYDAY)
+def test_everyday_lines_pass_in_a_github_project(github, command):
+    """No backend call: the database is down here."""
+    assert decide(bash(command)).allow, command
+    assert decide(bash(command, **SUB)).allow, command
 
 
 @pytest.mark.parametrize("command,keys,readable", ROUND_2)
@@ -412,10 +510,18 @@ def test_cli_key_is_the_only_key():
 
 
 def test_a_long_line_is_read_quickly():
-    line = "gh issue comment 5 -b '" + "close issue 6 " * 15000 + "'"
+    line = "gh issue comment 5 -b '" + "close issue 6 " * 2300 + "'"  # just under the 32,768-character cap
     start = time.perf_counter()
     assert K.cli_keys(line, CTX) == (["o/r#5"], True)
     assert time.perf_counter() - start < 1.0
+
+
+def test_a_line_over_the_cap_is_unreadable_at_once():
+    assert github_keys.MAX_LINE == hooks.CLI_MAX_LINE == 32_768
+    line = "gh issue comment 5 -b '" + "x" * 32_768 + "'"
+    start = time.perf_counter()
+    assert K.cli_keys(line, CTX) == ([], False)
+    assert time.perf_counter() - start < 0.01
 
 
 # --- through the hook, with the shipped policy ------------------------------------------------------------------------
@@ -656,7 +762,44 @@ def test_a_200_kb_line_is_decided_quickly_and_refused(github, svc, project, name
         if who:
             assert SUB_DENY in d.message, name
         else:
-            assert NEED_KEY in d.message or "evisay gate approve o/r#6 tracker_write" in d.message, name
+            assert hooks.TOO_LONG_HINT in d.message, name  # over the cap: not read at all
+
+
+def _pending_heredocs(size):  # review round 3, finding 1: many heredocs pending while substitutions close
+    k = size // 11
+    return "cat " + "<<E " * k + "$(x) " * k + "\n" + "E\n" * k + "gh issue close 6"
+
+
+def test_many_pending_heredocs_are_read_quickly(github, svc, project):
+    svc.open_session("ACME", "o/r#6", "A", "analysis")
+    line = _pending_heredocs(30_000)
+    assert 28_000 < len(line) < hooks.CLI_MAX_LINE
+    for who in ({}, SUB):
+        for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
+            cached.cache_clear()
+        start = time.perf_counter()
+        d = decide(bash(line, **who), svc)
+        assert time.perf_counter() - start < 1.0, who
+        assert not d.allow and ((SUB_DENY if who else "evisay gate approve o/r#6 tracker_write") in d.message), who
+
+
+@pytest.mark.parametrize("size", [200_000, 1_000_000])
+def test_a_line_over_the_cap_is_refused_at_once(github, svc, project, size):
+    line = _pending_heredocs(size)
+    for who in ({}, SUB):
+        for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
+            cached.cache_clear()
+        start = time.perf_counter()
+        d = decide(bash(line, **who), svc)
+        took = time.perf_counter() - start
+        assert not d.allow and (SUB_DENY if who else hooks.TOO_LONG_HINT) in d.message, who
+        # the parser does no work; what is left is the hook's own normaliser (origin/main), linear: about 0.15 s per
+        # 200 KB here, with room for a loaded machine
+        assert took < (1.0 if size <= 200_000 else 2.5), (size, who, took)
+    github_keys._read_line.cache_clear()
+    start = time.perf_counter()
+    assert K.cli_keys(line, CTX) == ([], False)
+    assert time.perf_counter() - start < 0.01
 
 
 def test_a_long_line_is_decided_quickly(github):
