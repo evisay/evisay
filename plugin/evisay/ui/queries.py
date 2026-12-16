@@ -22,7 +22,9 @@ LASTS = ("pass", "fail", "blocked", "not_run")
 BULK_ACTIONS = ("add_to_set", "remove_from_set", "add_to_plan", "remove_from_plan", "mark_obsolete", "restore",
                 "mark_needs_change", "add_area", "remove_area", "move_area")
 
-# The latest version of every test of the project, and each test's latest finished official run.
+# The latest version of every test of the project, and each test's latest finished run: an official one, or a trial
+# of a draft (runnable reads pass, mismatch fail, not_runnable blocked), so a test approved from a trial round is not
+# "not run". A data issue or a void run never counts.
 CTE = """
 with cur as (
   select distinct on (v.test_id) v.test_id, v.version, v.title, v.status, v.steps,
@@ -30,15 +32,19 @@ with cur as (
   from test_versions v join tests t on t.id = v.test_id join projects p on p.id = t.project_id
   where p.key = %(project)s order by v.test_id, v.version desc
 ), lastrun as (
-  select distinct on (v.test_id) v.test_id, r.verdict, e.key as execution
+  select distinct on (v.test_id) v.test_id, r.id as run_id, r.kind = 'trial' as trial,
+         case r.verdict when 'runnable' then 'pass' when 'mismatch' then 'fail' when 'not_runnable' then 'blocked'
+                        else r.verdict end as verdict,
+         e.key as execution
   from runs r join test_versions v on v.id = r.test_version_id join tests t on t.id = v.test_id
   join projects p on p.id = t.project_id
   left join execution_items ei on ei.id = r.execution_item_id left join executions e on e.id = ei.execution_id
-  where p.key = %(project)s and r.kind = 'official' and r.status = 'finished' and r.verdict is not null
-    and r.voided_at is null and r.verdict <> 'data_issue'
+  where p.key = %(project)s and r.status = 'finished' and r.voided_at is null
+    and ((r.kind = 'official' and r.verdict in ('pass', 'fail', 'blocked'))
+         or (r.kind = 'trial' and r.verdict in ('runnable', 'mismatch', 'not_runnable')))
   order by v.test_id, r.finished_at desc, r.created_at desc
 ), f as (
-  select cur.*, l.verdict, l.execution,
+  select cur.*, l.verdict, l.execution, l.trial, l.run_id,
          (%(like)s::text is null or cur.title ilike %(like)s or cur.key ilike %(like)s
           or exists (select 1 from jsonb_array_elements(cur.steps) s
                      where s->>'action' ilike %(like)s or s->>'expected' ilike %(like)s)) as match
@@ -201,7 +207,8 @@ def search_tests(svc, project: str, *, q: str = "", group: str = "area", group_k
               "areas": areas.get(r["test_id"], []), "tool_keys": tool_keys.get(r["test_id"], []),
               "sets": sets.get(r["test_id"], []), "plans": plans.get(r["test_id"], []),
               "marks": _marks(r),
-              "last": {"verdict": r["verdict"], "execution": r["execution"]} if r["verdict"] else None}
+              "last": {"verdict": r["verdict"], "execution": r["execution"], "trial": bool(r["trial"]),
+                       "run": str(r["run_id"])} if r["verdict"] else None}
              for r in rows]
     return {"total": total, "page": page, "size": size, "items": items}
 

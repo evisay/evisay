@@ -2336,3 +2336,15 @@ def test_settings_page_shows_and_changes_settings(seeded, svc):
                                           "exploration": ""}
     assert result["posts"][1]["body"] == {"alias": "shop-admin", "field": "password", "value": "pw-123"}
     assert "pw-123" not in page["after"]
+
+
+def test_tests_list_shows_a_trial_result_marked_trial(seeded, svc):
+    """A test approved from a trial round shows its trial result in Last result, marked trial and linked to the run."""
+    t = svc.draft_test("ACME", "Tried first", "", [Step("Do", "Done")])
+    r = svc.start_run(t.key, 1, "staging", kind="trial")
+    pass_steps(svc, r.id)
+    svc.finish_run(r.id, "ok", "runnable")
+    svc.approve_test(t.key, 1)
+    (page,) = _render(seeded, [{"hash": "#/p/ACME/tests"}])["steps"]
+    assert "Tried first" in page["text"] and "● pass · trial" in page["text"]
+    assert f"#/runs/{r.id}" in [a["href"] for a in page["anchors"]]

@@ -631,6 +631,11 @@ export function Shell({ project, tab, children }) {
 export function Verdict({ last, project }) {
   if (!last || !last.verdict) return html`<span class="muted">○ not run</span>`;
   const cls = { pass: "ok", fail: "bad", blocked: "warn" }[last.verdict] || "muted";
+  // A trial of the draft (before approval) counts too, marked "trial" and linked to its run.
+  if (last.trial) {
+    return html`<span class=${cls}>● ${last.verdict}</span> <span class="muted">·</span> <a href=${`#/runs/${enc(last.run)}`}
+      target="_blank" rel="noopener" title="the trial run of the draft, before it was approved">trial</a>`;
+  }
   return html`<span class=${cls}>● ${last.verdict}</span>${last.execution && project
     ? html` <span class="muted">·</span> <a href=${`#/p/${enc(project)}/executions/${enc(last.execution)}`}>${last.execution}</a>`
     : null}`;
