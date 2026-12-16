@@ -19,7 +19,7 @@ from evisay import __version__, apps, config, network, paths, secrets
 from evisay.errors import Invalid, NotFound
 from evisay.ui import queries
 
-KINDS = ("artifact", "run", "execution", "questions", "session", "source", "test", "tests")
+KINDS = ("artifact", "run", "execution", "questions", "session", "source", "test", "tests", "tests-doc")
 EXCERPT_MAX = 200
 _KEYED = ("test", "artifact", "session", "bug", "execution", "area")  # kinds whose page is addressed by key
 
@@ -308,9 +308,61 @@ def _execution_doc(svc, key, now) -> tuple[str, str]:
         runs = ", ".join(refs.ref("run", r) for r in i.run_ids) or "none"
         out.append(f"| {refs.ref('test', i.test_key, key=i.test_key, version=i.version)} | {i.verdict} | "
                    f"{i.first_verdict or ''} | {i.final_verdict or ''} | {runs} |")
+    out += ["", "## Results by test", ""]
+    for i in e.items:
+        out += _item_results(svc, i)
     refs.from_object("execution", e.key)
-    out += ["", refs.table()]
+    out += [refs.table()]
     return f"{e.key}.md", "\n".join(out)
+
+
+def _item_results(svc, item) -> list[str]:
+    """One test of an execution: its latest run that is not void (finished before running), step by step."""
+    v = svc.get_test(item.test_key, item.version)
+    out = [f"### {item.test_key} v{item.version}: {v.title}", ""]
+    runs = [r for r in (svc.get_run(x) for x in item.run_ids) if not r.voided_at]
+    if not runs:
+        return out + ["Not run yet.", ""]
+    run = max(runs, key=lambda r: (r.status == "finished", r.created_at))
+    out += [f"- Verdict: {run.verdict or run.status}", f"- Method: {run.method}", f"- Ran by: {run.author}",
+            f"- Finished: {run.finished_at or 'not finished'}"]
+    if run.observations:
+        out.append("- Observations: " + "; ".join(run.observations))
+    if run.actual:
+        out.append(f"- Result: {run.actual}")
+    recorded = {s.step: s for s in run.steps}
+    out += ["", "| # | Action | Expected | Status | Actual / reason |", "| --- | --- | --- | --- | --- |"]
+    for n, s in enumerate(v.steps, 1):
+        rec = recorded.get(n)
+        said = " — ".join(x for x in ((rec.actual or "").strip(), (rec.reason or "").strip()) if x) if rec else ""
+        out.append(f"| {n} | {_cell(step_action(s))} | {_cell(rec.expected if rec and rec.expected else s.expected)} | "
+                   f"{rec.status if rec else 'not run'} | {_cell(said)} |")
+    return out + [""]
+
+
+def _tests_doc(svc, project, keys, now) -> tuple[str, str]:
+    """All of a project's tests, or the chosen ones, as one file in the list's order: each at the version the other
+    exports name (latest approved, else the latest draft), with preconditions and steps. No history."""
+    tests = svc.list_tests(project)
+    if keys is not None:
+        known = {t.key for t in tests}
+        missing = [k for k in keys if k not in known]
+        if missing:
+            raise NotFound(f"test {missing[0]} does not exist in project {project}")
+        wanted = set(keys)
+        tests = [t for t in tests if t.key in wanted]
+    out = [_front(project, f"{project}-tests", None, None, None, now), f"# Tests of {project}", "",
+           f"{len(tests)} test{'' if len(tests) == 1 else 's'}.", ""]
+    for t in tests:
+        v = _pinned(svc, t)
+        out += [f"## {v.key}: {v.title}", "", f"_v{v.version} · {v.status}"
+                + (f" · story {v.story_ref}" if v.story_ref else "") + "_", ""]
+        if v.preconditions and v.preconditions.strip():
+            out += [f"**Preconditions:** {v.preconditions.strip()}", ""]
+        out += ["| # | Action | Expected |", "| --- | --- | --- |"]
+        out += [f"| {n} | {_cell(step_action(s))} | {_cell(s.expected)} |" for n, s in enumerate(v.steps, 1)]
+        out.append("")
+    return f"{project}-tests.md", "\n".join(out)
 
 
 def _questions_body(page, refs: _Refs, heading: str) -> list[str]:
@@ -498,7 +550,7 @@ def _mask(name: str, text: str, values: list[str]) -> tuple[str, list[str]]:
     return text, hits + [f"{name}: token pattern"] * tokens
 
 
-def _build(svc, kind, ref, version, now, assets=None, project=None, area=None) -> dict[str, str]:
+def _build(svc, kind, ref, version, now, assets=None, project=None, area=None, keys=None) -> dict[str, str]:
     if kind not in KINDS:
         raise Invalid(f"export kind must be one of {list(KINDS)}")
     if version is not None and kind not in ("artifact", "test"):
@@ -510,6 +562,11 @@ def _build(svc, kind, ref, version, now, assets=None, project=None, area=None) -
     now = now or datetime.now(timezone.utc)
     if kind == "tests":
         return _tests_docs(svc, ref, project, area, now)
+    if keys is not None and kind != "tests-doc":
+        raise Invalid("chosen keys apply to tests-doc only")
+    if kind == "tests-doc":
+        name, text = _tests_doc(svc, ref, keys, now)
+        return {name: text}
     if kind == "test":
         name, text = _test_doc(svc, ref, version, now)
     elif kind == "artifact":
@@ -528,11 +585,11 @@ def _build(svc, kind, ref, version, now, assets=None, project=None, area=None) -
 
 
 def render_masked(svc, kind, ref, version=None, *, now=None, assets=None, project=None,
-                  area=None) -> tuple[dict[str, str], list[str]]:
+                  area=None, keys=None) -> tuple[dict[str, str], list[str]]:
     values, masked, out = secrets.known_values(), [], {}
     token = _VALUES.set(values)
     try:
-        files = _build(svc, kind, ref, version, now, assets, project, area)
+        files = _build(svc, kind, ref, version, now, assets, project, area, keys)
     finally:
         _VALUES.reset(token)
     for name, text in files.items():
@@ -541,9 +598,9 @@ def render_masked(svc, kind, ref, version=None, *, now=None, assets=None, projec
     return out, masked
 
 
-def render(svc, kind, ref, version=None, *, now=None, project=None, area=None) -> dict[str, str]:
+def render(svc, kind, ref, version=None, *, now=None, project=None, area=None, keys=None) -> dict[str, str]:
     """Relative file name -> text, after the secrets pass."""
-    return render_masked(svc, kind, ref, version, now=now, project=project, area=area)[0]
+    return render_masked(svc, kind, ref, version, now=now, project=project, area=area, keys=keys)[0]
 
 
 def export(svc, kind, ref, version=None, out_dir=None, with_evidence=False, project=None, area=None) -> ExportResult:

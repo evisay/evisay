@@ -5,7 +5,7 @@ import { useMemo, useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import {
   html, enc, when, plural, useFetch, useProject, useGuard, useAliasRedirect, Loading, notify, nameDialog, openDialog, pickDialog,
-  copyRunCommand, countLine, verdictClass, SearchBox, matches,
+  copyRunCommand, countLine, verdictClass, SearchBox, matches, runManually,
 } from "./components.mjs";
 import { TestList, COLUMNS, bulk, addTestsDialog } from "./testlist.mjs";
 
@@ -164,6 +164,8 @@ export function PlanDetailPage({ project, planKey }) {
       <button type="button" class="btn" disabled=${busy} onClick=${link}>Link story or bug…</button>
       <button type="button" class="btn" disabled=${busy || !d.tests.length}
         onClick=${guard(() => copyRunCommand(`plan ${planKey}`, environments))}>Copy run command</button>
+      <button type="button" class="btn" disabled=${busy}
+        onClick=${guard(() => runManually(project, [planKey], `plan ${planKey}`, environments))}>Run manually…</button>
       <button type="button" class="btn" disabled=${busy} onClick=${rename}>Rename</button>
     </div>
     <div class="line">Linked:
@@ -183,7 +185,7 @@ export function PlanDetailPage({ project, planKey }) {
     </div>
     ${tab === "tests" ? html`<${TestList} project=${project} fetchParams=${{ group: "plan", group_key: planKey }}
       columns=${[COLUMNS.key, COLUMNS.title, COLUMNS.areas, latestRound]} filters=${["status", "marks"]}
-      actions=${[bulk.removeFromPlan(planKey), bulk.copyRunCommand]}
+      actions=${[bulk.removeFromPlan(planKey), bulk.copyRunCommand, bulk.runManually, bulk.exportMd]}
       emptyText=${d.tests.length ? "No test of this plan matches." : "No tests in this plan yet: Add tests… or Add a set's tests."} />`
       : html`<${RoundsTab} project=${project} history=${d.history} />`}
   </div>`;

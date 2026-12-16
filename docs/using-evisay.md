@@ -201,6 +201,11 @@ one-time link.
 - **Browse and organise:** all projects, tests by area with search, sets and plans.
 - **Executions:** each execution's first pass against its final results, with screenshots, video, console and network
   evidence. Trial runs of drafts are grouped into trial rounds, named after the exploration's goal.
+- **Run manually:** on Tests (chosen tests), a set or a plan, "Run manually…" starts an execution you run yourself:
+  each test's steps with Passed / Failed… / Blocked… / Skipped, then "Finish test" with the verdict the steps propose.
+  Starting it is your approval of that execution; only approved versions run. Text only for now (no screenshots).
+- **Export:** an execution's "Export .md" lists each test's steps with expected, status and actual result; "Export .md"
+  on the Tests page writes the chosen tests as one file (the current version of each, no history).
 - **Decide:** approve drafts, confirm knowledge, answer questions. On Approvals, tick several items (or "Select all
   shown") to approve, confirm or accept them in one go; questions are answered one by one. An item that changed
   meanwhile is skipped and listed with its reason.

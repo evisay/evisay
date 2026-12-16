@@ -9,6 +9,7 @@ import { SetsPage, SetDetailPage } from "./pages-sets.mjs";
 import { PlansPage, PlanDetailPage } from "./pages-plans.mjs";
 import { ExecutionsPage, ExecutionDetailPage, TrialRoundPage } from "./pages-executions.mjs";
 import { ApprovalsPage } from "./pages-approvals.mjs";
+import { ManualRunPage } from "./pages-manual.mjs";
 import { KnowledgePage, MarkPage } from "./pages-knowledge.mjs";
 import { BugsPage } from "./pages-bugs.mjs";
 import { AnomalyPage } from "./pages-anomalies.mjs";
@@ -54,6 +55,8 @@ const ROUTES = [
    (p) => html`<${Shell} project=${p} tab="executions"><${ExecutionsPage} key=${p} project=${p} /><//>`],
   [new RegExp(`^/p/${KEY}/executions/trial/${KEY}$`),
    (p, r) => html`<${Shell} project=${p} tab="executions"><${TrialRoundPage} key=${r} project=${p} roundId=${r} /><//>`],
+  [new RegExp(`^/p/${KEY}/executions/${KEY}/manual$`),
+   (p, e) => html`<${Shell} project=${p} tab="executions"><${ManualRunPage} key=${e} project=${p} execKey=${e} /><//>`],
   [new RegExp(`^/p/${KEY}/executions/${KEY}$`),
    (p, e) => html`<${Shell} project=${p} tab="executions"><${ExecutionDetailPage} key=${e} project=${p} execKey=${e} /><//>`],
   [new RegExp(`^/p/${KEY}/bugs$`), (p) => html`<${Shell} project=${p} tab="bugs"><${BugsPage} key=${p} project=${p} /><//>`],
