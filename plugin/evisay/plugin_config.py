@@ -400,8 +400,6 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     tracker_settings = {"type": tracker, "access": access}
     if opts.get("tracker_url"):
         tracker_settings["base_url"] = opts["tracker_url"].rstrip("/")
-    elif tracker == "github":
-        tracker_settings["base_url"] = trackers.get("github").default_base_url  # github.com unless a server is named
     if access == "api":
         tracker_settings["token_alias"] = alias
     if opts.get("tracker_email"):

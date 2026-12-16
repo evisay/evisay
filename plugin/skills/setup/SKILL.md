@@ -79,10 +79,12 @@ field to change is enough — the fields left blank keep the values Evisay has.
        variable and restart Claude Code.
      - After install, read the server's tool list (names and input schemas) into a JSON file `F` and run
        `evisay integrations compare --category trackers --server github-mcp --tools-file F`. `matches: true`:
-       done, `evisay integrations detect --category trackers` shows its status line. On a mismatch, map it the
-       Other way, as in the Azure DevOps MCP steps (`evisay integrations map-other`, the user's yes, then
-       `evisay integrations save-custom --category trackers --tool github ...` with `--action-args`). Never save a
-       custom entry for a server that matches.
+       done, `evisay integrations detect --category trackers` shows its status line. On `matches: false`, read
+       what compare lists (`missing`, `required_missing`, extra tools), then map it the Other way, as in the
+       Azure DevOps MCP steps (`evisay integrations map-other --category trackers --server <configured name>
+       --tools-file F`, show the proposal, the user's yes, then
+       `evisay integrations save-custom --category trackers --tool github ... --action-args '<action_args>'`).
+       Never save a custom entry for a server that matches.
      - Tell the user what the gate does: issue writes through this server ask for the story's approval in the main
        session, and helper agents are refused them. The tools that name a comment or a sub-issue by id
        (`update_issue_comment`, `sub_issue_write` and the like) are refused.
@@ -173,8 +175,9 @@ field to change is enough — the fields left blank keep the values Evisay has.
      use), **Pull requests: Read** (the pull requests linked to an issue), and for the organisation's
      **Issue Types** read access (without it the type is left out), or a classic token with the scope **`repo`**; the user
      stores it in their terminal with `evisay secret set github`. Alias `github`.
-     Code host: when the team's repositories are on GitHub, nothing more is needed; `gh` is optional. If it is
-     installed, issue writes through it need the same approval as API and MCP writes and `gh issue create` is
+     Access `api` is the default. Pull requests: `evisay pr view|diff` read them with `GITHUB_TOKEN` or `GH_TOKEN`
+     in the environment, or after `gh auth login`; the stored `github` token is not used for that. `gh` is
+     optional for issues. If it is installed, issue writes through it need the same approval as API and MCP writes and `gh issue create` is
      refused in favour of bug triage (see docs/integrations.md, "GitHub: the `gh` command line"). Evisay reads a
      `gh` line without `-R owner/repo` as being in `tracker.default_repo`.
    - **Code on GitLab, tracker not GitLab** (Jira, YouTrack or Azure Boards for the stories): each repo in

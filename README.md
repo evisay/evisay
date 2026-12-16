@@ -165,22 +165,27 @@ Choose tracker `github` at install to read and write stories as GitHub issues.
 - **Token:** `evisay secret set github` in your terminal, never in the chat. A fine-grained personal access token with
   **Issues: Read and write** (and **Pull requests: Read**) on the repository, or a classic token with `repo`.
 - **MCP:** GitHub's own MCP server instead of a token; it reads its own token from the environment variable
-  `GITHUB_PERSONAL_ACCESS_TOKEN` (or signs in with OAuth through `/mcp`). `/evisay:setup` checks it against the
+  `GITHUB_PERSONAL_ACCESS_TOKEN` (or an `Authorization: Bearer <token>` header, or OAuth through `/mcp` on the remote
+  server). The remote server also serves ghe.com; Enterprise Server needs the local one. `/evisay:setup` checks it against the
   verified map.
-- **Approvals:** a write to an issue, whether by Evisay's API, GitHub's MCP server or `gh`, needs your approval for
-  that issue in the main session (`evisay gate approve owner/repo#12 tracker_write`); helper agents are refused.
-  Creating an issue goes through bug triage, which shows you the draft first. `add_issue_comment` also posts pull
-  request comments, so it is always an issue write.
+- **Approvals:** `evisay story comment` and `evisay story tag`, a write to an issue through GitHub's MCP server and
+  one through `gh` need your approval for that issue in the main session
+  (`evisay gate approve owner/repo#12 tracker_write`, recorded on the story's Evisay session); helper agents are
+  refused. Filing a bug (`evisay bug create`) is the approved-draft path: bug triage shows you the draft first.
+  `add_issue_comment` also posts pull request comments, so it is always an issue write.
+- **Pull requests:** `evisay pr view` and `evisay pr diff` need `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or
+  `gh auth login`; the token stored with `evisay secret set github` is not used for them.
 
 Known limits:
 
-- A `gh` line the gate cannot read is refused: rewrite it with literal arguments. Without `-R owner/repo`, a bare issue
-  number is read in `tracker.default_repo`; `gh` itself uses the working directory's repository. Details and the
-  full list: [Integrations](docs/integrations.md#github-the-gh-command-line).
+- A `gh` line that hides what `gh` runs or which issue it names is refused: rewrite it with literal arguments and
+  `-R owner/repo`. Without `-R`, a bare issue number is read in `tracker.default_repo`; `gh` itself uses the working
+  directory's repository. The gate reads commands as written and does not claim to stop a command built to hide `gh`
+  from it, nor direct API calls with `curl`. The rules: [Integrations](docs/integrations.md#github-the-gh-command-line).
 - Over MCP, `update_issue_comment`, `sub_issue_write` and the other tools that name a comment or a sub-issue instead of
   an issue are refused.
 - GitHub Projects boards and issue fields are not read (the status is open or closed, with its reason; no sprint).
-  GitHub Enterprise Server served under a path prefix is not supported, and `*.ghe.com` is not covered.
+  GitHub Enterprise Server served under a path prefix is not supported, and `*.ghe.com` is not covered (only GitHub's remote MCP server reaches it).
 - Evidence files are not uploaded to GitHub; a bug's body names them. Labels, assignees, a milestone or a type that
   GitHub dropped for lack of push access are reported after the create.
 

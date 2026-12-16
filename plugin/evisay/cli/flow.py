@@ -354,8 +354,9 @@ def check(args):
             elif out["tracker"] == "missing_token":
                 hints.append(f"tracker token: evisay secret set {alias} (paste the token on stdin)")
             if tracker["type"] in ("gitlab", "github") and not tracker.get("default_repo"):
+                form = "owner/repo" if tracker["type"] == "github" else "group/project"
                 hints.append("tracker: `#12` and bug filing need tracker.default_repo "
-                             f"(evisay project set {out['project']} tracker.default_repo group/project --base-version N)")
+                             f"(evisay project set {out['project']} tracker.default_repo {form} --base-version N)")
         else:
             hints.append("tracker: evisay project set KEY tracker.type youtrack, tracker.base_url, tracker.token_alias")
     if not out["browser_driver"]:

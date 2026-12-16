@@ -15,7 +15,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from evisay import config, paths, plugin_config
 from evisay.errors import Invalid, SchemaMismatch, Unavailable
@@ -202,7 +202,9 @@ def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_s
         if host_url and not opts.get("tracker_url"):
             opts["tracker_url"] = host_url
         api_url = (env.get("GITHUB_API_URL") or "").strip().rstrip("/")
-        if host == "github" and not opts.get("tracker_url") and api_url and api_url != "https://api.github.com":
+        api_host = (urlsplit(api_url).hostname or "").lower() if api_url else ""
+        if (host == "github" and not opts.get("tracker_url") and api_url and api_url != "https://api.github.com"
+                and not api_host.endswith(".ghe.com")):  # *.ghe.com is not supported: leave the URL unset
             opts["tracker_url"] = api_url  # a GitHub Enterprise Server runner names its own API
         if host in ("gitlab", "github") and not opts.get("tracker_repo"):
             opts["tracker_repo"] = unquote(repo)  # the pull request's repository is where the issues live

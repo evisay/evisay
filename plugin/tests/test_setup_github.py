@@ -38,17 +38,47 @@ def test_plugin_json_matches_registry_and_names_github():
     assert "GitHub" in fields["tracker_access"]["description"]
 
 
-def test_apply_github_defaults_the_url_and_lowercases_the_repository(svc):
-    opts = plugin_config.read_options({"CLAUDE_PLUGIN_OPTION_TRACKER": "github",
-                                       "CLAUDE_PLUGIN_OPTION_TRACKER_ACCESS": "api",
-                                       "CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN": "t0ken",
-                                       "CLAUDE_PLUGIN_OPTION_TRACKER_REPO": "Evisay/Acme-Notes",
-                                       "CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME"})
-    out = plugin_config.apply(opts, lambda: svc)
+def _github_env(**extra):
+    env = {"CLAUDE_PLUGIN_OPTION_TRACKER": "github", "CLAUDE_PLUGIN_OPTION_TRACKER_ACCESS": "api",
+           "CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN": "t0ken", "CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME"}
+    return plugin_config.read_options({**env, **extra})
+
+
+def test_apply_github_lowercases_the_repository_and_stores_no_default_url(svc):
+    out = plugin_config.apply(_github_env(CLAUDE_PLUGIN_OPTION_TRACKER_REPO="Evisay/Acme-Notes"), lambda: svc)
     assert "tracker_url" not in out.get("missing", [])
     assert svc.get_project("ACME").settings["tracker"] == {
-        "type": "github", "access": "api", "base_url": "https://github.com", "default_repo": "evisay/acme-notes",
-        "token_alias": "github"}
+        "type": "github", "access": "api", "default_repo": "evisay/acme-notes", "token_alias": "github"}
+
+
+def test_a_blank_url_on_create_leaves_the_connector_on_github_com(svc):
+    from evisay import connectors
+
+    plugin_config.apply(_github_env(CLAUDE_PLUGIN_OPTION_TRACKER_REPO="acme/notes"), lambda: svc)
+    connector = connectors.for_project(svc.get_project("ACME"))
+    assert connector.host == "github.com" and connector.api.api == "https://api.github.com"
+
+
+def test_a_blank_url_on_update_keeps_the_saved_enterprise_url_without_a_conflict(svc):
+    plugin_config.apply(_github_env(CLAUDE_PLUGIN_OPTION_TRACKER_URL="https://ghe.example",
+                                    CLAUDE_PLUGIN_OPTION_TRACKER_REPO="acme/notes"), lambda: svc)
+    out = plugin_config.apply(_github_env(CLAUDE_PLUGIN_OPTION_TRACKER_REPO="acme/notes"), lambda: svc)
+    assert "pending" not in out
+    assert svc.get_project("ACME").settings["tracker"]["base_url"] == "https://ghe.example"
+    plugin_config.apply(_github_env(CLAUDE_PLUGIN_OPTION_TRACKER_REPO="acme/notes"), lambda: svc, replace=True)
+    assert svc.get_project("ACME").settings["tracker"]["base_url"] == "https://ghe.example"
+
+
+def test_setup_check_default_repo_hint_names_owner_repo_for_github(run_cli):
+    _set(run_cli, {"tracker.type": "github", "tracker.access": "api"})
+    hints = run_cli("setup", "check")["hints"]
+    assert any("tracker.default_repo owner/repo " in h for h in hints)
+
+
+def test_setup_check_default_repo_hint_keeps_group_project_for_gitlab(run_cli):
+    _set(run_cli, {"tracker.type": "gitlab", "tracker.access": "api"})
+    hints = run_cli("setup", "check")["hints"]
+    assert any("tracker.default_repo group/project " in h for h in hints)
 
 
 def test_apply_github_keeps_an_enterprise_server_url(svc):

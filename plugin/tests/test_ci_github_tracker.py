@@ -129,9 +129,14 @@ def test_enterprise_server_runner_defaults_the_tracker_url_from_github_api_url(l
     assert tracker_of(local)["base_url"] == "https://ghe.example/api/v3"
 
 
+def test_a_ghe_com_api_url_is_not_used_as_the_tracker_url(local, tmp_path):
+    prepare({**GH_TRACKER, "GITHUB_TOKEN": TOKEN, "GITHUB_API_URL": "https://api.acme.ghe.com"}, tmp_path)
+    assert "base_url" not in tracker_of(local)
+
+
 def test_github_com_runner_keeps_the_default_url(local, tmp_path):
     prepare({**GH_TRACKER, "GITHUB_TOKEN": TOKEN, "GITHUB_API_URL": "https://api.github.com/"}, tmp_path)
-    assert tracker_of(local)["base_url"] == "https://github.com"
+    assert "base_url" not in tracker_of(local)  # the connector's default is github.com
 
 
 def test_an_explicit_tracker_url_wins_over_github_api_url(local, tmp_path):
