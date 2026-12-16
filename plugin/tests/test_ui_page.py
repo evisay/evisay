@@ -2310,3 +2310,29 @@ def test_run_manually_from_the_tests_page_and_an_execution(seeded, svc):
     assert run_step["hash"] == "#/p/ACME/executions/ACME-E9/manual"
     assert any(f"/api/export/tests-doc/ACME?keys={t1}" in d["href"] for d in result["downloads"])
     assert "Run manually" in exec_page["buttons"]
+
+
+def test_settings_page_shows_and_changes_settings(seeded, svc):
+    """Settings: environments (with their exploration flag), the tracker, secrets shown only as set or missing, and
+    this machine's settings; each change posts through the settings routes with the version it was based on."""
+    from evisay import secrets
+    svc.add_credential("ACME", "shop-admin", "login")
+    secrets.provider().set("shop-admin.username", "SECRET-USER-VALUE")
+    v = svc.get_project("ACME").settings_version
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/settings", "actions": [
+            {"click": "Add environment"}, {"wait": 100}, {"type": ["Name", "dev1"]},
+            {"type": ["URL", "https://dev1.example.test"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150},
+            {"click": "Set password…"}, {"wait": 100}, {"type": ["New value", "pw-123"]}, {"wait": 50},
+            {"click": "Save"}, {"wait": 150}]},
+    ], canned={"POST /api/p/ACME/settings/environment": {"ok": True, "project": {}},
+               "POST /api/p/ACME/settings/secret": {"ok": True, "alias": "shop-admin.password", "set": True}})
+    (page,) = result["steps"]
+    for want in ("Environments", "staging", "https://staging.invalid", "local", "Tracker", "Secrets", "shop-admin",
+                 "username", "set", "password", "missing", "This machine", "Browser driver"):
+        assert want in page["text"], want
+    assert "SECRET-USER-VALUE" not in json.dumps(result)
+    assert result["posts"][0]["body"] == {"base_version": v, "name": "dev1", "url": "https://dev1.example.test",
+                                          "exploration": ""}
+    assert result["posts"][1]["body"] == {"alias": "shop-admin", "field": "password", "value": "pw-123"}
+    assert "pw-123" not in page["after"]

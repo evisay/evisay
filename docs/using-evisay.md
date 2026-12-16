@@ -214,6 +214,9 @@ one-time link.
 - **Knowledge:** everything Evisay knows (search, type, status, area), each item with its sources, the tests that cite
   it and its revisions. Your edits are your decisions, saved as confirmed or approved (or as a draft); an approved
   test version never changes — an edit makes a new one.
+- **Settings:** the project's environments (address and exploration flag), tracker and test management, its secrets
+  (shown only as set or missing; replace or forget them, never read them), and this machine's own settings (browser
+  driver, your name and email, agent models). Changes go through the same checks as setup.
 - **Bugs:** drafts and filed bugs; each run shows its bug as the draft or as a link to the tracker issue.
 - **Areas:** a tree of areas with their tests, pages and knowledge; file tests into several areas at once, rename,
   move, merge or retire an area, set its exploration safety, accept the reviewer's area suggestions. A name is used

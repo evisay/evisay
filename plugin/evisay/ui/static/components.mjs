@@ -557,7 +557,7 @@ function StoppedBanner() {
 
 const TABS = [
   ["tests", "Tests"], ["areas", "Areas"], ["knowledge", "Knowledge"], ["sets", "Sets"], ["plans", "Plans"], ["executions", "Executions"],
-  ["bugs", "Bugs"], ["sessions", "Sessions"], ["approvals", "Approvals"],
+  ["bugs", "Bugs"], ["sessions", "Sessions"], ["approvals", "Approvals"], ["settings", "Settings"],
 ];
 
 function TabCount({ id, summary }) {
