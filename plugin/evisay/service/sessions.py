@@ -254,11 +254,12 @@ class SessionsMixin(ServiceBase):
             out = [s for s in out if s.created_by == person]
         return out
 
-    def approve_gate(self, ref: str, gate: str, note: str | None = None, project: str | None = None) -> GateApproval:
+    def approve_gate(self, ref: str, gate: str, note: str | None = None, project: str | None = None,
+                     kind: str | None = None) -> GateApproval:
         if not GATE_RE.match(gate or ""):
             raise Invalid("gate names are lower-case letters, digits and underscores")
         with self.db.connect() as conn:
-            s = self._session_row(conn, ref, project)
+            s = self._session_row(conn, ref, project, kind=kind)
             row = conn.execute("""insert into gate_approvals (session_id, gate, approver_id, note) values (%s,%s,%s,%s)
                                   returning created_at""", (s["id"], gate, self.actor.id, note)).fetchone()
         return GateApproval(gate, self.actor.name, note, row["created_at"])
@@ -271,9 +272,9 @@ class SessionsMixin(ServiceBase):
                                 (s["id"],)).fetchall()
         return {r["gate"]: GateApproval(r["gate"], r["name"], r["note"], r["created_at"]) for r in rows}
 
-    def clear_gate(self, ref: str, gate: str, project: str | None = None) -> bool:
+    def clear_gate(self, ref: str, gate: str, project: str | None = None, kind: str | None = None) -> bool:
         with self.db.connect() as conn:
-            s = self._session_row(conn, ref, project)
+            s = self._session_row(conn, ref, project, kind=kind)
             n = conn.execute("""update gate_approvals set cleared_at = now()
                                 where session_id = %s and gate = %s and cleared_at is null""", (s["id"], gate)).rowcount
         return n > 0

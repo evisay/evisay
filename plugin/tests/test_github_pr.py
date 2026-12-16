@@ -146,3 +146,17 @@ def test_errors_never_contain_token():
 
 def test_github_comments_unchanged():
     assert issubclass(GitHubComments, __import__("evisay.connectors.github_api", fromlist=["x"]).GitHubAPI)
+
+
+def test_editors_post_to_the_graphql_address_of_the_api():
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={"data": {"nodes": []}})
+
+    GitHubPR(TOKEN, REPO, api="https://ghe.example/api/v3", transport=httpx.MockTransport(handler)).editors(["a"])
+    assert seen == ["https://ghe.example/api/graphql"]
+    seen.clear()
+    client(handler).editors(["a"])  # the default API: github.com, as before
+    assert seen == ["https://api.github.com/graphql"]
