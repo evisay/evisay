@@ -60,6 +60,10 @@ background:none;border:0;border-radius:4px;padding:2px 6px;cursor:pointer}
 .matchline{margin:6px 0;font-size:13px}
 .bulkbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--sel);border-radius:6px;padding:5px 8px;
 margin:6px 0}
+.pager{display:flex;gap:8px;align-items:center;margin:8px 0}
+.batch-result{background:var(--sel);border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13px}
+.batch-result ul{margin:4px 0 0;padding-left:18px}
+td.pick,th.pick{width:24px}
 .menu-wrap{position:relative}
 .menu{position:absolute;z-index:10;top:100%;left:0;margin-top:2px;background:var(--card);border:1px solid var(--line);
 border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.15);display:flex;flex-direction:column;min-width:220px;padding:4px}

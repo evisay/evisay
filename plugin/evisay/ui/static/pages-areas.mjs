@@ -5,6 +5,7 @@ import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { get, post, query } from "./api.mjs";
 import {
   html, enc, plural, useFetch, useGuard, useAliasRedirect, Loading, notify, confirmDialog, nameDialog, openDialog,
+  SearchBox, matches,
 } from "./components.mjs";
 import { KNOWLEDGE_TYPES } from "./pages-knowledge.mjs";
 import { AnomalyList } from "./pages-anomalies.mjs";
@@ -97,15 +98,29 @@ function ExclusionsBody({ area, close }) {
 // ---- the tree ----
 
 function Tree({ project, list, selected, overview, showRetired, onShowRetired, folded, onFold, busy, onNew }) {
+  const [typed, setTyped] = useState("");
   const order = treeOrder(list);
   const hasKids = new Set(list.filter((a) => a.parent).map((a) => a.parent));
-  // A folded area hides everything below it.
   const hidden = new Set();
-  for (const { area } of order) {
-    if (area.parent && (folded.has(area.parent) || hidden.has(area.parent))) hidden.add(area.key);
+  if (typed.trim()) {
+    // Searching: the matching areas and their parents, unfolded, so the tree still reads.
+    const byKey = new Map(list.map((a) => [a.key, a]));
+    const keep = new Set();
+    for (const a of list) {
+      if (!matches(typed, a.key, a.name, a.description)) continue;
+      for (let x = a; x && !keep.has(x.key); x = byKey.get(x.parent)) keep.add(x.key);
+    }
+    for (const { area } of order) if (!keep.has(area.key)) hidden.add(area.key);
+  } else {
+    // A folded area hides everything below it.
+    for (const { area } of order) {
+      if (area.parent && (folded.has(area.parent) || hidden.has(area.parent))) hidden.add(area.key);
+    }
   }
   return html`<aside class="groups area-tree">
     <div class="actions"><button type="button" class="btn primary" disabled=${busy} onClick=${onNew}>New area</button></div>
+    ${list.length ? html`<${SearchBox} label="Search areas" placeholder="Search areas…" value=${typed} onInput=${setTyped} />`
+      : null}
     ${order.filter(({ area }) => !hidden.has(area.key)).map(({ area: a, depth }) => {
       const kids = hasKids.has(a.key);
       const isFolded = folded.has(a.key);

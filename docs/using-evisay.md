@@ -201,7 +201,11 @@ one-time link.
 - **Browse and organise:** all projects, tests by area with search, sets and plans.
 - **Executions:** each execution's first pass against its final results, with screenshots, video, console and network
   evidence. Trial runs of drafts are grouped into trial rounds, named after the exploration's goal.
-- **Decide:** approve drafts, confirm knowledge, answer questions.
+- **Decide:** approve drafts, confirm knowledge, answer questions. On Approvals, tick several items (or "Select all
+  shown") to approve, confirm or accept them in one go; questions are answered one by one. An item that changed
+  meanwhile is skipped and listed with its reason.
+- **Sessions:** 50 per page; tick open sessions to close or cancel several at once.
+- **Search:** every list page has a search box (all the words you type, in any order).
 - **Knowledge:** everything Evisay knows (search, type, status, area), each item with its sources, the tests that cite
   it and its revisions. Your edits are your decisions, saved as confirmed or approved (or as a draft); an approved
   test version never changes — an edit makes a new one.
