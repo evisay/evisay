@@ -7,15 +7,20 @@ import pytest
 
 from evisay import browser_sessions
 
+# It says on stderr how far it got, so a launch failure (whose message carries what the app said) shows where it stopped.
 FAKE_APP = '''#!{py}
-import http.server, json, sys
+import sys
+print("fake app: python started", file=sys.stderr, flush=True)
+import http.server, json
 port = int(next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--remote-debugging-port=")))
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = json.dumps({{"Browser": "FakeElectron/1.0"}}).encode()
         self.send_response(200); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass
-http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+server = http.server.HTTPServer(("127.0.0.1", port), H)
+print(f"fake app: listening on 127.0.0.1:{{port}}", file=sys.stderr, flush=True)
+server.serve_forever()
 '''
 SILENT_APP = "#!/bin/sh\nsleep 60\n"
 
@@ -119,7 +124,9 @@ def test_desktop_only_project_default_app(run_cli, svc, project, tmp_path):
 
 
 FAMILY_APP = """#!{py}
-import http.server, json, subprocess, sys
+import sys
+print("family app: python started", file=sys.stderr, flush=True)
+import http.server, json, subprocess
 child = subprocess.Popen(["sleep", "60"])
 open(sys.argv[0] + ".child", "w").write(str(child.pid))
 port = int(next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--remote-debugging-port=")))
