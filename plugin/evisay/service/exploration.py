@@ -27,6 +27,8 @@ def check_slow_setting(path: str, value) -> None:
     name = path.rsplit(".", 1)[-1]
     values = value if path == "exploration" and isinstance(value, dict) else {name: value}
     for key, v in values.items():
+        if v is None:
+            continue  # removed: the default applies again
         if key in SLOW_DEFAULTS and (isinstance(v, bool) or not isinstance(v, int) or v < 100):
             raise Invalid(f"exploration.{key} must be a whole number of milliseconds, 100 or more")
 

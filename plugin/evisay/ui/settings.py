@@ -484,19 +484,42 @@ def _opt(b: dict, name: str) -> str | None:
     return _str(b, name) or None
 
 
+def _set_entry(svc, b: dict, project: str, where: tuple[str, ...], name: str, entry: dict | None, check) -> dict:
+    """Write or remove one named entry (a role, a repo) by its name, which may hold a dot; only it is checked."""
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    nodes, node = [], settings
+    for key in where:
+        nodes.append((node, key))
+        if node.get(key) is None:
+            node[key] = {}
+        node = node[key]
+        if not isinstance(node, dict):
+            raise Invalid(f"{'.'.join(where)} must be a mapping; fix it with evisay project set")
+    check(name, entry, set(node))
+    if entry is None:
+        node.pop(name, None)
+    else:
+        node[name] = entry
+    for parent, key in reversed(nodes):  # the last entry gone: its empty containers go too
+        if parent.get(key) == {}:
+            del parent[key]
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
 def save_role(svc, b: dict, project: str) -> dict:
+    """A role with only a name is kept (an explorer can log in as it); blank fields are left out."""
     name = _str(b, "name")
     if not name:
         raise Invalid("give the role's name")
-    return _set(svc, b, project, {f"roles.{name}": {k: v for k, v in (("description", _str(b, "description")),
-                                                                       ("login_url", _opt(b, "login_url"))) if v}})
+    entry = {k: v for k, v in (("description", _str(b, "description")), ("login_url", _opt(b, "login_url"))) if v}
+    return _set_entry(svc, b, project, ("roles",), name, entry, setting_checks.check_role)
 
 
 def remove_role(svc, b: dict, project: str) -> dict:
     name = _str(b, "name")
-    if name not in (svc.get_project(project).settings or {}).get("roles", {}):
+    if name not in ((svc.get_project(project).settings or {}).get("roles") or {}):
         raise NotFound(f"the project has no role {name}")
-    return _set(svc, b, project, {f"roles.{name}": None})
+    return _set_entry(svc, b, project, ("roles",), name, None, setting_checks.check_role)
 
 
 def save_exploration(svc, b: dict, project: str) -> dict:
@@ -517,15 +540,15 @@ def save_code_repo(svc, b: dict, project: str) -> dict:
     name = _str(b, "name")
     if not name:
         raise Invalid("give the repo's name")
-    entry = {k: _opt(b, k) for k in setting_checks.REPO_FIELDS}
-    return _set(svc, b, project, {f"code.repos.{name}": {k: v for k, v in entry.items() if v}})
+    entry = {k: v for k in setting_checks.REPO_FIELDS if (v := _opt(b, k))}
+    return _set_entry(svc, b, project, ("code", "repos"), name, entry, setting_checks.check_repo)
 
 
 def remove_code_repo(svc, b: dict, project: str) -> dict:
     name = _str(b, "name")
-    if name not in ((svc.get_project(project).settings or {}).get("code") or {}).get("repos", {}):
+    if name not in (((svc.get_project(project).settings or {}).get("code") or {}).get("repos") or {}):
         raise NotFound(f"the project has no code repo {name}")
-    return _set(svc, b, project, {f"code.repos.{name}": None})
+    return _set_entry(svc, b, project, ("code", "repos"), name, None, setting_checks.check_repo)
 
 
 def save_automation_repo(svc, b: dict, project: str) -> dict:

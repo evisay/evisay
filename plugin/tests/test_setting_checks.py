@@ -59,3 +59,26 @@ def test_cli_project_set_refuses_what_the_page_refuses(run_cli, svc, project):
     assert "sso_origins" in str(out)
     run_cli("project", "set", "ACME", "evidence.video", "always", "--base-version", 1)
     assert svc.get_project("ACME").settings["evidence"] == {"video": "always"}
+
+
+def test_evidence_network_and_console_ignore_are_settings(run_cli, svc, project):
+    """Review C1: evidence.network (full|off) and evidence.console_ignore are read by runs; both stay settable."""
+    run_cli("project", "set", "ACME", "evidence.network", "off", "--base-version", 1)
+    run_cli("project", "set", "ACME", "evidence.console_ignore", '["favicon"]', "--base-version", 2)
+    assert svc.get_project("ACME").settings["evidence"] == {"network": "off", "console_ignore": ["favicon"]}
+    with pytest.raises(Invalid):
+        setting_checks.check("evidence.network", "some", {})
+
+
+def test_a_stored_value_never_blocks_its_neighbours():
+    """Review C1/I4: only what is being written is checked; older stored values elsewhere in the section stand."""
+    s = {"evidence": {"legacy": "x"}, "roles": {"guest": "read only"},
+         "code": {"repos": {"old": {"remote": "https://h/x/y", "note": "n"}}}}
+    setting_checks.check("evidence.video", "always", s)
+    setting_checks.check("roles.admin", {"description": "Admins"}, s)
+    setting_checks.check("code.repos.web", {"path": "/r/web"}, s)
+
+
+def test_clearing_a_slow_threshold_is_allowed():
+    """Review I1: null removes exploration.slow_page_ms, so its default applies again."""
+    assert setting_checks.check("exploration.slow_page_ms", None, {}) is None

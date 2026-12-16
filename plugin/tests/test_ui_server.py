@@ -1839,3 +1839,22 @@ def test_settings_new_project_renders_defaults(ui, svc):
     assert d["code"]["repos"] == {} and d["setup"]["steps"]
     assert d["project"] == {"key": "NEW", "name": "New", "active": False}
     assert d["setup"]["commands"] == {}  # no Playwright MCP or desktop tool to install: nothing to copy
+
+
+def test_settings_role_and_repo_by_name_even_with_a_dot(ui, svc, project):
+    """Review I2/I3: entries are addressed by name (a dot stays in the name); a role saved with only its name is kept;
+    blanking a description keeps the role; Remove removes exactly that entry."""
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"code": {"repos": {"acme.web": {"path": "/r/a"}}},
+                                                             "roles": {"admin": {"description": "Admins"}}})
+    sp = lambda path, body: _settings_post(port, cookie, path, {**_base(svc), **body})  # noqa: E731
+    assert sp("code", {"name": "acme.web", "path": "/r/b"})[0] == 200
+    assert svc.get_project("ACME").settings["code"]["repos"] == {"acme.web": {"path": "/r/b"}}
+    assert sp("code/remove", {"name": "acme.web"})[0] == 200
+    assert "code" not in svc.get_project("ACME").settings
+    assert sp("roles", {"name": "guest"})[0] == 200
+    assert svc.get_project("ACME").settings["roles"]["guest"] == {}
+    assert sp("roles", {"name": "admin", "description": ""})[0] == 200
+    assert svc.get_project("ACME").settings["roles"]["admin"] == {}
