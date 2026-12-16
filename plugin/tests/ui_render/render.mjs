@@ -191,7 +191,8 @@ function buttonLabels() {
 function imageSources() {
   const out = [];
   const walk = (n) => {
-    if (n.localName === "img") out.push(n.attributes.src);
+    // the app's own icon (top bar) is chrome, not page content
+    if (n.localName === "img" && !String(n.attributes.src || "").startsWith("/static/")) out.push(n.attributes.src);
     n.childNodes.forEach(walk);
   };
   walk(doc.body);

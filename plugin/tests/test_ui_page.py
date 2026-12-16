@@ -2162,3 +2162,12 @@ def test_anomaly_page_shows_status_numbers_and_copy_phrases(seeded, svc):
     (page,) = _render(seeded, [{"hash": f"#/p/ACME/anomalies/{key}"}])["steps"]
     assert "dismissed" in page["text"] and "test tenant only" in page["text"]
     assert f"dismiss {key}" not in page["text"]
+
+
+def test_the_app_shows_the_evisay_icon_in_the_top_bar_and_the_tab():
+    static = Path(__file__).resolve().parents[1] / "evisay" / "ui" / "static"
+    assert (static / "evisay-icon.svg").is_file()
+    assert '<link rel="icon" href="/static/evisay-icon.svg"' in (static / "index.html").read_text()
+    assert '<img src="/static/evisay-icon.svg" alt="" />Evisay' in (static / "components.mjs").read_text()
+    css = (static / "style.css").read_text()
+    assert "--accent:#1B2445" in css and "--accent:#5ECFC1" in css  # navy in light mode, mint in dark
