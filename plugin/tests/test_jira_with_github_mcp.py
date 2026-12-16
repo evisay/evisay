@@ -33,8 +33,8 @@ def decide(payload, svc=None):
     return hooks.pre_tool_use(payload, POLICY, factory)
 
 
-def bound(project="ACME"):
-    agent_bindings.write("agent-b", {"agent_run_id": "r1", "agent": "explorer", "item": "ACME-12", "mode": "story",
+def bound(project="ACME", agent="explorer"):
+    agent_bindings.write("agent-b", {"agent_run_id": "r1", "agent": agent, "item": "ACME-12", "mode": "story",
                                      "project": project})
     return {"agent_id": "agent-b"}
 
@@ -84,6 +84,19 @@ def test_main_other_writes_pass_without_the_database(jira, server, tool, ti):
     assert decide(mcp(tool, server, **ti)).allow
 
 
+@pytest.mark.parametrize("tool, ti", [("update_issue_comment", {**REPO, "comment_id": 1, "body": "ACME-12"}),
+                                      ("update_issue_state", {**REPO, "issue_number": 5, "state": "closed"}),
+                                      ("brand_new_tool", {**REPO, "issue_number": 5})])
+def test_main_refused_state_and_unnamed_tools_pass_without_the_database(jira, tool, ti):
+    """Not globbed on main: no database call, whatever the map says of them in a GitHub-tracker project."""
+    assert decide(mcp(tool, **ti)).allow
+
+
+def test_main_create_issue_passes(jira, svc, project):
+    """create_issue is a $tracker_write glob: the glob rule reads the database, finds no Jira key, and passes."""
+    assert decide(mcp("create_issue", **REPO, title="Bug"), svc).allow
+
+
 # --- subagents ------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("ttype", ["jira", "youtrack"])
@@ -105,6 +118,22 @@ def test_subagent_issue_writes_are_denied(qa_home, ttype, server, tool, ti):
         assert not d.allow, (tool, ti)
         if tool != "add_issue_comment":  # that one is refused first by the tracker_write glob, with its own text
             assert LABEL_DENY in d.message
+
+
+def test_subagent_refused_tool_is_denied(jira):
+    for sub in (SUB, bound()):
+        d = decide({**mcp("update_issue_comment", **REPO, comment_id=1, body="hi"), **sub})
+        assert not d.allow and LABEL_DENY in d.message
+
+
+def test_tech_analyst_and_ci_are_denied_a_pull_request(jira, monkeypatch):
+    pr = mcp("create_pull_request", **REPO, title="t", head="b", base="main")
+    d = decide({**pr, **bound(agent="tech-analyst")})
+    assert not d.allow and LABEL_DENY in d.message
+    monkeypatch.setenv("EVISAY_CI", "1")
+    for sub in (SUB, bound()):
+        d = decide({**pr, **sub})
+        assert not d.allow and LABEL_DENY in d.message
 
 
 @pytest.mark.parametrize("ttype", ["jira", "youtrack"])

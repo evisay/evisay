@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from evisay import agent_bindings, config, hooks, integrations
+from evisay import agent_bindings, config, hooks, integrations, plugin_config
 from evisay.errors import Unavailable
 from evisay.trackers import active
 
+REAL_MCP_SERVERS = plugin_config._mcp_servers  # conftest hides this machine's servers from every test
 POLICY = hooks.load_policy()
 FIXTURE = Path(__file__).parent / "fixtures" / "mcp" / "github-mcp-2.3.0.json"
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
@@ -102,14 +103,31 @@ def test_the_classes_cover_the_controller_lists():
 
 # --- every tool of each class ----------------------------------------------------------------------------------------
 
+def subagent_denial(tool):
+    """The text a subagent's refusal carries: add_issue_comment is a $tracker_write glob, refused first by the
+    subagent's deny_tools with its own text; every other tool by the tracker MCP gate."""
+    return "this tool is not available to the" if tool == "add_issue_comment" else LABEL_DENY
+
+
 @pytest.mark.parametrize("tool", KEY_WRITES)
-def test_every_key_write_is_gated(ght, tool):
-    """The main session reaches the database for the story's gate (down here: refused with the setup message); a
-    subagent is refused."""
+def test_every_key_write_is_gated(session, tool):
+    """The main session needs the story's approval for the exact key (the related issue of a dependency is #99,
+    which has no QA session); a subagent is refused."""
     call = mcp(tool, **key_write_input(tool))
-    d = decide(call, unavailable=True)
+    if tool == "issue_dependency_write":
+        call["tool_input"]["related_issue_number"] = 99
+    d = decide(call, session)
+    assert not d.allow and APPROVE in d.message, d.message
+    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
+    d = decide({**call, **SUB})
+    assert not d.allow and subagent_denial(tool) in d.message, d.message
+
+
+@pytest.mark.parametrize("tool", KEY_WRITES)
+def test_every_key_write_is_refused_with_the_database_down(ght, tool):
+    d = decide(mcp(tool, **key_write_input(tool)), unavailable=True)
     assert not d.allow and "local database could not start" in d.message, d.message
-    assert not decide({**call, **SUB}).allow
 
 
 @pytest.mark.parametrize("tool", REFUSED)
@@ -118,7 +136,50 @@ def test_every_unreadable_tool_is_refused(ght, tool):
     d = decide(call, unavailable=True)  # refused before any database call
     assert not d.allow and f"could not read the issue in {SERVER}{tool}" in d.message, d.message
     assert "work item" not in d.message
-    assert not decide({**call, **SUB}).allow
+    d = decide({**call, **SUB})
+    assert not d.allow and subagent_denial(tool) in d.message, d.message
+
+
+KEY6 = "evisay/acme-notes#6"
+APPROVE6 = "evisay gate approve evisay/acme-notes#6 tracker_write"
+TWO_ISSUES = [
+    ("issue_write", {**REPO, "method": "update", "issue_number": 5, "state": "closed", "state_reason": "duplicate",
+                     "duplicate_of": 6}),
+    ("update_issue_state", {**REPO, "issue_number": 5, "state": "closed", "state_reason": "duplicate",
+                            "duplicate_of": 6}),
+    ("issue_dependency_write", {**REPO, "method": "add", "type": "blocked_by", "issue_number": 5,
+                                "related_issue_number": 6}),
+    ("issue_write", {**REPO, "method": "update", "issue_number": 5, "parent_issue_number": 6}),
+]
+
+
+@pytest.mark.parametrize("approved", [KEY, KEY6])
+@pytest.mark.parametrize("tool, ti", TWO_ISSUES)
+def test_a_call_naming_two_issues_needs_an_approval_for_each(session, tool, ti, approved):
+    """QA sessions on #5 and #6: with one approved the call is refused naming the other; with both it passes."""
+    session.open_session("GHT", KEY6, "A", "analysis")
+    call = mcp(tool, **ti)
+    session.approve_gate(approved, "tracker_write")
+    d = decide(call, session)
+    other = APPROVE6 if approved == KEY else APPROVE
+    assert not d.allow and other in d.message, d.message
+    session.approve_gate(KEY6 if approved == KEY else KEY, "tracker_write")
+    assert decide(call, session).allow
+
+
+@pytest.mark.parametrize("approved", [KEY, KEY6])
+@pytest.mark.parametrize("tool, extra", [("issue_write", {"method": "create"}), ("create_issue", {})])
+def test_a_create_with_a_parent_needs_the_parents_approval(session, tool, extra, approved):
+    """A create names one existing issue, its parent (#6): the gate checks #6 only. With #5 approved and #6 not, the
+    call is refused naming #6; with #6 approved it passes, whatever #5's state."""
+    session.open_session("GHT", KEY6, "A", "analysis")
+    call = mcp(tool, **REPO, title="Bug", parent_issue_number=6, **extra)
+    session.approve_gate(approved, "tracker_write")
+    d = decide(call, session)
+    if approved == KEY:
+        assert not d.allow and APPROVE6 in d.message and APPROVE not in d.message, d.message
+    else:
+        assert d.allow, d.message
 
 
 @pytest.mark.parametrize("tool", SCOPE)
@@ -305,3 +366,41 @@ def test_database_down_refuses_a_key_write(ght):
     assert decide(mcp("issue_read", method="get", **REPO, issue_number=5), unavailable=True).allow
     assert decide(mcp("issue_write", **REPO, method="create", title="t"), unavailable=True).allow
     assert decide(mcp("create_pull_request", **REPO, title="t", head="b", base="main"), unavailable=True).allow
+
+
+# --- a GitHub server the user named something else -------------------------------------------------------------------
+
+OCTO = {"type": "http", "url": "https://api.githubcopilot.com/mcp/"}
+GHLOCAL = {"type": "stdio", "command": "docker",
+           "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"]}
+
+
+def configure(tmp_path, monkeypatch, servers):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": servers}))
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(plugin_config, "_mcp_servers", REAL_MCP_SERVERS)
+
+
+@pytest.mark.parametrize("name, server", [("octo", OCTO), ("ghlocal", GHLOCAL)])
+def test_a_renamed_github_server_is_recognised_by_its_url_or_image(ght, tmp_path, monkeypatch, name, server):
+    """The server name has no "github" in it: its URL or the docker image in its args recognises it."""
+    configure(tmp_path, monkeypatch, {name: server})
+    call = {"tool_name": f"mcp__{name}__issue_write",
+            "tool_input": {**REPO, "method": "update", "issue_number": 5}}
+    d = decide({**call, **SUB})
+    assert not d.allow and LABEL_DENY in d.message, d.message
+    assert decide({"tool_name": f"mcp__{name}__create_pull_request",
+                   "tool_input": {**REPO, "title": "t", "head": "b", "base": "main"}, **SUB}).allow
+
+
+@pytest.mark.xfail(strict=True, reason="two instances of one server: only the first configured name is recognised "
+                                       "(follow-up)")
+def test_two_renamed_instances_of_the_github_server_are_both_recognised(ght, tmp_path, monkeypatch):
+    configure(tmp_path, monkeypatch, {"octo": OCTO, "ghlocal": GHLOCAL})
+    for name in ("octo", "ghlocal"):
+        call = {"tool_name": f"mcp__{name}__issue_write",
+                "tool_input": {**REPO, "method": "update", "issue_number": 5}}
+        assert not decide({**call, **SUB}).allow, name
