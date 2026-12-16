@@ -27,6 +27,11 @@
 #                                  through a vendor CLI); gate_present is the usual predicate
 #   need_key: true               — a gate_present `bash` rule whose command names no readable key is refused in the
 #                                  main session (without it such a command passes: not a write to a known story)
+#   cli: create                  — for a tracker whose key format parses CLI lines (`cli_keys`, GitHub's): the rule
+#                                  applies only to a line the parser reads as creating an issue
+# When every tracker a `bash` rule names has a key format that parses CLI lines, the parser decides: the rule's
+# patterns are matched also against the line with its quoting removed, a line the parser reads as writing to no issue
+# is outside the rule (any predicate), and a line it cannot read gets need_key's refusal for every profile.
 #
 # If Evisay's database cannot be reached, every call in a gated group (tracker_write, and any
 # tool named by a `require` rule) is blocked; nothing else is affected. No gate state is cached.
@@ -116,18 +121,12 @@ bash_patterns:
   glab_api_issue_create: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=.*projects/[^\s''"/]+/issues(?:$|[\s''"?]))(?:(?=.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:POST)\b)|(?=.*(?<![\w-])(?:-[A-Za-z]*[fF]|--(?:raw-field|field|input|form)\b))(?:(?!.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:GET|HEAD|PUT|PATCH|DELETE)\b)|(?=.*\bglab\b)))'
   # a GraphQL mutation on work items, issues or notes: the issue cannot be read from it
   glab_api_graphql_write: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=.*\bgraphql\b)(?=.*(?i:mutation))(?=.*(?i:workitem|issue|note))'
-  # GitHub's CLI in a GitHub-tracker project, as GitLab's above. Coarse on purpose (no flag grammar): a gh run that
-  # mentions `issue` and then a write verb (or create/new), and gh api writes to `repos/<owner>/<repo>/issues…`
-  # (-X/--method POST|PUT|PATCH|DELETE, or a field or body flag -f, -F, --raw-field, --field, --input without an
-  # explicit GET) or GraphQL mutations naming issues, comments or labels. GitHubKeys.cli_keys reads the line as the
-  # shell would; what it cannot read is refused (need_key). Linear on long input: `\A(?:(?!X).)*X` takes the first gh.
-  gh_issue_write: '(?s)\A(?:(?!\bgh\b).)*\bgh\b(?:(?!\bissue\b).)*\bissue\b.*\b(?:comment|edit|close|reopen|delete|transfer|pin|unpin|lock|unlock|develop)\b'
-  gh_issue_create: '(?s)\A(?:(?!\bgh\b).)*\bgh\b(?:(?!\bissue\b).)*\bissue\b.*\b(?:create|new)\b'
-  gh_api_issue_write: '(?s)\A(?:(?!\bgh\b).)*\bgh\b(?=.*\bapi\b)(?=(?:(?!repos/).)*repos/.*/issues\b)(?:(?=.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:POST|PUT|PATCH|DELETE)\b)|(?=.*(?<![\w-])(?:-[A-Za-z]*[fF]|--(?:raw-field|field|input)\b))(?:(?!.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:GET|HEAD)\b)|(?=.*\bgh\b)))'
-  # a POST to repos/<owner>/<repo>/issues: a create
-  gh_api_issue_create: '(?s)\A(?:(?!\bgh\b).)*\bgh\b(?=.*\bapi\b)(?=.*repos/[^\s''"/]+/[^\s''"/]+/issues(?:$|[\s''"?]))(?:(?=.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:POST)\b)|(?=.*(?<![\w-])(?:-[A-Za-z]*[fF]|--(?:raw-field|field|input)\b))(?:(?!.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:GET|HEAD|PUT|PATCH|DELETE)\b)|(?=.*\bgh\b)))'
-  # a GraphQL mutation on issues, comments or labels: the issue cannot be read from it
-  gh_api_graphql_write: '(?s)\A(?:(?!\bgh\b).)*\bgh\b(?=.*\bapi\b)(?=.*\bgraphql\b)(?=.*(?i:mutation))(?=.*(?i:issue|comment|label|subissue))'
+  # GitHub's CLI in a GitHub-tracker project: any line with the word gh, in any case (the subcommand or the issue may
+  # be hidden: `gh $CMD close 5`, `echo issue close 5 | xargs gh`). The parser decides: these rules are matched also
+  # against a copy of the line with its quoting removed (`g''h iss''ue cl""ose 5`), and GitHubKeys.cli_keys reads the
+  # line as the shell would; a line it reads as writing to no issue is not touched by the rules, what it cannot read
+  # is refused.
+  gh_any: '(?i)\bgh\b'
 
 # Azure Boards and GitLab MCP servers are not gated by the tool globs above: the hook classifies each call from the
 # catalog's tracker map (integrations.tracker_classify). A key write needs the tracker_write gate of each work item
@@ -171,15 +170,17 @@ profiles:
         trackers: [gitlab]
         predicate: deny
         message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
-      # GitHub's CLI, as GitLab's: each issue the line writes to needs its approval; a create goes through bug triage.
-      - bash: [$gh_issue_write, $gh_api_issue_write, $gh_api_graphql_write]
+      # GitHub's CLI: each issue the line writes to needs its approval; a line the parser cannot read is refused; a
+      # create goes through bug triage (`cli: create`: the rule applies only to a line the parser reads as a create).
+      - bash: [$gh_any]
         trackers: [github]
         predicate: gate_present
         gate: tracker_write
         need_key: true
         message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
-      - bash: [$gh_issue_create, $gh_api_issue_create]
+      - bash: [$gh_any]
         trackers: [github]
+        cli: create
         predicate: deny
         message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
 
@@ -190,10 +191,10 @@ profiles:
     deny_bash: [$approve, $gh_write, $az_write, $glab_write, '\b(?:evisay|assay)["'']?\s+pr\s+discussion\b']
 
   _subagent:
-    # in a GitHub-tracker project (the subagent's bound project's tracker): gh issue writes and creates are the main
-    # session's; elsewhere gh is decided as before
+    # in a GitHub-tracker project (the subagent's bound project's tracker): gh issue writes, creates and lines the
+    # parser cannot read are the main session's; reads pass; elsewhere gh is decided as before
     require:
-      - bash: [$gh_issue_write, $gh_issue_create, $gh_api_issue_write, $gh_api_issue_create, $gh_api_graphql_write]
+      - bash: [$gh_any]
         trackers: [github]
         predicate: deny
         message: "Writing to GitHub issues is reserved for the main session: return the request to it."

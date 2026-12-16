@@ -36,7 +36,9 @@ class KeyMatch:
 class KeyFormat(Protocol):
     """A tracker's key format. Optional beyond these: `cli_keys(command, ctx) -> (keys, readable)`, every issue a
     vendor-CLI line writes to and whether the line could be read (([], True): no issue write; ([], False): a write it
-    cannot read). The gate uses it when present and checks each key; without it, `cli_key`'s one key."""
+    cannot read), and `cli_creates(command, ctx) -> bool`, whether the line creates an issue. The gate uses them when
+    present: a rule scoped to trackers whose formats all have `cli_keys` applies only to lines that write to an issue
+    or cannot be read (`cli: create` rules: to creates), and every key is checked; without it, `cli_key`'s one key."""
 
     example: str  # what a key looks like, for messages
 

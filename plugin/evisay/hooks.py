@@ -270,19 +270,85 @@ def _bash_matches(pattern: str, forms: tuple[str, ...]) -> bool:
     return any(re.search(pattern, form) for form in forms)
 
 
-def _rule_applies(rule: dict, names: list[str], tool: str, command: str, ttype: Callable[[], str | None]) -> str | None:
-    """How a require rule applies to this call: "tools", "bash", or None. A rule with `trackers` applies only when the
-    active project's tracker type is listed."""
+@functools.lru_cache(maxsize=16)
+def _parser_forms(command: str) -> tuple[str, ...]:
+    """_command_forms and a copy with every word's shell quoting removed (`iss''ue`, `cl"o"se`, `c\\lose` -> `close`),
+    for the rules whose commands a key format's parser reads (`cli_keys`): their coarse patterns must see the words
+    however they are quoted, and the parser then decides. Other rules never see this copy."""
+    forms = _command_forms(command)
+    try:
+        from evisay.shell_forms import join_continuations, unquote
+
+        bare = unquote(join_continuations(command))
+    except Exception:  # noqa: BLE001
+        return forms
+    return forms if bare in forms else (*forms, bare)
+
+
+def _parser_formats(trackers: list[str]) -> dict | None:
+    """{tracker type: key format} when every tracker a rule names has a format that reads CLI lines (`cli_keys`);
+    else None (the rule is decided by its patterns and `cli_key`, as before)."""
+    if not trackers:
+        return None
+    try:
+        from evisay import trackers as registry
+
+        formats = {t: registry.get(t).keys for t in trackers}
+    except Exception:  # noqa: BLE001
+        return None
+    return formats if all(callable(getattr(f, "cli_keys", None)) for f in formats.values()) else None
+
+
+def _cli_read(fmt: Any, command: str, svc_box: list) -> tuple[list[str], bool, bool]:
+    """(keys, readable, creates) of a command read by a format with `cli_keys` (and optionally `cli_creates`); a
+    parser that fails reads nothing."""
+    try:
+        ctx = _cli_context(svc_box[0] if svc_box else None)
+        keys, readable = fmt.cli_keys(command, ctx)
+        creates = fmt.cli_creates(command, ctx) if callable(getattr(fmt, "cli_creates", None)) else False
+        return [str(k) for k in keys], bool(readable), bool(creates)
+    except Exception:  # noqa: BLE001
+        return [], False, False
+
+
+def _rule_applies(rule: dict, names: list[str], tool: str, command: str, ttype: Callable[[], str | None],
+                  ttype_cache: list, svc_box: list) -> tuple[str | None, tuple | None, bool]:
+    """How a require rule applies to this call: (via, parsed, refused). via is "tools", "bash" or None; parsed is
+    what the tracker's parser read in the command, for a bash rule whose trackers all have one; refused is True when
+    the rule names trackers, matched, and the tracker type cannot be read (the caller refuses with the reason).
+    A rule with `trackers` applies only when the active project's tracker type is listed. A bash rule read by a parser
+    applies only to a line that writes to an issue or cannot be read (readable with no keys: a read); with
+    `cli: create`, only to a line that creates an issue. When the type cannot be read, a line such a parser reads as a
+    read is not refused."""
+    trackers = [str(t) for t in rule.get("trackers") or []]
+    formats = _parser_formats(trackers) if tool in SHELL_TOOLS else None
     if _matches(names, rule.get("tools") or []):
         via = "tools"
-    elif tool in SHELL_TOOLS and any(_bash_matches(p, _command_forms(command)) for p in rule.get("bash") or []):
+    elif tool in SHELL_TOOLS and any(_bash_matches(p, _parser_forms(command) if formats else _command_forms(command))
+                                     for p in rule.get("bash") or []):
         via = "bash"
     else:
-        return None
-    trackers = rule.get("trackers")
-    if trackers and ttype() not in [str(t) for t in trackers]:
-        return None
-    return via
+        return None, None, False
+    if not trackers:
+        return via, None, False
+    current = ttype()
+    if ttype_cache and ttype_cache[0][1]:
+        if via == "bash" and formats:
+            reads = [_cli_read(f, command, svc_box) for f in formats.values()]
+            if all(readable and not keys and not creates for keys, readable, creates in reads):
+                return None, None, False  # a read in every tracker the rule names
+        return None, None, True
+    if current not in trackers:
+        return None, None, False
+    if via != "bash" or not formats:
+        return via, None, False
+    parsed = _cli_read(formats[current], command, svc_box)
+    keys, readable, creates = parsed
+    if rule.get("cli") == "create":
+        return (via, parsed, False) if creates else (None, None, False)
+    if readable and not keys:
+        return None, None, False  # writes to no issue
+    return via, parsed, False
 
 
 def _cli_key(command: str, svc: Any) -> str | None:
@@ -809,14 +875,16 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
 
     command = str(_tool_input(payload).get("command") or "") if tool in SHELL_TOOLS else ""
     applicable = []
+    unknown_tracker = False
     for r in rules["require"]:
-        via = _rule_applies(r, names, tool, command, ttype)
+        via, parsed, refused = _rule_applies(r, names, tool, command, ttype, ttype_cache, svc_box)
+        unknown_tracker = unknown_tracker or refused
         if via:
-            applicable.append((r, via))
-    for r, _via in applicable:
+            applicable.append((r, via, parsed))
+    for r, _via, _parsed in applicable:
         if r.get("predicate") == "deny":  # always refused, before any backend call
             return deny(str(r.get("message") or "this call is not allowed"))
-    if ttype_cache and ttype_cache[0][1]:  # a tracker-scoped rule matched but the tracker could not be read
+    if unknown_tracker:  # a tracker-scoped rule matched but the tracker could not be read
         return deny(ttype_cache[0][1])
     if not applicable:
         _log_implicit_phase(payload, context, rail_factory or backend_factory)
@@ -826,19 +894,26 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
     except Exception as exc:  # no venv, missing deps, database down: fail closed for gated calls only
         reason = getattr(exc, "message", None) or str(exc) or type(exc).__name__
         return deny(SETUP_MSG.format(reason=reason))
-    tool_key = issue_key(payload) if any(v == "tools" for _r, v in applicable) else None
+    tool_key = issue_key(payload) if any(v == "tools" for _r, v, _p in applicable) else None
     project = None
     if profile != "main":  # a subagent's own item and project, from its agent run binding
         project = (context or {}).get("project")
-    for rule, via in applicable:
+    for rule, via, parsed in applicable:
         if rule.get("predicate") != "gate_present":
             return deny(f"policy names unknown predicate '{rule.get('predicate')}'")
         if via == "tools":
             keys, readable = ([tool_key] if tool_key else []), True
+        elif parsed is not None:  # read by the tracker's parser while deciding whether the rule applies
+            keys, readable = list(parsed[0]), parsed[1]
         else:  # a bash rule checks the gate of every issue the command writes to
             keys, readable = _cli_keys(command, svc)
-        if not readable:
-            keys = []
+        if not readable:  # never a subagent's own item in place of what the command really writes to
+            if via == "bash" and rule.get("need_key"):
+                return deny(NEED_KEY_MSG)
+            if profile == "main":
+                continue
+            return deny(str(rule.get("message") or f"gate {rule.get('gate')} required").replace(
+                "{key}", "<STORY-KEY>") + " (the command could not be read)")
         if profile != "main" and not keys:
             item = (context or {}).get("item")
             keys = [item] if item else []

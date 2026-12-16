@@ -12,9 +12,9 @@ it was asked about: a gated write shows as `gate <keys>`.
     git worktree remove <scratch>/main-copy
 
 It prints, per column, the decisions counted on each side and every line decided differently; then, for the GitHub
-project's main session, the corpus sections checked against what they must get: `read` lines that are refused (known
-over-matches), `write` lines that are not gated and `refuse` lines that pass (both: failing open). Exit status 1 when a
-Jira column differs or a line fails open.
+project, the corpus sections checked against what they must get: `read` lines that are refused (known over-matches),
+`write` lines the main session does not gate on exactly their listed keys, `write`/`refuse` lines a subagent may run
+and `refuse` lines that pass. Exit status 1 when a Jira column differs or a write or refuse line is misread.
 """
 from __future__ import annotations
 
@@ -35,14 +35,21 @@ WHO = ("main", "subagent", "tech-analyst")
 NEED_KEY = "could not read which issue this command writes to"
 
 
-def read_corpus(path: Path) -> list[tuple[str, str]]:
-    """(section kind, command) of each corpus line; `{NL}` is a newline inside the command."""
+SEP = "  ==> "
+
+
+def read_corpus(path: Path) -> list[tuple[str, str, str]]:
+    """(section kind, command, expected keys) of each corpus line; `{NL}` is a newline inside the command; a `write`
+    line ends with `  ==> <keys>` (comma-separated, in the order the parser reads them)."""
     kind, out = "read", []
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("# section:"):
             kind = line[len("# section:"):].split()[0]
         elif line.strip() and not line.startswith("#"):
-            out.append((kind, line.replace("{NL}", "\n")))
+            command, _, keys = line.partition(SEP)
+            if kind == "write" and not keys:
+                raise SystemExit(f"write line without expected keys: {line!r}")
+            out.append((kind, command.replace("{NL}", "\n"), keys.strip()))
     return out
 
 
@@ -92,7 +99,7 @@ def decide_all(corpus: Path) -> dict:
         active.remember("ACME", tracker, "o/r" if tracker == "github" else None)
         for who in WHO:
             column = decisions.setdefault(f"{tracker}/{who}", [])
-            for _kind, command in read_corpus(corpus):
+            for _kind, command, _keys in read_corpus(corpus):
                 svc = StandIn()
                 payload = {"tool_name": "Bash", "tool_input": {"command": command}, **payloads[who]}
                 column.append(classify(hooks.pre_tool_use(payload, policy, lambda: svc), svc.asked))
@@ -132,7 +139,7 @@ def main() -> int:
     print(f"{len(corpus)} command lines; before = {args.main}, after = {PLUGIN}\n")
     failed = False
     for column in before:
-        diffs = [(cmd, b, a) for (_k, cmd), b, a in zip(corpus, before[column], after[column]) if b != a]
+        diffs = [(cmd, b, a) for (_k, cmd, _e), b, a in zip(corpus, before[column], after[column]) if b != a]
         print(f"== {column}: {len(diffs)} lines decided differently")
         for side, decisions in (("before", before[column]), ("after", after[column])):
             counts = Counter(bucket(d) for d in decisions)
@@ -145,32 +152,33 @@ def main() -> int:
     gh_main = after["github/main"]
     if args.all:
         print("== every line, GitHub project: kind | main | subagent | tech-analyst")
-        for i, (kind, cmd) in enumerate(corpus):
+        for i, (kind, cmd, _e) in enumerate(corpus):
             print(f"   {kind:6} {cmd!r}: {gh_main[i]} | {after['github/subagent'][i]} | "
                   f"{after['github/tech-analyst'][i]}")
         print()
-    checks = {
-        "read lines refused (known over-matches)": [(c, d) for (k, c), d in zip(corpus, gh_main)
-                                                    if k == "read" and d.startswith("refuse")],
-        "write lines not gated (FAILING OPEN)": [(c, d) for (k, c), d in zip(corpus, gh_main)
-                                                 if k == "write" and not d.startswith(("gate ", "refuse"))],
-        "write lines refused rather than gated": [(c, d) for (k, c), d in zip(corpus, gh_main)
-                                                  if k == "write" and d.startswith("refuse")],
-        "refuse lines that pass (FAILING OPEN)": [(c, d) for (k, c), d in zip(corpus, gh_main)
-                                                  if k == "refuse" and not d.startswith("refuse")],
+    rows = list(zip(corpus, gh_main, after["github/subagent"]))
+    checks = {  # title: (rows, a failure when not empty)
+        "github/main, read lines refused (known over-matches)": (
+            [(c, m) for (k, c, _e), m, _s in rows if k == "read" and m.startswith("refuse")], False),
+        "github/subagent, read lines refused (known over-matches)": (
+            [(c, s) for (k, c, _e), _m, s in rows if k == "read" and s.startswith("refuse")], False),
+        "github/main, write lines not gated on exactly their keys (FAILING OPEN or misread)": (
+            [(c, f"{m} (expected gate {e})") for (k, c, e), m, _s in rows if k == "write" and m != f"gate {e}"],
+            True),
+        "github/main, refuse lines that pass (FAILING OPEN)": (
+            [(c, m) for (k, c, _e), m, _s in rows if k == "refuse" and not m.startswith("refuse")], True),
+        "github/subagent, write or refuse lines that pass (FAILING OPEN)": (
+            [(c, s) for (k, c, _e), _m, s in rows if k in ("write", "refuse") and not s.startswith("refuse")], True),
     }
-    for title, rows in checks.items():
-        print(f"== github/main, {title}: {len(rows)}")
-        for cmd, d in rows:
+    for title, (found, fatal) in checks.items():
+        print(f"== {title}: {len(found)}")
+        for cmd, d in found:
             print(f"   {cmd!r}: {d}")
-        if "FAILING OPEN" in title and rows:
-            failed = True
-    sub = [(c, d) for (k, c), d in zip(corpus, after["github/subagent"]) if k in ("write", "refuse")
-           and not d.startswith("refuse")]
-    print(f"== github/subagent, write or refuse lines that pass (FAILING OPEN): {len(sub)}")
-    for cmd, d in sub:
-        print(f"   {cmd!r}: {d}")
-    return 1 if failed or sub else 0
+        failed = failed or (fatal and bool(found))
+    refused = Counter(m for (k, _c, _e), m, _s in rows if k == "refuse")
+    print("== github/main, how the refuse lines are refused: " + "; ".join(f"{k} {v}" for k, v in
+                                                                         sorted(refused.items())))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
