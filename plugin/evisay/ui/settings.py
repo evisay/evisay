@@ -10,16 +10,20 @@ import copy
 import re
 
 from evisay import apps as apps_mod
-from evisay import config, env_rules, integrations, secrets, trackers
+from evisay import config, env_rules, integrations, secrets, setting_checks, trackers
+from evisay.cli._common import set_dotted
 from evisay.service.credentials import DEFAULT_FIELDS
 from evisay.tm import settings as tm_settings
 from evisay.errors import Invalid, NotFound
-from evisay.service.exploration import EXPLORATION_FLAGS, origin_of
+from evisay.service.exploration import EXPLORATION_FLAGS, PROJECT_ACTION_POLICIES, SAFETY_DEFAULTS, SLOW_DEFAULTS, \
+    origin_of
 
 ENV_NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 TRACKER_FIELDS = ("base_url", "project", "default_repo", "email")
 TRACKER_ACCESS = ("api", "mcp")
 AGENTS = ("tech-analyst", "explorer", "test-reviewer", "test-executor")
+EVIDENCE_DEFAULTS = {"video": "failures", "steps": "light"}  # service.runs reads evidence.video with this default
+EXPLORATION_KEYS = (*SAFETY_DEFAULTS, *SLOW_DEFAULTS, "allowed_origins")
 MACHINE_SETTINGS = ("browser_driver", "user.name", "user.email", "ui.base_url",
                     *(f"agents.{a}.{x}" for a in AGENTS for x in ("model", "effort")))
 
@@ -118,7 +122,36 @@ def show(svc, project: str) -> dict:
                             "driver_names": dict(apps_mod.DRIVER_NAMES)},
             "rule_choices": {"when": list(env_rules.WHEN), "kinds": list(env_rules.KINDS)},
             "login_types": {t: list(f) for t, f in DEFAULT_FIELDS.items()},
-            "secrets": rows, "machine": _machine_view(), "exploration_flags": list(EXPLORATION_FLAGS)}
+            "secrets": rows, "machine": _machine_view(), "exploration_flags": list(EXPLORATION_FLAGS),
+            "setup": setup_view(svc, project), **_simple_sections(settings)}
+
+
+def setup_view(svc, project: str | None) -> dict:
+    """The Setup overview: `evisay setup check`'s steps for this project, hints without their CLI commands."""
+    from evisay import setup_status
+
+    out = setup_status.check(lambda: svc, project=project, cached=True)
+    return {"steps": [{**s, "hint": setup_status.plain(s["hint"])} for s in out["steps"]],
+            "notices": out["notices"], "hints": {s["id"]: s["hint"] for s in out["steps"] if s["hint"]}}
+
+
+def _simple_sections(settings: dict) -> dict:
+    from evisay import agent_models
+
+    code = settings.get("code") or {}
+    return {"roles": settings.get("roles") or {},
+            "exploration": {"values": {k: v for k, v in (settings.get("exploration") or {}).items()
+                                       if k in EXPLORATION_KEYS},
+                            "defaults": {**SAFETY_DEFAULTS, **SLOW_DEFAULTS},
+                            "action_policies": list(PROJECT_ACTION_POLICIES)},
+            "evidence": {"values": settings.get("evidence") or {}, "defaults": dict(EVIDENCE_DEFAULTS),
+                         "choices": {k: list(v) for k, v in setting_checks.EVIDENCE.items()}},
+            "code": {"repos": code.get("repos") or {}, "automation_repo": (settings.get("automation") or {}).get("repo"),
+                     "hosts": list(setting_checks.CODE_HOSTS)},
+            "agents": {"values": settings.get("agents") or {},
+                       "choices": {"agents": list(AGENTS), "models": list(agent_models.MODELS),
+                                   "efforts": list(agent_models.EFFORTS)}},
+            "browser_driver": settings.get("browser_driver")}
 
 
 def _int(b: dict, name: str) -> int:
@@ -420,3 +453,88 @@ def add_login(svc, b: dict, project: str) -> dict:
 def remove_login(svc, b: dict, project: str) -> dict:
     svc.remove_credential(project, _str(b, "alias"))
     return {"removed": _str(b, "alias")}
+
+
+def _set(svc, b: dict, project: str, changes: dict) -> dict:
+    """Write dotted project settings (None removes one), each through the CLI's check, as one new version."""
+    current = svc.get_project(project).settings or {}
+    settings = copy.deepcopy(current)
+    for path, value in changes.items():
+        value = setting_checks.check(path, value, settings)
+        set_dotted(settings, path, value)
+    _drop_empty(settings, {p.split(".", 1)[0] for p in changes})
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
+def _drop_empty(settings: dict, sections: set) -> None:
+    for name in sections:
+        node = settings.get(name)
+        if isinstance(node, dict):
+            for key in [k for k, v in node.items() if v == {}]:
+                del node[key]
+            if not node:
+                del settings[name]
+
+
+def _opt(b: dict, name: str) -> str | None:
+    return _str(b, name) or None
+
+
+def save_role(svc, b: dict, project: str) -> dict:
+    name = _str(b, "name")
+    if not name:
+        raise Invalid("give the role's name")
+    return _set(svc, b, project, {f"roles.{name}": {k: v for k, v in (("description", _str(b, "description")),
+                                                                       ("login_url", _opt(b, "login_url"))) if v}})
+
+
+def remove_role(svc, b: dict, project: str) -> dict:
+    name = _str(b, "name")
+    if name not in (svc.get_project(project).settings or {}).get("roles", {}):
+        raise NotFound(f"the project has no role {name}")
+    return _set(svc, b, project, {f"roles.{name}": None})
+
+
+def save_exploration(svc, b: dict, project: str) -> dict:
+    values = b.get("values")
+    if not isinstance(values, dict) or not values:
+        raise Invalid("values must be a mapping of exploration settings")
+    unknown = [k for k in values if k not in EXPLORATION_KEYS]
+    if unknown:
+        raise Invalid(f"not an exploration setting: {', '.join(unknown)}; known: {', '.join(EXPLORATION_KEYS)}")
+    return _set(svc, b, project, {f"exploration.{k}": v for k, v in values.items()})
+
+
+def save_evidence(svc, b: dict, project: str) -> dict:
+    return _set(svc, b, project, {f"evidence.{k}": _opt(b, k) for k in setting_checks.EVIDENCE if k in b})
+
+
+def save_code_repo(svc, b: dict, project: str) -> dict:
+    name = _str(b, "name")
+    if not name:
+        raise Invalid("give the repo's name")
+    entry = {k: _opt(b, k) for k in setting_checks.REPO_FIELDS}
+    return _set(svc, b, project, {f"code.repos.{name}": {k: v for k, v in entry.items() if v}})
+
+
+def remove_code_repo(svc, b: dict, project: str) -> dict:
+    name = _str(b, "name")
+    if name not in ((svc.get_project(project).settings or {}).get("code") or {}).get("repos", {}):
+        raise NotFound(f"the project has no code repo {name}")
+    return _set(svc, b, project, {f"code.repos.{name}": None})
+
+
+def save_automation_repo(svc, b: dict, project: str) -> dict:
+    return _set(svc, b, project, {"automation.repo": _opt(b, "repo")})
+
+
+def save_agent_defaults(svc, b: dict, project: str) -> dict:
+    agent = _str(b, "agent")
+    if agent not in AGENTS:
+        raise Invalid(f"agent must be one of {list(AGENTS)}")
+    return _set(svc, b, project, {f"agents.{agent}.model": _opt(b, "model"),
+                                  f"agents.{agent}.effort": _opt(b, "effort")})
+
+
+def save_browser_driver(svc, b: dict, project: str) -> dict:
+    return _set(svc, b, project, {"browser_driver": _opt(b, "driver")})

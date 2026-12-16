@@ -38,6 +38,22 @@ def plain(hint: str | None) -> str | None:
     return _COMMAND.split(hint, 1)[0].rstrip(" :,")
 
 
+_AVAILABLE: dict[str, tuple[float, bool]] = {}
+AVAILABLE_SECONDS = 60  # the Settings page asks after every save; playwright-cli --version is slow
+
+
+def _cached_available(driver):
+    """_driver_available, remembered for a minute: for the Settings page, which asks after every save."""
+    import time
+
+    hit = _AVAILABLE.get(driver)
+    if hit and time.monotonic() - hit[0] < AVAILABLE_SECONDS:
+        return hit[1]
+    found = _driver_available(driver)
+    _AVAILABLE[driver] = (time.monotonic(), found)
+    return found
+
+
 def _driver_available(driver):
     if driver == "flaui":
         from evisay import winui
@@ -93,12 +109,15 @@ class _Hints:
         self.by_step.setdefault(step, []).append(hint)
 
 
-def check(backend=None) -> dict:
+def check(backend=None, project: str | None = None, cached: bool = False) -> dict:
+    """`project`: the project to check instead of the active one (the Settings page of that project); `cached`: driver
+    availability may be up to a minute old."""
+    available = _cached_available if cached else _driver_available
     if backend is None:
         from evisay.cli._common import backend
     cfg = config.load()
     out = {"python": sys.version.split()[0], "platform": _platform(), "venv": paths.venv_dir().is_dir(),
-           "database": "ok", "project": cfg.get("active_project"), "tracker": "not_configured",
+           "database": "ok", "project": project or cfg.get("active_project"), "tracker": "not_configured",
            "browser_driver": cfg.get("browser_driver"), "driver_available": False, "hints": []}
     hints = _Hints(out)
     # the interpreter's own build, not platform.machine(): under x64 emulation that names the hardware (ARM64)
@@ -142,7 +161,7 @@ def check(backend=None) -> dict:
         for name, entry in apps.apps_of(settings).items():
             driver = apps.effective_driver(cfg, settings, name)
             out["apps"].append({"name": name, "kind": entry["kind"], "driver": driver,
-                                "driver_available": bool(driver) and _driver_available(driver),
+                                "driver_available": bool(driver) and available(driver),
                                 "machines": {e: config.machine_for(out["project"], e, name)
                                              for e in sorted((settings or {}).get("environments") or {})}})
             if entry["kind"] == "desktop" and not driver:
@@ -212,7 +231,7 @@ def check(backend=None) -> dict:
                                     "evisay project set KEY browser_driver mcp|cli or evisay config set "
                                     "browser_driver mcp|cli")
     else:
-        out["driver_available"] = _driver_available(out["browser_driver"])
+        out["driver_available"] = available(out["browser_driver"])
         if not out["driver_available"]:
             hints.add("browser_driver", "mcp: install the Playwright plugin in Claude Code (/plugin install "
                                         "playwright)" if out["browser_driver"] == "mcp" else
