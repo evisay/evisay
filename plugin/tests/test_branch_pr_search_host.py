@@ -1,5 +1,6 @@
 import dataclasses
 import functools
+import os
 
 import httpx
 import pytest
@@ -122,7 +123,7 @@ def test_gh_pr_list_gets_the_enterprise_host(monkeypatch):
     calls = _gh_recorder(monkeypatch)
     github_host.GitHubHost(None, api="https://ghe.example/api/v3", gh="/usr/bin/gh").search_pull_requests("acme/web", "x")
     assert calls[0]["env"]["GH_HOST"] == "ghe.example"
-    assert calls[0]["env"]["PATH"] == __import__("os").environ["PATH"]  # the rest of the environment is kept
+    assert calls[0]["env"]["PATH"] == os.environ["PATH"]  # the rest of the environment is kept
 
 
 def test_gh_pr_list_on_github_com_has_no_gh_host(monkeypatch):

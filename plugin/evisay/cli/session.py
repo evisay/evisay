@@ -91,7 +91,7 @@ def cancel(args):
          args=[arg("key"), arg("gate"), PROJECT_ARG, arg("--note")])
 def approve(args):
     return {"gate": backend().approve_gate(args.key, args.gate, args.note, _project_opt(args),
-                                                  kind="story").to_dict()}
+                                           kind="story").to_dict()}
 
 
 @command("gate", "status", help="Approved gates for a session", args=[arg("key"), PROJECT_ARG])
