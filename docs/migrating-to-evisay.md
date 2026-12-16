@@ -21,7 +21,9 @@ with it stays.
    /plugin install evisay@evisay
    ```
 
-3. Start a new session and check it works: ask it to show your project, or run `evisay project show` in a terminal.
+3. Start a new session (not one that was open during the install) and check it works: it opens with
+   "Evisay: project …". The `evisay` terminal command is written by the first session Evisay starts, so open a new
+   terminal window after it and run `evisay project show`.
 4. Remove the old plugin and its marketplace:
 
    ```
@@ -34,7 +36,8 @@ To go back at any point before step 4, disable `evisay@evisay` and re-enable ass
 ## In a terminal
 
 The command is now `evisay`. Evisay writes `~/.local/bin/evisay` at the first session start (on Windows,
-`evisay.cmd`), and the old `assay` command it wrote becomes a short note that says to use `evisay`.
+`evisay.cmd`). The old `assay` command keeps working while Assay is installed; once it is uninstalled, the next
+session turns it into a short note that says to use `evisay`.
 
 ## The data folder
 
