@@ -52,6 +52,7 @@ export function ApprovalsPage({ project }) {
   const pick = (id) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
   const pickAll = () => setPicked((now) => (allPicked ? now.filter((id) => !choices.some((c) => c.id === id))
                                                       : [...new Set([...now, ...choices.map((c) => c.id)])]));
+  const selectAll = () => setPicked((now) => [...new Set([...now, ...choices.map((c) => c.id)])]);
   const box = (id, label) => html`<input type="checkbox" aria-label=${`Select ${label}`} checked=${picked.includes(id)}
                                          onChange=${() => pick(id)} />`;
   const onlySuggestions = chosen.length > 0 && chosen.every((c) => c.item.kind === "suggestion");
@@ -136,21 +137,26 @@ export function ApprovalsPage({ project }) {
     <div class="filters">
       <${SearchBox} label="Search approvals" placeholder="Search keys, titles, text and authors…" value=${typed}
         onInput=${setTyped} />
-      ${choices.length ? html`<label class="filter"><input type="checkbox" aria-label="Select all shown"
-        checked=${allPicked} onChange=${pickAll} /> Select all shown</label>` : null}
     </div>
-    ${chosen.length ? html`<div class="bulkbar"><b>${chosen.length} selected</b>
-      <button type="button" class="btn primary" disabled=${busy} onClick=${decideMany(false)}>Approve selected (${chosen.length})</button>
-      ${onlySuggestions ? html`<button type="button" class="btn" disabled=${busy}
-        onClick=${decideMany(true)}>Dismiss selected (${chosen.length})</button>` : null}
-      <button type="button" class="btn small" onClick=${() => setPicked([])}>Clear</button>
-      <span class="muted small">tests are approved; knowledge and areas confirmed; suggestions accepted</span></div>` : null}
-    <${BatchResult} result=${result} label=${(x) => (result.names[`${x.item.kind}:${x.item.ref}`] || x.item.ref)} />
     <div class="seg" role="group" aria-label="Show">
       ${KINDS.map(([id, label]) => html`<button type="button" key=${id} aria-pressed=${kind === id}
           class=${"btn small" + (kind === id ? " on" : "")} onClick=${() => setKind(id)}>${label} ${counts[id]}</button>`)}
     </div>
-    <table class="tbl approvals"><tbody>
+    ${choices.length ? html`<div class="bulkbar"><b>${chosen.length} selected</b>
+      <button type="button" class="btn small" disabled=${allPicked} onClick=${selectAll}>Select all ${choices.length}</button>
+      <button type="button" class="btn small" disabled=${!chosen.length} onClick=${() => setPicked([])}>Clear</button>
+      <button type="button" class="btn primary" disabled=${busy || !chosen.length}
+        onClick=${decideMany(false)}>Approve selected (${chosen.length})</button>
+      ${onlySuggestions ? html`<button type="button" class="btn" disabled=${busy}
+        onClick=${decideMany(true)}>Dismiss selected (${chosen.length})</button>` : null}
+      <span class="muted small">tests are approved; knowledge and areas confirmed; suggestions accepted · questions are
+        answered one by one</span></div>` : null}
+    <${BatchResult} result=${result} label=${(x) => (result.names[`${x.item.kind}:${x.item.ref}`] || x.item.ref)} />
+    <table class="tbl approvals">
+      ${choices.length ? html`<thead><tr><th class="pick"><input type="checkbox" aria-label="Select all shown"
+        checked=${allPicked} onChange=${pickAll} /></th><th colspan="3" class="muted small">select all shown</th></tr></thead>`
+        : null}
+      <tbody>
       ${show("tests") ? tests.map((t) => html`<tr key=${"t" + t.key}>
         <td class="pick">${box("t" + t.key, t.key)}</td>
         <td><span class="pill">test</span></td>

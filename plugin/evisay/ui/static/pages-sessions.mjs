@@ -79,6 +79,8 @@ export function SessionsPage({ project }) {
   const openShown = shown.rows.filter(open).map((s) => s.key);
   const keys = picked.filter((k) => found.some((s) => s.key === k)); // a ticked row the search hides is not acted on
   const allPicked = openShown.length > 0 && openShown.every((k) => keys.includes(k));
+  const openFound = found.filter(open).map((s) => s.key);
+  const add = (more) => setPicked((now) => [...new Set([...now, ...more])]);
   const pick = (k) => setPicked((now) => (now.includes(k) ? now.filter((x) => x !== k) : [...now, k]));
   const pickAll = () => setPicked((now) => (allPicked ? now.filter((k) => !openShown.includes(k))
                                                       : [...new Set([...now, ...openShown])]));
@@ -106,10 +108,17 @@ export function SessionsPage({ project }) {
       <label>Person <select aria-label="Person" value=${person} onChange=${(e) => setPerson(e.target.value)}>
         <option value="">Anyone</option>${names.map((n) => html`<option key=${n} value=${n}>${n}</option>`)}</select></label>
     </div>
-    ${keys.length ? html`<div class="bulkbar"><b>${keys.length} selected</b>
-      <button type="button" class="btn" disabled=${busy} onClick=${closeMany(false)}>Close selected (${keys.length})</button>
-      <button type="button" class="btn" disabled=${busy} onClick=${closeMany(true)}>Cancel selected (${keys.length})</button>
-      <button type="button" class="btn small" onClick=${() => setPicked([])}>Clear</button></div>` : null}
+    ${openFound.length ? html`<div class="bulkbar"><b>${keys.length} selected</b>
+      <button type="button" class="btn small" disabled=${allPicked}
+        onClick=${() => add(openShown)}>Select this page (${openShown.length})</button>
+      ${openFound.length > openShown.length ? html`<button type="button" class="btn small"
+        disabled=${openFound.every((k) => keys.includes(k))}
+        onClick=${() => add(openFound)}>Select all ${openFound.length} matching</button>` : null}
+      <button type="button" class="btn small" disabled=${!keys.length} onClick=${() => setPicked([])}>Clear</button>
+      <button type="button" class="btn" disabled=${busy || !keys.length}
+        onClick=${closeMany(false)}>Close selected (${keys.length})</button>
+      <button type="button" class="btn" disabled=${busy || !keys.length}
+        onClick=${closeMany(true)}>Cancel selected (${keys.length})</button></div>` : null}
     <${BatchResult} result=${result} label=${(s) => s.key} />
     ${on.length ? html`<${Loading} state=${state}>${found.length ? html`<table class="rows">
       <thead><tr><th class="pick">${openShown.length ? html`<input type="checkbox" aria-label="Select all shown"

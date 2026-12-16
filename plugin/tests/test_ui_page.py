@@ -2185,10 +2185,17 @@ def test_sessions_list_pages_searches_and_closes_many(seeded, svc):
         {"hash": "#/p/ACME/sessions", "actions": [{"type": ["Search sessions", "acme-123"]}, {"wait": 50}]},
         {"hash": "#/p/ACME"},
         {"hash": "#/p/ACME/sessions", "actions": [
+            {"click": "Select this page (50)"}, {"wait": 50}, {"click": "Select all 55 matching"}, {"wait": 50},
+            {"click": "Clear"}, {"wait": 50}]},
+        {"hash": "#/p/ACME"},
+        {"hash": "#/p/ACME/sessions", "actions": [
             {"check": f"Select {newest}"}, {"check": f"Select {second}"}, {"wait": 50},
             {"click": "Close selected (2)"}, {"wait": 50}, {"click": "Close 2 sessions"}, {"wait": 100}]},
     ], canned={"POST /api/p/ACME/sessions/close-many": done})
-    first, _, search, _, bulk = result["steps"]
+    first, _, search, _, picking, _, bulk = result["steps"]
+    assert "0 selected" in picking["text"] and "Close selected (0)" in picking["disabled"]
+    assert "50 selected" in picking["acted"][1] and "55 selected" in picking["acted"][3]
+    assert "0 selected" in picking["acted"][5]
     oldest = f"{made[0].key}story"  # the key cell runs into the subject cell in the page text
     assert "1–50 of 55" in first["text"] and newest in first["text"] and oldest not in first["text"]
     assert "51–55 of 55" in first["acted"][1] and oldest in first["acted"][1]
@@ -2212,11 +2219,13 @@ def test_approvals_search_and_decide_many(seeded, svc):
                          "reason": "changed meanwhile"}]}
     result = _render(seeded, [
         {"hash": "#/p/ACME/approvals", "actions": [
-            {"type": ["Search approvals", "price"]}, {"wait": 50}, {"check": "Select all shown"}, {"wait": 50},
+            {"type": ["Search approvals", "price"]}, {"wait": 50}, {"click": "Select all 2"}, {"wait": 50},
             {"click": "Approve selected (2)"}, {"wait": 150}, {"click": "Approve anyway"}, {"wait": 150}]},
     ], canned={"POST /api/p/ACME/approvals/decide": done})
     (page,) = result["steps"]
     assert "Is zero a price?" in page["text"] and "Select Is zero a price?" not in json.dumps(page)
+    assert "0 selected" in page["text"] and "Select all 4" in page["text"]  # 2 tests, 1 knowledge, 1 area
+    assert "Select all 2" in page["acted"][1]  # the search narrows what "all" means
     narrowed = page["acted"][1]
     assert "Price must be above zero" in narrowed and "Prices" in narrowed and "Cart total" not in narrowed
     assert "Is zero a price?" in narrowed  # the question matches the search; it just cannot be ticked
