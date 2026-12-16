@@ -713,6 +713,22 @@ declare -x "$n"=a/b; gh issue close 6
 printf -v "$v" %s x; gh pr list
 read $v <<< x; gh pr list
 
+# section: refuse  (closing patch: $' or $" disqualifies a body; ${NAME:=…} of a risky name)
+git commit -m "$(cat <<'EOF'{NL}a $'\'' )"{NL}gh issue close 6{NL}echo '{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}don$'\''t )"{NL}gh issue close 6{NL}it's{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}x $'a\'b' )"{NL}gh issue close 6{NL}'{NL}EOF{NL})"
+gh pr create --body "$(cat <<'EOF'{NL}a $'\'' )"{NL}gh issue close 6{NL}echo '{NL}EOF{NL})"
+git commit -m "$(cat <<"EOF"{NL}a $'\'' )"{NL}gh issue close 6{NL}echo '{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\'' ) "{NL}gh issue close 6{NL}x='{NL}EOF{NL})"
+: ${PATH::=$PWD/k3:$PATH}; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+: ${GH_REPO:=a/b}; gh issue close 6
+: ${GH_REPO=a/b}; gh issue close 6
+
+# section: read  (closing patch: risky names only read)
+echo ${PATH}; gh issue view 5
+echo ${PATH:-x}; gh issue view 5
+echo ${PATH#x}; gh issue view 5
+
 # section: read  (review round 5)
 export FOO="$BAR"; gh pr list
 read -r line <<< x; gh pr list

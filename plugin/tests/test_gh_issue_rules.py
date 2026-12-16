@@ -521,6 +521,21 @@ ROUND_5 = [
     ("export FOO=\"$BAR\"; gh pr list", [], True),
     ("read -r line <<< x; gh pr list", [], True),
     ("printf -v out %s x; gh issue close 6", ["o/r#6"], True),
+    # closing patch: $' or $" disqualifies a literal body wherever the model ends the substitution
+    ("git commit -m " + _open("a $'\\'' )\"\ngh issue close 6\necho '\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("don$'\\''t )\"\ngh issue close 6\nit's\nEOF\n)\""), [], False),
+    ("git commit -m " + _open("x $'a\\'b' )\"\ngh issue close 6\n'\nEOF\n)\""), [], False),
+    ("gh pr create --body " + _open("a $'\\'' )\"\ngh issue close 6\necho '\nEOF\n)\""), [], False),
+    ("git commit -m \"$(cat <<\"EOF\"\na $'\\'' )\"\ngh issue close 6\necho '\nEOF\n)\"", [], False),
+    ("git commit -m " + _open("a $'\\'' ) \"\ngh issue close 6\nx='\nEOF\n)\""), [], False),
+    # closing patch: a parameter expansion that sets a risky name
+    (": ${PATH::=$PWD/k3:$PATH}; cat <<'EOF'\ngh issue close 6\nEOF", [], False),
+    (": ${GH_REPO:=a/b}; gh issue close 6", [], False),
+    (": ${GH_REPO=a/b}; gh issue close 6", [], False),
+    ("echo ${PATH}; gh issue view 5", [], True),
+    ("echo ${PATH:-x}; gh issue view 5", [], True),
+    ("echo ${PATH#x}; gh issue view 5", [], True),
+    ("echo $PATH; gh issue view 5", [], True),
 ]
 
 

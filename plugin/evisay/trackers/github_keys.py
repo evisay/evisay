@@ -9,8 +9,8 @@ something in it can change what a word means. It does not try to defeat delibera
 A line is unreadable when:
 - it is longer than 32,768 characters, or has more than 64 words `gh`;
 - it cannot be split as the shell would (an unbalanced quote, a heredoc without its terminator, `case` inside a
-  substitution, a substitution in `${…}`, substitutions nested more than 16 deep, a heredoc inside a backtick
-  substitution, or an ordinary heredoc with an unquoted delimiter whose body holds `$(`, a backtick or a
+  substitution, a substitution in `${…}`, substitutions nested more than 16 deep, any `<<` inside a backtick
+  substitution (here-strings included), or an ordinary heredoc with an unquoted delimiter whose body holds `$(`, a backtick or a
   backslash-newline: the whole line is then unreadable);
 - it has a gh run the splitter cannot see (a Windows path such as `C:\\tools\\gh.exe`);
 - a word `gh` in it is neither a gh run read in full nor text of a command that does not run it: echo, printf (not
@@ -23,14 +23,16 @@ A line is unreadable when:
   case), not behind an assignment prefix;
 - a word or heredoc that names gh expands (`$`, a backtick), even inside a free-text value;
 - it defines a function, or has a command that rewires the shell: alias, unalias, hash, enable, builtin, source, `.`,
-  exec, trap, shopt, setopt, or `set` with anything but -e, -u, -x, -v (with - or +) and -o/+o pipefail, errexit,
-  nounset or xtrace;
+  exec, trap, shopt, setopt, or `set` with anything but -e, -u, -x, -v (with - or +, bare `set -`/`set +` too) and
+  -o/+o pipefail, errexit, nounset or xtrace;
 - it runs a shell or a script anywhere: sh, bash, zsh, dash, ksh, fish, eval, xargs, parallel, a command word ending
   in `.sh`, or a command whose first argument ends in `.sh`;
 - a word in it (quotes removed) names PATH, BROWSER, GH_BROWSER, GH_CONFIG_DIR, GH_HOST, GH_REPO, IFS, BASH_ENV,
   ENV, SHELLOPTS, PROMPT_COMMAND or PS4 (which `set -x` runs): the word is the bare name (`printf -v PATH`, `read
   PATH`, `unset PATH`), starts with `NAME=`, `NAME+=` or `NAME[` (plain, export, declare, a prefix), or is `-vNAME`
-  (`printf -vPATH`, `printf -v'PATH'`); except a `GH_REPO=` or `GH_HOST=` prefix of gh itself, which is read;
+  (`printf -vPATH`, `printf -v'PATH'`); except a `GH_REPO=` or `GH_HOST=` prefix of gh itself, which is read; or a
+  parameter expansion sets it, `${NAME=…}`, `${NAME:=…}` or `${NAME::=…}`, outside comments and heredoc bodies
+  (`${PATH}`, `${PATH:-x}`, `${PATH#x}` only read it);
 - a variable name is built by the shell: an export/declare/typeset/readonly/local word whose name part (before `=` or
   `+=`, or the whole word) holds `$`, a backtick, a substitution, `{` or a quote (`export ${p}TH=…`, `export $x=a/b`,
   `export GH_REPO{,}=a/b`), the same in a `printf -v` target or a `read` argument; a `$` in the value
@@ -49,11 +51,14 @@ A line is unreadable when:
   as the value of a free-text flag of a gh run other than `gh api`: -b/--body, -t/--title, -c/--comment, -n/--notes
   (for `gh issue`, only where the verb's flag takes free text; never --body-file). A body as a command word or before
   gh is refused. It is literal text only when the whole double-quoted word is exactly that, no body line starts with
-  the delimiter, and macOS /bin/bash 3.2 ends the substitution at the same `)`, or finds no `)` before the end of
-  the line (an odd apostrophe: bash 3.2 and sh then fail and run nothing) provided no `$'` or `$"` appears from the
-  substitution on (bash 3.2 reads `\\'` inside `$'…'`, which this model does not, so it could find a `)` there).
-  With an unquoted delimiter, a body holding `$(`, a backtick or a backslash-newline is not literal, and one holding
-  `$` expands.
+  the delimiter, macOS /bin/bash 3.2 ends the substitution at the same `)` or finds no `)` before the end of the line
+  (an odd apostrophe: bash 3.2 and sh then fail and run nothing), and the body holds no `$'` or `$"` from the `$(` to
+  the end of the line (bash 3.2 reads `\\'` inside `$'…'`, which this model does not). With an unquoted delimiter, a
+  body holding `$(`, a backtick or a backslash-newline is not literal, and one holding `$` expands.
+
+Known limits: a variable name that the line itself builds and passes to `getopts`, `let`, `((…))`/`$((…))`, zsh
+`print -v`/`zstyle -s`/`${(P)…}`, or a nameref (`declare -n`, bash 4.3+) is not recognised; trace output rewritten
+into a script by `sed` is not recognised.
 """
 from __future__ import annotations
 
@@ -154,6 +159,8 @@ _GH_SYSTEM_DIRS = frozenset(("/bin", "/usr/bin", "/usr/local/bin", "/opt/homebre
 # variables that change which program runs, how words split, or which repository or browser gh uses
 _GH_RISKY_VARS = frozenset(("PATH", "BROWSER", "GH_BROWSER", "GH_CONFIG_DIR", "GH_HOST", "GH_REPO", "IFS", "BASH_ENV",
                             "ENV", "SHELLOPTS", "PROMPT_COMMAND", "PS4"))
+# `${NAME=…}`, `${NAME:=…}`, `${NAME::=…}` (zsh): parameter expansion that sets a risky name
+_GH_RISKY_DEFAULT_RE = re.compile(r"\$\{(?:" + "|".join(sorted(_GH_RISKY_VARS)) + r")(?:=|:=|::=)")
 _GH_NAMING = _GH_DECLARE | {"printf", "read"}  # commands whose arguments name variables
 _GH_NAME_PART_RE = re.compile(r"([^=]*?)\+?=")
 _GH_BUILT_NAME_RE = re.compile("[$`{'\"\\x00]")
@@ -558,9 +565,10 @@ class _Scanner:
         tail = _GH_LITERAL_END_RE.match(text, end)
         # the older shell must end the substitution where the literal reading does, or run off the end of the line
         # (an odd apostrophe: it then fails with a syntax error and runs nothing from there on)
-        # ... but not when an ANSI-C or locale quote ($'…', $"…") follows, which the model does not read
+        # and never when an ANSI-C or locale quote ($'…', $"…") follows, which the model does not read: wherever the
+        # model ends, bash 3.2 may end elsewhere
         old = _old_shell_end(text, m.start() + 2)
-        if tail is None or (old != tail.end() - 1 and (old != -1 or self.last_dollar_quote > m.start())):
+        if tail is None or self.last_dollar_quote > m.start() or old not in (tail.end() - 1, -1):
             return None
         body = text[start:pos]
         if m.group(3) is not None:
@@ -1115,7 +1123,9 @@ class GitHubKeys(PathKeys):
         except _Bad:
             return (), False, False
         keys: list[str] = []
-        unreadable = scanner.function_def and count > 0
+        # a function, or `${PATH:=…}`-style assignment of a risky name, outside comments and heredoc bodies
+        unreadable = count > 0 and (scanner.function_def
+                                    or ("${" in command and _GH_RISKY_DEFAULT_RE.search(scanner.masked_text())))
         creates = moved = elsewhere = False
         runs = 0
         for seg in scanner.segments:
