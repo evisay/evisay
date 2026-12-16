@@ -58,16 +58,16 @@ def _dispatch_session(svc, args, project, params):
         return svc.open_session(project, pr_subject(params["change"], params.get("repo")), flow="pr", mode="pr", subject_kind="pr").key
     if args.agent == "test-reviewer" and args.mode == "pairs":  # about the project's marks, not a story: no session
         return None
-    from evisay.cli.session import _issue_ref
+    from evisay.cli.session import _lookup
 
-    ref = _issue_ref(args, args.key)
+    ref = args.key
     if args.agent == "explorer" and args.mode == "survey":
         try:  # an exploration's own session, which for a story's exploration is the story's
             ref = svc.get_exploration(params.get("exploration_id") or args.key).session or args.key
         except (Invalid, NotFound):
             pass
     try:
-        session = svc.get_session(ref, project)
+        session = _lookup(args, ref, lambda r: svc.get_session(r, project))
         if session.lifecycle != "open":
             if session.subject_kind == "story" and session.lifecycle == "closed":
                 # A story keeps one session for its life: session init reopens it; --new would make a second.

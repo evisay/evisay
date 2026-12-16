@@ -115,6 +115,48 @@ def test_session_commands_find_the_session_under_the_typed_spelling(ght, run_cli
     assert run_cli("session", "close", "#5")["session"]["lifecycle"] == "closed"
 
 
+PR_REF = "Evisay/Acme-Notes#5"  # a pull request session as pr_subject stores a mixed-case PR URL
+
+
+def test_a_mixed_case_pr_session_is_still_found_as_typed(ght, run_cli):
+    pr = ght.open_session("GHT", PR_REF, "pr", "pr", subject_kind="pr")
+    assert run_cli("session", "show", PR_REF)["session"]["key"] == pr.key
+    run_cli("session", "set", PR_REF, "--base-version", pr.version, "x=1")
+    run_cli("session", "phase", PR_REF, "analysis")
+    run_cli("gate", "approve", PR_REF, "tracker_write")
+    assert "tracker_write" in run_cli("gate", "status", PR_REF)["gates"]
+    assert "tracker_write" in ght.gate_status(pr.key)
+    assert run_cli("gate", "clear", PR_REF, "tracker_write")["cleared"] is True
+    assert run_cli("session", "close", PR_REF)["session"]["lifecycle"] == "closed"
+
+
+def test_a_mixed_case_pr_session_can_be_cancelled_as_typed(ght, run_cli):
+    pr = ght.open_session("GHT", PR_REF, "pr", "pr", subject_kind="pr")
+    assert run_cli("session", "cancel", PR_REF)["session"]["key"] == pr.key
+
+
+def test_with_a_story_and_a_mixed_case_pr_session_the_gate_lands_on_the_story(ght, run_cli):
+    story = ght.open_session("GHT", KEY, "A", "analysis")
+    pr = ght.open_session("GHT", PR_REF, "pr", "pr", subject_kind="pr")
+    run_cli("gate", "approve", PR_REF, "tracker_write")
+    assert "tracker_write" in ght.gate_status(story.key)
+    assert "tracker_write" not in ght.gate_status(pr.key)
+    assert "tracker_write" in run_cli("gate", "status", PR_REF)["gates"]
+
+
+@pytest.mark.parametrize("argv", [("session", "show"), ("session", "close"), ("gate", "status")])
+def test_when_both_miss_the_error_is_the_one_for_the_reference_as_typed(ght, run_cli, argv):
+    from evisay.errors import NotFound
+
+    typed = "Evisay/Acme-Notes#9"
+    with pytest.raises(NotFound) as exc:
+        ght.get_session(typed)
+    out = run_cli(*argv, typed, ok=False)
+    assert out["error"]["code"] == "not_found"
+    assert out["error"]["message"] == getattr(exc.value, "message", str(exc.value))
+    assert "evisay/acme-notes#9" not in out["error"]["message"]
+
+
 def test_status_shows_the_story_session_that_approve_acts_on(svc, project, run_cli):
     """A closed story session and an open pull request session on one reference: approve lands on the story's, and
     status shows that session."""
