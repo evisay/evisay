@@ -538,3 +538,28 @@ def save_agent_defaults(svc, b: dict, project: str) -> dict:
 
 def save_browser_driver(svc, b: dict, project: str) -> dict:
     return _set(svc, b, project, {"browser_driver": _opt(b, "driver")})
+
+
+def setup_page(svc) -> dict:
+    """The Setup page of a machine: the steps of the active project (or of none), this machine, the projects."""
+    active = config.load().get("active_project")
+    projects = [{"key": p.key, "name": p.name, "active": p.key == active} for p in svc.list_projects()]
+    if active not in {p["key"] for p in projects}:
+        active = None  # an active project that is gone (another database): set up as if there were none
+    return {**setup_view(svc, active), "machine": _machine_view(), "active_project": active, "projects": projects}
+
+
+def create_project(svc, b: dict) -> dict:
+    """`evisay project create`: the key check is the service's; a project starts with no settings."""
+    name = _str(b, "name")
+    if not name:
+        raise Invalid("give the project's name")
+    p = svc.create_project(_str(b, "key"), name, {})
+    return {"project": {"key": p.key, "name": p.name}}
+
+
+def make_active(svc, b: dict) -> dict:
+    """`evisay project use`: the project Claude Code sessions on this machine work in."""
+    from evisay.cli.project import activate
+
+    return activate(svc, _str(b, "key"))

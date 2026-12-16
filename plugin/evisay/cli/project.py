@@ -89,8 +89,13 @@ def set_(args):
 
 @command("project", "use", help="Make a project the active one", args=[arg("key")])
 def use(args):
-    project = backend().get_project(args.key)
-    config.set_value("active_project", args.key)
+    return activate(backend(), args.key)
+
+
+def activate(svc, key: str) -> dict:
+    """Make `key` the active project (the Settings page's Make active does the same)."""
+    project = svc.get_project(key)
+    config.set_value("active_project", key)
     try:
         from evisay import connectors
 
@@ -100,7 +105,7 @@ def use(args):
     from evisay import integrations
 
     integrations.remember_tm_server(project.settings)  # the publish gate knows the project's server on this machine
-    return {"active_project": args.key}
+    return {"active_project": key}
 
 
 @command("project", "reset", help="Forget what exploration produced (areas, places visited, app-map knowledge, story-less "

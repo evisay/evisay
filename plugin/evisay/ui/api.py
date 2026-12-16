@@ -266,6 +266,7 @@ def _db_status(svc) -> dict:
 
 
 GET_ROUTES: list[tuple[str, Callable[..., Any]]] = [
+    (r"/api/setup", lambda svc, q: settings_page.setup_page(svc)),
     (r"/api/projects", lambda svc, q: {"projects": queries.projects_overview(svc, _flag(q, "archived")),
                                        "archived_count": len(svc.list_projects(True)) - len(svc.list_projects()),
                                        "user": svc.actor.name}),
@@ -737,6 +738,8 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/p/{KEY}/settings/agents", lambda svc, b, p: settings_page.save_agent_defaults(svc, b, p)),
     (rf"/api/p/{KEY}/settings/browser-driver", lambda svc, b, p: settings_page.save_browser_driver(svc, b, p)),
     (r"/api/settings/machine", lambda svc, b: settings_page.save_machine(svc, b)),
+    (r"/api/projects/create", lambda svc, b: settings_page.create_project(svc, b)),
+    (r"/api/projects/active", lambda svc, b: settings_page.make_active(svc, b)),
     (rf"/api/tests/{KEY}/mark", _mark),
     (rf"/api/p/{KEY}/sets", lambda svc, b, p: {"set": svc.create_set(
         p, _text(b, "name"), _text(b, "description", required=False) or "").to_dict()}),

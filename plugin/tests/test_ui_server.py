@@ -1807,3 +1807,33 @@ def test_settings_include_setup_steps(ui, svc, project):
     assert [s["id"] for s in steps][:3] == ["user", "project", "tracker"]
     assert all("evisay " not in (s["hint"] or "") for s in steps)
     assert {s["id"]: s["status"] for s in steps}["environments"] == "missing"
+
+
+def test_setup_create_project_and_make_it_active(ui, svc):
+    """A machine with no project: the Setup page shows the steps, creates a project and makes it the active one."""
+    from evisay import config
+
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/setup", cookie)[1])
+    assert {s["id"]: s["status"] for s in d["steps"]}["project"] == "missing"
+    assert d["projects"] == [] and d["active_project"] is None and "user.name" in d["machine"]["values"]
+    assert post(port, "/api/projects/create", {"key": "SHOP", "name": "Shop"}, cookie)[0].status == 200
+    assert post(port, "/api/projects/create", {"key": "SHOP", "name": "Shop"}, cookie)[0].status == 409
+    assert post(port, "/api/projects/create", {"key": "shop", "name": "x"}, cookie)[0].status == 400
+    assert post(port, "/api/projects/create", {"key": "NONAME", "name": " "}, cookie)[0].status == 400
+    assert post(port, "/api/projects/active", {"key": "NOPE"}, cookie)[0].status == 404
+    assert post(port, "/api/projects/active", {"key": "SHOP"}, cookie)[0].status == 200
+    assert config.load()["active_project"] == "SHOP"
+    d = js(get(port, "/api/setup", cookie)[1])
+    assert d["projects"] == [{"key": "SHOP", "name": "Shop", "active": True}] and d["active_project"] == "SHOP"
+    assert {s["id"]: s["status"] for s in d["steps"]}["project"] == "ok"
+
+
+def test_settings_new_project_renders_defaults(ui, svc):
+    srv, port = ui
+    cookie = login(srv, port)
+    post(port, "/api/projects/create", {"key": "NEW", "name": "New"}, cookie)
+    d = js(get(port, "/api/p/NEW/settings", cookie)[1])
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light"} and d["roles"] == {}
+    assert d["code"]["repos"] == {} and d["setup"]["steps"]
