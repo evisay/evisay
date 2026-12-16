@@ -86,6 +86,7 @@ class GitHubIssuesConnector:
     def _pages(self, path: str, allow: tuple[int, ...] = (404,), **params):
         """Every item of a paged list; a status in `allow` on a page ends the list (an endpoint this host lacks)."""
         url, params = path, {"per_page": 100, **params}
+        requested: set[str] = set()
         while url:
             response = self._get(url, allow=allow, **params)
             if response.status_code >= 400:
@@ -93,6 +94,13 @@ class GitHubIssuesConnector:
             yield from response.json()
             url = response.links.get("next", {}).get("url")
             params = {}
+            if url:
+                url = self._on_api(url)
+                if url is None:
+                    raise Unavailable("GitHub returned a paging link to another host")
+                if url in requested:
+                    raise Unavailable("GitHub paging did not end")
+                requested.add(url)
 
     # --- reading ----------------------------------------------------------------------------------
 
@@ -110,11 +118,17 @@ class GitHubIssuesConnector:
             raise Invalid(f"{path}#{n} is a pull request, not an issue; pull requests go to the PR check")
         return raw
 
+    def _on_api(self, url: str) -> str | None:
+        """The absolute form of a URL the API named, or None when it is not under the API base (httpx would send the
+        token to any absolute URL, so nothing else is requested)."""
+        absolute = urljoin(self.api.api + "/", url)
+        return absolute if absolute.startswith(self.api.api + "/") else None
+
     def _moved_to(self, response: httpx.Response) -> str:
         """Where a transferred issue lives now: its page when the new location can be read, else the Location header.
         The location is requested only on the API host (the token goes nowhere else) and never followed further."""
         location = urljoin(self.api.api + "/", response.headers.get("location") or "")
-        if location.startswith(self.api.api + "/"):
+        if self._on_api(location):
             moved = self._get(location, allow=(301, 404, 410))
             if moved.status_code == 200:
                 try:

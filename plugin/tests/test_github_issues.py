@@ -84,6 +84,31 @@ def test_comments_are_paged():
     assert [c["text"] for c in got.comments][-1] == "second page" and len(got.comments) == 3
 
 
+def test_a_paging_link_to_another_host_is_refused_and_never_requested():
+    calls = []
+    evil = "https://evil.example/repos/acme/notes/issues/5/comments?page=2"
+
+    def comments(request):
+        return httpx.Response(200, json=fx("comments-5.json"), headers={"Link": f'<{evil}>; rel="next"'})
+
+    with pytest.raises(Unavailable, match="paging link to another host") as err:
+        connector({("GET", f"{ISSUE}/comments"): comments}, calls).fetch_issue("acme/notes#5")
+    assert TOKEN not in str(err.value)
+    assert all(c.url.host == "api.github.com" for c in calls)
+
+
+def test_a_paging_link_that_repeats_a_page_ends_with_an_error():
+    calls = []
+    again = "https://api.github.com/repos/acme/notes/issues/5/comments?page=2"
+
+    def comments(request):
+        return httpx.Response(200, json=fx("comments-5.json"), headers={"Link": f'<{again}>; rel="next"'})
+
+    with pytest.raises(Unavailable, match="GitHub paging did not end"):
+        connector({("GET", f"{ISSUE}/comments"): comments}, calls).fetch_issue("acme/notes#5")
+    assert len(calls) < 10
+
+
 @pytest.mark.parametrize("body, status", [
     ({"state": "open", "state_reason": None}, "Open"),
     ({"state": "open", "state_reason": "reopened"}, "Open"),
