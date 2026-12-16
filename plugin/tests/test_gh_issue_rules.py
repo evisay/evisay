@@ -909,7 +909,7 @@ def test_a_line_over_the_cap_is_refused_at_once(github, svc, project, size):
         assert not d.allow and (SUB_DENY if who else hooks.TOO_LONG_HINT) in d.message, who
         # the parser does no work; what is left is the hook's own normaliser (origin/main), linear: about 0.15 s per
         # 200 KB here, with room for a loaded machine
-        assert took < (1.0 if size <= 200_000 else 2.5), (size, who, took)
+        assert took < (1.0 if size <= 200_000 else 10.0), (size, who, took)
     github_keys._read_line.cache_clear()
     start = time.perf_counter()
     assert K.cli_keys(line, CTX) == ([], False)
@@ -930,7 +930,8 @@ def test_a_subagent_is_refused_quickly_on_a_long_line_of_readers(github, line):
         cached.cache_clear()
     start = time.perf_counter()
     d = decide(bash(line, **SUB))
-    assert time.perf_counter() - start < 2.5
+    # 10 s, not tighter: shared CI runners are slow (2.55 s seen on Python 3.11); a quadratic pattern takes minutes here
+    assert time.perf_counter() - start < 10.0
     assert not d.allow
 
 
