@@ -109,11 +109,15 @@ def test_gitlab_install_text_and_the_known_server():
     assert z["scope_tools"] == [] and z["unlisted_tools"] == []
 
 
+@pytest.mark.skip(reason="replaced by test_mapped_tracker_types_include_github in test_integrations_github: "
+                         "github is now a mapped tracker type")
 def test_mapped_tracker_types_include_gitlab():
     """Replaces test_tracker_mcp_gate's ["azure"] pin: the GitLab entry has a map too."""
     assert integrations.mapped_tracker_types() == ["azure", "gitlab"]
 
 
+@pytest.mark.skip(reason="replaced by test_a_type_without_a_catalog_map_is_still_refused in test_integrations_github: "
+                         "github is now a mapped tracker type")
 @pytest.mark.parametrize("tool", ["jira", "youtrack"])
 def test_save_custom_still_refuses_a_type_without_a_catalog_map(qa_home, tool):
     with pytest.raises(Invalid, match=r"only for trackers with a catalog map \(azure, gitlab\)"):

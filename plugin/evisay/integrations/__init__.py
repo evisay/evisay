@@ -98,6 +98,16 @@ _KEY_MAPPING_MSG = "key_args entries must be a path or {project, iid[, group]} o
 def _key_mapping_ok(entry: dict) -> bool:
     """A key_args mapping entry: {project, iid[, group]}, {owner, repo, iid} or {url}, each value an argument name
     (`iid` may also be `name[]`, a list of iids)."""
+    fallback = entry.get("fallback")
+    if "fallback" in entry:
+        # {owner, repo, iid, fallback: {owner, repo}}: the repository to use when this entry's own owner and repo are
+        # both absent (a two-part project only)
+        if not (isinstance(fallback, dict) and set(fallback) == {"owner", "repo"}
+                and all(isinstance(v, str) and _ARG_NAME.match(v) for v in fallback.values())):
+            return False
+        entry = {k: v for k, v in entry.items() if k != "fallback"}
+        if set(entry) != {"owner", "repo", "iid"}:
+            return False
     if set(entry) not in _KEY_MAPPINGS:
         return False
     for field, value in entry.items():
@@ -123,7 +133,8 @@ def _key_args(value, where: str) -> dict:
                 continue
             if not (isinstance(entry, dict) and _key_mapping_ok(entry)):
                 raise Invalid(f"{where}: {_KEY_MAPPING_MSG}: {tool}: {entry!r}")
-        out[tool] = [dict(e) if isinstance(e, dict) else e for e in entries]
+        out[tool] = [{k: (dict(v) if isinstance(v, dict) else v) for k, v in e.items()} if isinstance(e, dict) else e
+                     for e in entries]
     return out
 
 
@@ -1039,6 +1050,9 @@ def _composite_keys(fmt, tool_input: dict, spec: dict, ctx, out: list,
         # a two-part project: both parts make `owner/repo`; one alone is a project no one can read (never the default
         # repository in its place); neither is as a project-less iid
         owner, repo = tool_input.get(spec["owner"]), tool_input.get(spec["repo"])
+        if not _present(owner) and not _present(repo) and spec.get("fallback"):
+            # both absent: the fallback pair (the call's own repository), read by the same rule
+            owner, repo = tool_input.get(spec["fallback"]["owner"]), tool_input.get(spec["fallback"]["repo"])
         if not _present(owner) and not _present(repo):
             project = None
         elif isinstance(owner, str) and isinstance(repo, str) and owner.strip() and repo.strip():

@@ -242,6 +242,10 @@ test_management:
 #     - {owner: <arg>, repo: <arg>, iid: <arg or arg[]>} (GitHub): a project in two parts, the key is
 #       `<owner>/<repo>#<iid>`; an owner or a repo alone (or one that is not text) is unreadable, never the default
 #       repository; with neither, an iid is in the default repository;
+#       A {owner, repo, iid} entry may carry `fallback: {owner: <arg>, repo: <arg>}` for an issue the server places in
+#       the call's own repository when its own owner and repo are omitted (a parent or related issue): both of the
+#       entry's arguments present is that repository; exactly one present (or not text) is unreadable, as above;
+#       both absent is the fallback pair, read by the same rule (both absent again: the default repository);
 #     - {url: <arg>}: an issue URL is its key; a URL that names something else on the tracker (a merge request, an
 #       epic, a project or group page) names nothing; any other value is unreadable.
 #   action_args: {tool: <arg>}: the argument that holds the tool's action (GitHub's `method`), for read_actions and
@@ -398,6 +402,127 @@ trackers:
           environment; GITLAB_READ_ONLY_MODE=true keeps it read-only). Evisay has no verified map for it: setup maps
           it the "Other" way for you to approve.
         recognise: ["mcp-gitlab", zereight]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+  github:
+    label: GitHub
+    servers:
+      # Verified against the server's tool schemas at v2.3.0 (plugin/tests/fixtures/mcp/github-mcp-2.3.0.json: 149
+      # tools, every toolset and feature flag on, a superset of what one connection lists). Every tool is classified:
+      # read (readOnlyHint), key write, create, or scope (a write that is not an issue write: pull requests, repository,
+      # files, labels, notifications, Projects boards, Actions, alerts, discussions and the rest). A tool that names a
+      # comment or a sub issue by id only (comment_id, sub_issue_id) is mapped to that argument: never an issue key,
+      # so the call is unreadable and refused. A parent or related issue given without its own owner and repo is in
+      # the call's own repository (the fallback), which is how the server reads it.
+      - id: github-mcp
+        label: GitHub MCP server
+        level: recommended
+        official: true
+        install: >-
+          Add GitHub's own MCP server. Remote (GitHub.com and ghe.com, not Enterprise Server):
+          claude mcp add -s user --transport http github https://api.githubcopilot.com/mcp/ --header
+          "Authorization: Bearer <token>", or sign in with OAuth through /mcp. Local (also Enterprise Server):
+          docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_HOST ghcr.io/github/github-mcp-server, with
+          the token in GITHUB_PERSONAL_ACCESS_TOKEN and, for Enterprise Server, GITHUB_HOST=https://<host>. Use a
+          fine-grained token. An empty token variable shows up as "Authorization header is badly formatted": set
+          the variable and restart Claude Code. The default toolsets (context, repos, issues, pull_requests, users)
+          are enough for Evisay.
+        recognise: [github, "api.githubcopilot.com/mcp", github-mcp-server]
+        verified_version: "2.3.0"
+        tools:
+          fetch_issue: issue_read
+          search: search_issues
+          add_comment: add_issue_comment
+          add_tag: issue_write
+          create_issue: issue_write
+          list_projects: search_repositories
+        write_tools: []
+        read_tools: [actions_get, actions_list, custom_properties_read, find_duplicate, get_automation,
+                     get_automation_revision, get_automations_configuration_for_repository,
+                     get_code_quality_finding, get_code_scanning_alert, get_commit, get_dependabot_alert,
+                     get_discussion, get_discussion_comments, get_file_blame, get_file_contents, get_gist,
+                     get_global_security_advisory, get_job_logs, get_label, get_latest_release, get_me,
+                     get_notification_details, get_release_by_tag, get_repository_tree, get_secret_scanning_alert,
+                     get_tag, get_team_members, get_teams, issue_artifact_read, issue_dependency_read, issue_read,
+                     list_automation_revisions, list_automations, list_available_automation_tools,
+                     list_available_automation_triggers, list_branches, list_code_scanning_alerts, list_commits,
+                     list_dependabot_alerts, list_discussion_categories, list_discussions, list_gists,
+                     list_global_security_advisories, list_issue_fields, list_issue_types, list_issues, list_label,
+                     list_notifications, list_org_repository_security_advisories, list_pull_requests,
+                     list_releases, list_repository_collaborators, list_repository_security_advisories,
+                     list_secret_scanning_alerts, list_starred_repositories, list_tags, projects_get, projects_list,
+                     pull_request_artifact_read, pull_request_read, repository_ruleset_read, search_code,
+                     search_commits, search_issues, search_orgs, search_pull_requests, search_repositories,
+                     search_users, ui_get]
+        action_args: {issue_write: method}
+        create_tools: {issue_write: [create], create_issue: []}
+        key_args:
+          issue_write:
+            - {owner: owner, repo: repo, iid: issue_number}
+            - {owner: parent_owner, repo: parent_repo, iid: parent_issue_number, fallback: {owner: owner, repo: repo}}
+            - {owner: owner, repo: repo, iid: duplicate_of}
+          create_issue:
+            - {owner: parent_owner, repo: parent_repo, iid: parent_issue_number, fallback: {owner: owner, repo: repo}}
+          update_issue_state:
+            - {owner: owner, repo: repo, iid: issue_number}
+            - {owner: owner, repo: repo, iid: duplicate_of}
+          issue_dependency_write:
+            - {owner: owner, repo: repo, iid: issue_number}
+            - {owner: related_owner, repo: related_repo, iid: related_issue_number,
+               fallback: {owner: owner, repo: repo}}
+          add_issue_comment: [{owner: owner, repo: repo, iid: issue_number}]
+          update_issue_assignees: [{owner: owner, repo: repo, iid: issue_number}]
+          update_issue_body: [{owner: owner, repo: repo, iid: issue_number}]
+          update_issue_labels: [{owner: owner, repo: repo, iid: issue_number}]
+          update_issue_milestone: [{owner: owner, repo: repo, iid: issue_number}]
+          update_issue_title: [{owner: owner, repo: repo, iid: issue_number}]
+          update_issue_type: [{owner: owner, repo: repo, iid: issue_number}]
+          set_issue_fields: [{owner: owner, repo: repo, iid: issue_number}]
+          add_issue_reaction: [{owner: owner, repo: repo, iid: issue_number}]
+          remove_issue_reaction: [{owner: owner, repo: repo, iid: issue_number}]
+          assign_copilot_to_issue: [{owner: owner, repo: repo, iid: issue_number}]
+          assign_copilot_to_issue_with_intent: [{owner: owner, repo: repo, iid: issue_number}]
+          issue_artifact_write: [{owner: owner, repo: repo, iid: issue_number}]
+          # a comment id is never an issue key: these calls are unreadable and refused
+          update_issue_comment: [comment_id]
+          hide_issue_comment: [comment_id]
+          unhide_issue_comment: [comment_id]
+          add_issue_comment_reaction: [comment_id]
+          remove_issue_comment_reaction: [comment_id]
+          # a sub issue id is a global id, not an issue number: unreadable
+          sub_issue_write: [{owner: owner, repo: repo, iid: issue_number}, sub_issue_id]
+          add_sub_issue: [{owner: owner, repo: repo, iid: issue_number}, sub_issue_id]
+          remove_sub_issue: [{owner: owner, repo: repo, iid: issue_number}, sub_issue_id]
+          reprioritize_sub_issue: [{owner: owner, repo: repo, iid: issue_number}, sub_issue_id]
+        scope_tools: [actions_run_trigger, add_comment_to_pending_review, add_pull_request_review_comment,
+                      add_pull_request_review_comment_reaction, add_reply_to_pull_request_comment,
+                      create_automation, create_branch, create_gist, create_or_update_file, create_pull_request,
+                      create_pull_request_review, create_repository, create_repository_ruleset,
+                      custom_properties_write, delete_automation, delete_file, delete_pending_pull_request_review,
+                      delete_repository, discussion_comment_write, dismiss_notification, fork_repository,
+                      hide_pull_request_review, hide_pull_request_review_comment, label_write,
+                      manage_notification_subscription, manage_repository_notification_subscription,
+                      mark_all_notifications_read, merge_pull_request, projects_write, pull_request_artifact_write,
+                      pull_request_review_write, push_files, remove_pull_request_review_comment_reaction,
+                      request_copilot_review, request_pull_request_reviewers, resolve_review_thread, run_automation,
+                      star_repository, submit_pending_pull_request_review, unhide_pull_request_review,
+                      unhide_pull_request_review_comment, unresolve_review_thread, unstar_repository,
+                      update_automation, update_code_scanning_alert, update_dependabot_alert, update_gist,
+                      update_pull_request, update_pull_request_body, update_pull_request_branch,
+                      update_pull_request_draft_state, update_pull_request_state, update_pull_request_title,
+                      update_secret_scanning_alert]
+        unlisted_tools: []
+        limits: {upload_bytes: null}
+      - id: modelcontextprotocol-github
+        label: GitHub MCP server (modelcontextprotocol, deprecated)
+        level: known
+        official: false
+        install: >-
+          The deprecated @modelcontextprotocol/server-github (npx -y @modelcontextprotocol/server-github, with a
+          token in GITHUB_PERSONAL_ACCESS_TOKEN). Evisay has no verified map for it: setup maps it the "Other" way
+          for you to approve. Prefer GitHub's own MCP server.
+        recognise: ["@modelcontextprotocol/server-github", server-github]
         tools: {}
         write_tools: []
         limits: {upload_bytes: null}

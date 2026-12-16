@@ -74,6 +74,59 @@ def test_an_owner_that_is_not_a_name_is_unreadable(github):
     assert out["unreadable"] is True and out["hint"] == HINT
 
 
+# --- fallback ----------------------------------------------------------------------------------------------------------
+
+FALLBACK = {**PARENT, "fallback": {"owner": "owner", "repo": "repo"}}
+
+
+@pytest.fixture
+def fallback(monkeypatch):
+    entry = {**ENTRY, "key_args": {"f": [OWNER_REPO, FALLBACK]}}
+    cat = copy.deepcopy(integrations._catalog())
+    cat["trackers"]["github"] = {"label": "GitHub", "servers": [integrations._server("trackers", "github", entry)]}
+    monkeypatch.setattr(integrations, "_catalog", lambda: cat)
+    config.set_value("active_project", "ACME")
+    active.remember("ACME", "github", "d/default")
+
+
+def test_fallback_is_the_calls_own_repository_not_the_default(fallback):
+    out = c("f", owner="A", repo="B", issue_number=5, parent_issue_number=3)
+    assert out["keys"] == ["a/b#5", "a/b#3"] and "unreadable" not in out
+
+
+def test_fallback_is_not_used_when_the_entry_names_its_repository(fallback):
+    out = c("f", owner="A", repo="B", issue_number=5, parent_owner="X", parent_repo="Y", parent_issue_number=3)
+    assert out["keys"] == ["a/b#5", "x/y#3"]
+
+
+def test_fallback_with_only_one_of_the_entrys_parts_is_unreadable(fallback):
+    out = c("f", owner="A", repo="B", issue_number=5, parent_owner="X", parent_issue_number=3)
+    assert out["unreadable"] is True and out["keys"] == ["a/b#5"]
+
+
+def test_fallback_with_neither_pair_is_the_default_repository(fallback):
+    out = c("f", issue_number=5, parent_issue_number=3)
+    assert out["keys"] == ["d/default#5", "d/default#3"]
+
+
+def test_fallback_with_one_of_its_own_pair_is_unreadable(fallback):
+    out = c("f", owner="A", parent_issue_number=3)
+    assert out["unreadable"] is True and out["keys"] == []
+
+
+def test_fallback_shape_validation_and_round_trip(qa_home):
+    ok = integrations._key_args({"t": [FALLBACK]}, "x")
+    assert ok["t"] == [FALLBACK]
+    for bad in ({**FALLBACK, "fallback": {"owner": "owner"}}, {**FALLBACK, "fallback": "x"},
+                {**FALLBACK, "fallback": {"owner": "o w", "repo": "r"}},
+                {"project": "p", "iid": "i", "fallback": {"owner": "o", "repo": "r"}}):
+        with pytest.raises(Invalid):
+            integrations._key_args({"t": [bad]}, "x")
+    saved = integrations.save_custom("trackers", "gitlab", "zgl", {}, key_args={"w": [OWNER_REPO, FALLBACK]})
+    assert config.load()["integrations"]["custom"]["trackers"]["zgl"] == saved
+    assert integrations._custom_tracker_map("zgl", saved)["key_args"]["w"] == [OWNER_REPO, FALLBACK]
+
+
 # --- action_args -----------------------------------------------------------------------------------------------------
 
 def test_the_action_comes_from_the_tools_own_argument(github):
