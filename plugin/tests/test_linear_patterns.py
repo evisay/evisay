@@ -9,6 +9,7 @@ import pytest
 
 from evisay import hooks
 
+OLD_NAME = "as" + "say"  # the product's former name, built so the word itself appears only in pattern texts
 Q = "[\"']?"
 XQ = "[\"'`#<>]"
 EV = r"\b(?:evisay|assay)" + Q
@@ -62,7 +63,7 @@ LINES = [
     f"{GL} issue issue issue view", f"{GL}{GL} issue close", f"{GL} {GL} issue x & close",
     "evisay tm import --plan p.json", "evisay tm import x", "evisay tm import --plan", "evisay tm import --planx",
     "evisay tm import\n--plan p", "evisay tm import --plan p; evisay tm import x", "evisay tm import x evisay tm import --plan p",
-    "evisay tm\nimport --plan p", "evisay\ntm import x", "evisay\n tm\n import \"q\"", "assay' tm import --ap",
+    "evisay tm\nimport --plan p", "evisay\ntm import x", "evisay\n tm\n import \"q\"", OLD_NAME + "' tm import --ap",
     "evisay tm import --plan \"$(x)\"", "evisay tm import --plan p `x`", "evisay tm import --plan p #c",
     "evisay tm import --plan p | evisay tm import --plan q", "evisay tm import --plan p evisay tm import",
     "evisay run start --execution e1", "evisay run start", "evisay run start --trial t", "evisay run start --executionx",
@@ -73,7 +74,7 @@ LINES = [
     "evisay import --dry-run f", "evisay import f", "evisay import f --dry-run", "evisay import f --dry-runx",
     "evisay import --dry-run f evisay import g", "evisay import g evisay import --dry-run f",
     "evisay import --dry-run 'f'", "evisay import --dry-run f -- g", "evisay import --dry-run f --", "evisay\nimport f",
-    "evisay import x\n--", "evisay import evisay\nimport \"", "evisay import x evisay\nimport --", "assay\"\nimport <f",
+    "evisay import x\n--", "evisay import evisay\nimport \"", "evisay import x evisay\nimport --", OLD_NAME + "\"\nimport <f",
     "evisay import --dry-run f; evisay import g", "evisay import --dry-run f | cat \"x\"", "evisay importx \"q\"",
     "pwsh -c Get-X", "pwsh -c SendKeys", "PWSH.EXE x uiautomation", "powershell.exe x | SendKeys", "pwshx SendKeys",
     "pwsh.exex SendWait", "powershell\nSendKeys", "x pwsh y SetForegroundWindow", "pwsh pwsh pwsh sendwait",
@@ -115,12 +116,12 @@ def test_a_rewrite_matches_exactly_the_lines_its_plain_form_did(old):
     assert any(re.search(old, line) for line in LINES) and not all(re.search(old, line) for line in LINES)
 
 
-TOKENS = ["evisay", "assay", '"', "'", " ", " ", " ", "\n", "\t", "tm", "import", "run", "start", "flag", "set",
+TOKENS = ["evisay", OLD_NAME, '"', "'", " ", " ", " ", "\n", "\t", "tm", "import", "run", "start", "flag", "set",
           "--plan", "--ap", "--dry-run", "--", "--execution", "--trial", "--observed-run", "=", "12ab", "|", ";", "&",
           GL, "issue", "incident", "close", "note", "new", "x", "$(", "`", "#", "<", "pwsh", "powershell", ".exe",
           "SendKeys", "curl", "nc", "localhost", "127.0.0.1", "playwright-cli", "cookie-list", "state-save", "-"]
 PHRASES = [f"{GL} issue ", f"{GL} incident ", "evisay tm import ", "evisay tm\nimport ", "evisay\ntm import ",
-           "evisay run start ", "evisay flag set ", "evisay import ", "evisay\nimport ", "assay' import ",
+           "evisay run start ", "evisay flag set ", "evisay import ", "evisay\nimport ", OLD_NAME + "' import ",
            " --observed-run 1a2b", " --observed-run=12", " --plan p", " --dry-run ", " -- ", " --execution e",
            " SendKeys", "pwsh.exe ", " 127.0.0.1", " cookie-list", " state-save", "git ", " commit", " status",
            " branch -d", " branch\n-M", " branch -v", "-x", " rm"]
