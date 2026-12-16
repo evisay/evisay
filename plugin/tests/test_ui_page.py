@@ -106,6 +106,10 @@ def test_every_api_call_in_the_page_exists():
                                                          "exclusions")),
         ("POST", "/api/tests/X/areas"), ("POST", "/api/area-suggestions/X/accept"),
         ("POST", "/api/area-suggestions/X/dismiss")}
+    assert {(m, p) for _, m, p in calls} >= {  # Setup and the simple Settings sections
+        ("GET", "/api/setup"), ("POST", "/api/projects/create"), ("POST", "/api/projects/active"),
+        *(("POST", f"/api/p/X/settings/{r}") for r in ("roles", "roles/remove", "exploration", "evidence", "code",
+                                                        "code/remove", "automation", "agents", "browser-driver"))}
     for name, method, path in calls:
         assert _route_exists(method, path), (name, method, path)
     for name, text in _modules().items():  # every API path is a template literal in a call the scan above sees
@@ -2428,3 +2432,60 @@ def test_tests_list_shows_a_trial_result_marked_trial(seeded, svc):
     (page,) = _render(seeded, [{"hash": "#/p/ACME/tests"}])["steps"]
     assert "Tried first" in page["text"] and "● pass · trial" in page["text"]
     assert f"#/runs/{r.id}" in [a["href"] for a in page["anchors"]]
+
+
+def test_setup_page_creates_a_project_and_makes_it_active(seeded):
+    """With no project the home page opens Setup: the steps, Who is testing, Create project…, and the projects with
+    Make active."""
+    ok = {"ok": True}
+    result = _render(seeded, [
+        {"hash": "#/", "wait": 100},
+        {"hash": "#/setup", "actions": [
+            {"click": "Create project…"}, {"wait": 100}, {"type": ["Project key", "SHOP"]},
+            {"type": ["Project name", "Shop"]}, {"wait": 50}, {"click": "Create"}, {"wait": 150},
+            {"click": "Make active"}, {"wait": 150}]},
+    ], canned={"GET /api/projects?archived=0": {"ok": True, "projects": [], "archived_count": 0},
+               "POST /api/projects/create": {"ok": True, "project": {"key": "SHOP", "name": "Shop"}},
+               "POST /api/projects/active": {**ok, "active_project": "ACME"}})
+    home, setup = result["steps"]
+    assert home["hash"] == "#/setup", (home["text"][:300], result["calls"])
+    for want in ("Setup", "Who is testing", "Your name", "Projects", "ACME", "Make active", "Create project…"):
+        assert want in setup["text"], want
+    bodies = {p_["path"]: p_["body"] for p_ in result["posts"]}
+    assert bodies["/api/projects/create"] == {"key": "SHOP", "name": "Shop"}
+    assert bodies["/api/projects/active"] == {"key": "ACME"}
+
+
+def test_settings_overview_and_section_order(seeded, svc):
+    """Settings opens with the Setup overview (each step, a Fix button) and then the sections in the project's
+    order; roles, evidence, code and team agent models are written from there."""
+    v = svc.get_project("ACME").settings_version
+    ok = {"ok": True, "project": {}}
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/settings", "actions": [
+            {"click": "Fix"}, {"wait": 50},
+            {"click": "Add role…"}, {"wait": 100}, {"type": ["Role name", "admin"]},
+            {"type": ["Role description", "Admins"]}, {"type": ["Login page", "https://acme.test/login"]},
+            {"wait": 50}, {"click": "Save"}, {"wait": 150},
+            {"choose": ["Video", "always"]}, {"wait": 150},
+            {"click": "Add repo…"}, {"wait": 100}, {"type": ["Repo name", "web"]}, {"type": ["Local path", "/r/web"]},
+            {"type": ["Remote", "acme/web"]}, {"choose": ["Host", "github"]}, {"wait": 50}, {"click": "Save"},
+            {"wait": 150},
+            {"choose": ["explorer model", "opus"]}, {"wait": 150}]},
+    ], canned={f"POST /api/p/ACME/settings/{r}": ok for r in ("roles", "evidence", "code", "agents")})
+    (page,) = result["steps"]
+    text = page["text"]
+    overview, sections = text.split("Fix opens the section that sets it up.", 1)
+    assert "Setup" in overview and "Fix" in overview
+    at = 0
+    for heading in ("Project", "Tracker", "Test management", "Apps", "Environments", "Secrets", "Roles",
+                    "Exploration", "Evidence", "Code", "Agent models", "This machine"):
+        at = sections.index(heading, at) + len(heading)  # ValueError: missing, or before the previous one
+    assert any(b.startswith("Fix") for b in page["buttons"]) and result["scrolled"]
+    bodies = {p_["path"].rsplit("/settings/", 1)[1]: p_["body"] for p_ in result["posts"]}
+    assert bodies["roles"] == {"base_version": v, "name": "admin", "description": "Admins",
+                               "login_url": "https://acme.test/login"}
+    assert bodies["evidence"] == {"base_version": v, "video": "always"}
+    assert bodies["code"] == {"base_version": v, "name": "web", "path": "/r/web", "remote": "acme/web",
+                              "host": "github"}
+    assert bodies["agents"] == {"base_version": v, "agent": "explorer", "model": "opus", "effort": None}

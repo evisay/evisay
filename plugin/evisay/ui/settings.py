@@ -123,7 +123,8 @@ def show(svc, project: str) -> dict:
             "rule_choices": {"when": list(env_rules.WHEN), "kinds": list(env_rules.KINDS)},
             "login_types": {t: list(f) for t, f in DEFAULT_FIELDS.items()},
             "secrets": rows, "machine": _machine_view(), "exploration_flags": list(EXPLORATION_FLAGS),
-            "setup": setup_view(svc, project), **_simple_sections(settings)}
+            "setup": setup_view(svc, project), **_simple_sections(settings),
+            "project": {"key": p.key, "name": p.name, "active": cfg.get("active_project") == p.key}}
 
 
 def setup_view(svc, project: str | None) -> dict:
@@ -132,7 +133,10 @@ def setup_view(svc, project: str | None) -> dict:
 
     out = setup_status.check(lambda: svc, project=project, cached=True)
     return {"steps": [{**s, "hint": setup_status.plain(s["hint"])} for s in out["steps"]],
-            "notices": out["notices"], "hints": {s["id"]: s["hint"] for s in out["steps"] if s["hint"]}}
+            "notices": out["notices"],
+            # what only Claude Code or the terminal can do, word for word, for the page's Copy button
+            "commands": {s["id"]: s["hint"] for s in out["steps"]
+                         if s["hint"] and s["id"] in ("playwright_mcp", "desktop_tools")}}
 
 
 def _simple_sections(settings: dict) -> dict:

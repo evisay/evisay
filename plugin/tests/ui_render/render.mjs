@@ -86,6 +86,8 @@ doc.getElementById = (id) => (id === "app" ? app : null);
 
 const winListeners = {};
 const loc = { hash: "#/", pathname: "/", search: "" };
+// location.replace(url): the hash part becomes the page's hash, as a browser does for a same-page address
+loc.replace = (url) => { loc.hash = url.slice(url.indexOf("#")); fire("hashchange"); };
 Object.defineProperty(loc, "replace", { value: (h) => { loc.hash = h.startsWith("#") ? h : "#" + h; fire("hashchange"); } });
 function fire(type) { for (const fn of winListeners[type] || []) fn({ type }); }
 

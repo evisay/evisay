@@ -11,6 +11,7 @@ import { ExecutionsPage, ExecutionDetailPage, TrialRoundPage } from "./pages-exe
 import { ApprovalsPage } from "./pages-approvals.mjs";
 import { ManualRunPage } from "./pages-manual.mjs";
 import { SettingsPage } from "./pages-settings.mjs";
+import { SetupPage } from "./pages-setup.mjs";
 import { KnowledgePage, MarkPage } from "./pages-knowledge.mjs";
 import { BugsPage } from "./pages-bugs.mjs";
 import { AnomalyPage } from "./pages-anomalies.mjs";
@@ -27,6 +28,7 @@ function NotFound() {
 // [pattern, render(match groups)]. Each project route renders inside the Shell with its tab.
 const ROUTES = [
   [/^\/?$/, () => html`<${Shell} project=${null}><${HomePage} /><//>`],
+  [/^\/setup$/, () => html`<${Shell} project=${null}><${SetupPage} /><//>`],
   [new RegExp(`^/p/${KEY}/tests$`), (p) => html`<${Shell} project=${p} tab="tests"><${TestsPage} key=${p} project=${p} /><//>`],
   [new RegExp(`^/p/${KEY}/tests/${KEY}$`),
    (p, t) => html`<${Shell} project=${p} tab="tests"><${TestDetailPage} key=${t} project=${p} testKey=${t} /><//>`],

@@ -1,10 +1,28 @@
 // #/p/KEY/settings: the project's settings and this machine's. Every change goes through the same checks as setup
 // and the CLI; secrets are shown only as set or missing, and can be replaced or forgotten, never read.
-import { useState } from "./vendor/htm-preact-standalone.mjs";
+import { useRef, useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import { html, enc, useFetch, useGuard, Loading, notify, confirmDialog, openDialog } from "./components.mjs";
+import { CopyCommand, SetupOverview, TextBody } from "./pages-setup.mjs";
 
 const FLAG_WORDS = { forbidden: "no exploration", allowed: "exploration allowed", disposable: "disposable (anything goes)" };
+// exploration.* limits: label, and how the dialog's text becomes the stored value
+const EXPLORATION = [
+  ["action_policy", "What explorers may do"], ["budget_minutes", "Time limit (minutes)", "int"],
+  ["budget_entries", "Page limit", "int"], ["stale_days", "Map is stale after (days)", "int"],
+  ["sso_origins", "Sign-in addresses (SSO)", "list"], ["allowed_origins", "Other addresses explorers may open", "list"],
+  ["exclude_paths", "Paths never opened", "list"], ["slow_page_ms", "A page is slow after (ms)", "int"],
+  ["slow_action_ms", "An action is slow after (ms)", "int"],
+];
+const POLICY_WORDS = { look: "look only", submit_safe: "safe submits" };
+const shown = (v) => (Array.isArray(v) ? v.join(", ") || "none" : POLICY_WORDS[v] || String(v));
+const fromText = (kind, text) => {
+  if (text === "") return null;
+  if (kind === "int") return /^\d+$/.test(text) ? Number(text) : text;  // not a number: the server says why
+  if (kind === "list") return text.split(/[\s,]+/).filter(Boolean);
+  return text;
+};
+const Scope = ({ team }) => html`<span class="muted small scope">${team ? "team" : "only you"}</span>`;
 const MACHINE_LABELS = {
   browser_driver: "Browser driver", "user.name": "Your name", "user.email": "Your email",
   "ui.base_url": "Link base for exports",
@@ -76,9 +94,12 @@ function SecretBody({ title, close }) {
 export function SettingsPage({ project }) {
   const state = useFetch(`/api/p/${enc(project)}/settings`);
   const [busy, guard] = useGuard();
+  const sections = useRef({});
   const d = state.data;
   if (!d) return html`<${Loading} state=${state} />`;
   const base = { base_version: d.settings_version };
+  const at = (id) => (el) => { if (el) sections.current[id] = el; };
+  const fix = (id) => { const el = sections.current[id]; if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const editEnv = (env) => guard(async () => {
     const v = await openDialog(EnvBody, { env, flags: d.exploration_flags });
     if (!v) return;
@@ -171,10 +192,122 @@ export function SettingsPage({ project }) {
     notify("Test management saved");
   });
   const agentKeys = Object.keys(d.machine.values).filter((k) => k.startsWith("agents."));
+  const setDriver = (driver) => guard(async () => {
+    await post(`/api/p/${enc(project)}/settings/browser-driver`, { ...base, driver: driver || null });
+    notify("Browser driver saved");
+  });
+  const makeActive = guard(async () => {
+    await post(`/api/projects/active`, { key: project });
+    notify(`${project} is the active project`);
+  });
+  const editRole = (name) => guard(async () => {
+    const r = (name && d.roles[name]) || {};
+    const v = await openDialog(TextBody, { title: name ? `Role ${name}` : "Add role", fields: [
+      { name: "name", label: "Role name", value: name || "", locked: !!name },
+      { name: "description", label: "Role description", value: r.description },
+      { name: "login_url", label: "Login page", value: r.login_url }] });
+    if (!v) return;
+    await post(`/api/p/${enc(project)}/settings/roles`, { ...base, name: name || v.name, description: v.description,
+                                                          login_url: v.login_url });
+    notify(`Role ${name || v.name} saved`);
+  });
+  const removeRole = (name) => guard(async () => {
+    const ok = await confirmDialog({ title: `Remove role ${name}`, okLabel: "Remove", danger: true,
+      message: "Its saved browser sessions stay until forgotten." });
+    if (ok) { await post(`/api/p/${enc(project)}/settings/roles/remove`, { ...base, name }); notify(`Role ${name} removed`); }
+  });
+  const ex = d.exploration;
+  const editExploration = guard(async () => {
+    const text = (k) => (ex.values[k] === undefined ? "" : Array.isArray(ex.values[k]) ? ex.values[k].join(", ") : String(ex.values[k]));
+    const v = await openDialog(TextBody, { title: "Exploration limits", fields: EXPLORATION.map(([k, label]) => (
+      k === "action_policy" ? { name: k, label, value: ex.values[k] || "", choices: ["", ...ex.action_policies] }
+        : { name: k, label, value: text(k) })) });
+    if (!v) return;
+    const values = {};
+    for (const [k, , kind] of EXPLORATION) if (v[k] !== text(k)) values[k] = fromText(kind, v[k]);
+    if (!Object.keys(values).length) return;
+    await post(`/api/p/${enc(project)}/settings/exploration`, { ...base, values });
+    notify("Exploration limits saved");
+  });
+  const ev = d.evidence;
+  const setEvidence = (k, value) => guard(async () => {
+    await post(`/api/p/${enc(project)}/settings/evidence`, { ...base, [k]: value || null });
+    notify("Evidence saved");
+  });
+  const code = d.code;
+  const editRepo = (name) => guard(async () => {
+    const r = (name && code.repos[name]) || {};
+    const v = await openDialog(TextBody, { title: name ? `Repo ${name}` : "Add repo", fields: [
+      { name: "name", label: "Repo name", value: name || "", locked: !!name },
+      { name: "path", label: "Local path", value: r.path }, { name: "remote", label: "Remote", value: r.remote },
+      { name: "host", label: "Host", value: r.host || "", choices: ["", ...code.hosts] }] });
+    if (!v) return;
+    await post(`/api/p/${enc(project)}/settings/code`, { ...base, name: name || v.name, path: v.path, remote: v.remote,
+                                                         host: v.host });
+    notify(`Repo ${name || v.name} saved`);
+  });
+  const removeRepo = (name) => guard(async () => {
+    const ok = await confirmDialog({ title: `Remove repo ${name}`, okLabel: "Remove", danger: true,
+      message: "Code analysis stops reading it; the clone on disk stays." });
+    if (ok) { await post(`/api/p/${enc(project)}/settings/code/remove`, { ...base, name }); notify(`Repo ${name} removed`); }
+  });
+  const editAutomation = guard(async () => {
+    const v = await openDialog(TextBody, { title: "Automation code", fields: [
+      { name: "repo", label: "Automation code (local path)", value: code.automation_repo }] });
+    if (!v) return;
+    await post(`/api/p/${enc(project)}/settings/automation`, { ...base, repo: v.repo });
+    notify("Automation code saved");
+  });
+  const ag = d.agents;
+  const setAgent = (agent, key, value) => guard(async () => {
+    const now = ag.values[agent] || {};
+    await post(`/api/p/${enc(project)}/settings/agents`, { ...base, agent, model: now.model || null,
+                                                           effort: now.effort || null, [key]: value || null });
+    notify(`${agent} saved`);
+  });
   return html`<div class="detail settings">
     <div class="headline"><h1>Settings</h1><span class="muted">${project} · version ${d.settings_version}</span></div>
 
-    <section><h2>Apps</h2>
+    <section><h2>Setup</h2>
+      <${SetupOverview} setup=${d.setup} onFix=${fix} />
+      <p class="muted small">Fix opens the section that sets it up.</p>
+    </section>
+
+    <section ref=${at("project")}><h2>Project</h2>
+      <table class="tbl kv"><tbody>
+        <tr><th>Key</th><td>${d.project.key}</td></tr><tr><th>Name</th><td>${d.project.name}</td></tr>
+        <tr><th>Active in Claude Code</th><td>${d.project.active ? "yes" : html`no
+          <button type="button" class="btn small" disabled=${busy} onClick=${makeActive}>Make active</button>`}</td></tr>
+      </tbody></table>
+      <div class="actions"><button type="button" class="btn" onClick=${() => { location.hash = "#/setup"; }}>All projects…</button></div>
+    </section>
+
+    <section ref=${at("tracker")}><h2>Tracker <${Scope} team /></h2>
+      ${tr.type ? html`<table class="tbl kv"><tbody>
+        <tr><th>Type</th><td>${tr.type}</td></tr>
+        <tr><th>Access</th><td>${tr.access === "mcp" ? "MCP server" : tr.access === "api" ? "API token" : tr.access || "—"}</td></tr>
+        ${(tr.fields[tr.type] || []).map((f) => html`<tr key=${f.name}><th>${f.label}</th>
+          <td>${tr[f.name] || "—"}</td></tr>`)}
+        <tr><th>Token</th><td>${tr.token === "set" ? "•••••••• set" : html`<span class="warn">missing</span>`}</td></tr>
+      </tbody></table>` : html`<p class="muted">No tracker set.</p>`}
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTracker}>Edit tracker…</button></div>
+    </section>
+
+    <section ref=${at("test-management")}><h2>Test management <${Scope} team /></h2>
+      ${tm.tool ? html`<table class="tbl kv"><tbody>
+        <tr><th>Tool</th><td>${tm.tool}</td></tr>
+        <tr><th>MCP server</th><td>${tm.server || "—"}</td></tr>
+        <tr><th>Project in the tool</th><td>${tm.project || "—"}</td></tr>
+        <tr><th>Folder for Evisay's tests</th><td>${tm.folder_root || html`<span class="muted">the tool's root</span>`}</td></tr>
+        <tr><th>Evidence sent</th><td>${tm.evidence ? `passed: ${tm.evidence.passed} · failed: ${tm.evidence.failed} · video: ${tm.evidence.video}` : "defaults"}</td></tr>
+        ${tm.sync ? html`<tr><th>Sync</th><td>${tm.sync.enabled ? `on, ${tm.sync.direction || ""}` : "off"}
+          <span class="muted small"> (set up in Claude Code: "set up test sync")</span></td></tr>` : null}
+      </tbody></table>` : html`<p class="muted">Not set up. Evisay publishes approved tests and results to Xray, TestRail or
+        Allure TestOps through the tool's MCP server.</p>`}
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTm}>${tm.tool ? "Edit…" : "Set up…"}</button></div>
+    </section>
+
+    <section ref=${at("apps")}><h2>Apps <${Scope} team /></h2>
       <p class="muted">What is tested and what drives it: a web app in a browser, or a desktop client.</p>
       <table class="tbl">
         <thead><tr><th>App</th><th>Kind</th><th>Driver</th><th>Description</th><th></th></tr></thead>
@@ -188,9 +321,17 @@ export function SettingsPage({ project }) {
             ${a.default ? null : html`<button type="button" class="btn small" disabled=${busy} onClick=${removeApp(a)}>Remove…</button>`}</td>
         </tr>`)}</tbody></table>
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editApp(null)}>Add app…</button></div>
+      <label class="field">Browser driver for the team <select value=${d.browser_driver || ""} disabled=${busy}
+          onChange=${(e) => setDriver(e.target.value)()}>
+        <option value="">each person's own (This machine)</option>
+        ${d.machine.choices.browser_driver.map((c) => html`<option key=${c} value=${c}>${driverName(c)}</option>`)}
+      </select></label>
+      ${Object.entries(d.setup.commands).map(([id, text]) => html`<div key=${id}>
+        <p class="muted small">${id === "playwright_mcp" ? "So the Playwright MCP driver can log in by itself, in Claude Code's settings:"
+          : "To drive the desktop app, on this machine:"}</p><${CopyCommand} text=${text} /></div>`)}
     </section>
 
-    <section><h2>Environments</h2>
+    <section ref=${at("environments")}><h2>Environments <${Scope} team /></h2>
       ${d.environments.map((e) => html`<div class="card env" key=${e.name}>
         <div class="headline"><h3>${e.name}</h3>
           <span class="muted">${FLAG_WORDS[e.exploration] || e.exploration}${e.exploration_set ? "" : " (default)"}</span>
@@ -214,18 +355,7 @@ export function SettingsPage({ project }) {
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editEnv(null)}>Add environment</button></div>
     </section>
 
-    <section><h2>Tracker</h2>
-      ${tr.type ? html`<table class="tbl kv"><tbody>
-        <tr><th>Type</th><td>${tr.type}</td></tr>
-        <tr><th>Access</th><td>${tr.access === "mcp" ? "MCP server" : tr.access === "api" ? "API token" : tr.access || "—"}</td></tr>
-        ${(tr.fields[tr.type] || []).map((f) => html`<tr key=${f.name}><th>${f.label}</th>
-          <td>${tr[f.name] || "—"}</td></tr>`)}
-        <tr><th>Token</th><td>${tr.token === "set" ? "•••••••• set" : html`<span class="warn">missing</span>`}</td></tr>
-      </tbody></table>` : html`<p class="muted">No tracker set.</p>`}
-      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTracker}>Edit tracker…</button></div>
-    </section>
-
-    <section><h2>Secrets</h2>
+    <section ref=${at("secrets")}><h2>Secrets <${Scope} /></h2>
       <p class="muted">Logins and tokens. Their values are stored on this machine only and never shown: set, replace or
         forget them here.</p>
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${addLogin}>Add login…</button></div>
@@ -249,22 +379,69 @@ export function SettingsPage({ project }) {
       ${!d.secrets.length ? html`<p class="muted">No secrets for this project.</p>` : null}
     </section>
 
-    <section><h2>Test management</h2>
-      ${tm.tool ? html`<table class="tbl kv"><tbody>
-        <tr><th>Tool</th><td>${tm.tool}</td></tr>
-        <tr><th>MCP server</th><td>${tm.server || "—"}</td></tr>
-        <tr><th>Project in the tool</th><td>${tm.project || "—"}</td></tr>
-        <tr><th>Folder for Evisay's tests</th><td>${tm.folder_root || html`<span class="muted">the tool's root</span>`}</td></tr>
-        <tr><th>Evidence sent</th><td>${tm.evidence ? `passed: ${tm.evidence.passed} · failed: ${tm.evidence.failed} · video: ${tm.evidence.video}` : "defaults"}</td></tr>
-        ${tm.sync ? html`<tr><th>Sync</th><td>${tm.sync.enabled ? `on, ${tm.sync.direction || ""}` : "off"}
-          <span class="muted small"> (set up in Claude Code: "set up test sync")</span></td></tr>` : null}
-      </tbody></table>` : html`<p class="muted">Not set up. Evisay publishes approved tests and results to Xray, TestRail or
-        Allure TestOps through the tool's MCP server.</p>`}
-      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTm}>${tm.tool ? "Edit…" : "Set up…"}</button></div>
+    <section ref=${at("roles")}><h2>Roles <${Scope} team /></h2>
+      <p class="muted">Who uses the app (admin, member, guest): explorers and runs log in as one of them.</p>
+      ${Object.keys(d.roles).length ? html`<table class="tbl">
+        <thead><tr><th>Role</th><th>Description</th><th>Login page</th><th></th></tr></thead>
+        <tbody>${Object.entries(d.roles).map(([name, r]) => html`<tr key=${name}><td><b>${name}</b></td>
+          <td>${r.description || html`<span class="muted">—</span>`}</td>
+          <td>${r.login_url || html`<span class="muted">the app's start page</span>`}</td>
+          <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editRole(name)}>Edit…</button>
+            <button type="button" class="btn small" disabled=${busy} onClick=${removeRole(name)}>Remove…</button></td>
+        </tr>`)}</tbody></table>` : html`<p class="muted">No roles yet.</p>`}
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editRole(null)}>Add role…</button></div>
     </section>
 
-    <section><h2>This machine</h2>
-      <p class="muted">Your own settings on this computer, for every project.</p>
+    <section ref=${at("exploration")}><h2>Exploration <${Scope} team /></h2>
+      <p class="muted">Safety limits for explorers, on every environment that allows exploration.</p>
+      <table class="tbl kv"><tbody>${EXPLORATION.map(([k, label]) => html`<tr key=${k}><th>${label}</th>
+        <td>${ex.values[k] !== undefined ? shown(ex.values[k])
+          : html`<span class="muted">${shown(ex.defaults[k] === undefined ? [] : ex.defaults[k])} (default)</span>`}</td></tr>`)}
+      </tbody></table>
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editExploration}>Edit limits…</button></div>
+    </section>
+
+    <section ref=${at("evidence")}><h2>Evidence <${Scope} team /></h2>
+      ${Object.entries(ev.choices).map(([k, choices]) => html`<label class="field" key=${k}>${k === "video" ? "Video" : "Steps"}
+        <select value=${ev.values[k] || ""} disabled=${busy} onChange=${(e) => setEvidence(k, e.target.value)()}>
+          <option value="">${ev.defaults[k]} (default)</option>
+          ${choices.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select></label>`)}
+      <p class="muted small">Video: failures keeps a run's video only when it fails. Steps: full keeps the page's HTML after
+        every step, for audits. With the Playwright MCP driver, video needs its --caps devtools option.</p>
+    </section>
+
+    <section ref=${at("code")}><h2>Code <${Scope} team /></h2>
+      <p class="muted">Local clones for code analysis, and where the automation code lives.</p>
+      ${Object.keys(code.repos).length ? html`<table class="tbl">
+        <thead><tr><th>Repo</th><th>Local path</th><th>Remote</th><th>Host</th><th></th></tr></thead>
+        <tbody>${Object.entries(code.repos).map(([name, r]) => html`<tr key=${name}><td><b>${name}</b></td>
+          <td>${r.path || html`<span class="muted">—</span>`}</td><td>${r.remote || html`<span class="muted">—</span>`}</td>
+          <td>${r.host || html`<span class="muted">GitHub</span>`}</td>
+          <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editRepo(name)}>Edit…</button>
+            <button type="button" class="btn small" disabled=${busy} onClick=${removeRepo(name)}>Remove…</button></td>
+        </tr>`)}</tbody></table>` : html`<p class="muted">No repos yet.</p>`}
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editRepo(null)}>Add repo…</button></div>
+      <table class="tbl kv"><tbody><tr><th>Automation code</th>
+        <td>${code.automation_repo || html`<span class="muted">not set</span>`}
+          <button type="button" class="btn small" disabled=${busy} onClick=${editAutomation}>Edit…<span class="sr-only"> automation code</span></button></td>
+      </tr></tbody></table>
+    </section>
+
+    <section ref=${at("agents")}><h2>Agent models <${Scope} team /></h2>
+      <p class="muted">The team's model and effort for each agent; your own choice under This machine wins.</p>
+      <table class="tbl"><tbody>${ag.choices.agents.map((a) => html`<tr key=${a}><th>${a}</th>
+        <td><label class="field">${a} model <select value=${(ag.values[a] || {}).model || ""} disabled=${busy}
+            onChange=${(e) => setAgent(a, "model", e.target.value)()}>
+          <option value="">default</option>${ag.choices.models.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+        </select></label></td>
+        <td><label class="field">${a} effort <select value=${(ag.values[a] || {}).effort || ""} disabled=${busy}
+            onChange=${(e) => setAgent(a, "effort", e.target.value)()}>
+          <option value="">default</option>${ag.choices.efforts.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+        </select></label></td></tr>`)}</tbody></table>
+    </section>
+
+    <section ref=${at("who")}><h2>This machine <${Scope} /></h2>
+      <p class="muted">Your own settings on this computer, for every project: who is testing, and your own choices.</p>
       <table class="tbl kv"><tbody>
         <tr><th>Browser driver</th><td><select aria-label="Browser driver" value=${d.machine.values.browser_driver || ""}
             disabled=${busy} onChange=${(e) => setMachine("browser_driver", e.target.value)()}>

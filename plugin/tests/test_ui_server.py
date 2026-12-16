@@ -1837,3 +1837,5 @@ def test_settings_new_project_renders_defaults(ui, svc):
     d = js(get(port, "/api/p/NEW/settings", cookie)[1])
     assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light"} and d["roles"] == {}
     assert d["code"]["repos"] == {} and d["setup"]["steps"]
+    assert d["project"] == {"key": "NEW", "name": "New", "active": False}
+    assert d["setup"]["commands"] == {}  # no Playwright MCP or desktop tool to install: nothing to copy
