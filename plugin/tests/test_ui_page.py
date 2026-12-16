@@ -2373,6 +2373,24 @@ def test_settings_page_sets_up_test_management_and_shows_only_the_trackers_field
     assert set(body["evidence"]) == {"passed", "failed", "video"}
 
 
+def test_settings_page_sets_a_login_value_for_one_environment(seeded, svc):
+    """The login grid has a column for all environments and one per environment; Set… in a column posts the value
+    for that environment only."""
+    from evisay import secrets
+    svc.add_credential("ACME", "shop-admin", "login")
+    secrets.provider().set("shop-admin.username", "SHARED-USER-VALUE")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Set… username on staging"}, {"wait": 100}, {"type": ["New value", "stage-user"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={"POST /api/p/ACME/settings/secret": {"ok": True, "alias": "shop-admin@staging.username", "set": True}})
+    (page,) = result["steps"]
+    for want in ("shop-admin", "All environments", "staging only", "local only", "uses all"):
+        assert want in page["text"], want
+    assert "SHARED-USER-VALUE" not in json.dumps(result)
+    assert result["posts"][0]["body"] == {"alias": "shop-admin", "field": "username", "env": "staging",
+                                          "value": "stage-user"}
+
+
 def test_settings_page_shows_and_changes_settings(seeded, svc):
     """Settings: environments (with their exploration flag), the tracker, secrets shown only as set or missing, and
     this machine's settings; each change posts through the settings routes with the version it was based on."""
@@ -2384,7 +2402,8 @@ def test_settings_page_shows_and_changes_settings(seeded, svc):
         {"hash": "#/p/ACME/settings", "actions": [
             {"click": "Add environment"}, {"wait": 100}, {"type": ["Name", "dev1"]},
             {"type": ["URL", "https://dev1.example.test"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150},
-            {"click": "Set password…"}, {"wait": 100}, {"type": ["New value", "pw-123"]}, {"wait": 50},
+            {"click": "Set… password for all environments"}, {"wait": 100}, {"type": ["New value", "pw-123"]},
+            {"wait": 50},
             {"click": "Save"}, {"wait": 150}]},
     ], canned={"POST /api/p/ACME/settings/environment": {"ok": True, "project": {}},
                "POST /api/p/ACME/settings/secret": {"ok": True, "alias": "shop-admin.password", "set": True}})

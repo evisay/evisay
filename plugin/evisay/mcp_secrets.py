@@ -29,10 +29,11 @@ def path() -> Path:
     return paths.home() / FILE
 
 
-def name_of(alias: str, field: str) -> str:
-    from evisay import config
+def name_of(alias: str, field: str, env: str | None = None) -> str:
+    """The name to type: the environment's own value when it has one (`…_AT_<ENV>_…`), else the shared one."""
+    from evisay import config, secret_inject
 
-    return config._env_name(f"{alias}.{field}")
+    return config._env_name(secret_inject.resolve_key(alias, field, env))
 
 
 def parse(text: str) -> dict[str, str]:
