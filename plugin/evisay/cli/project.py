@@ -2,7 +2,7 @@ import copy
 
 from evisay import config, repo_paths
 from evisay.cli import arg, command
-from evisay.cli._common import backend, coerce, set_dotted
+from evisay.cli._common import backend, set_dotted
 
 
 @command("project", "create", help="Create a project", args=[arg("key"), arg("--name", required=True)])
@@ -71,20 +71,9 @@ def _refuse_orphaning_links(svc, key: str, before: dict, after: dict) -> None:
 def set_(args):
     svc = backend()
     current = svc.get_project(args.key)
-    if args.path == "agents" or args.path.startswith("agents."):
-        from evisay import agent_models
+    from evisay import setting_checks
 
-        agent_models.check_setting(args.path, coerce(args.value))
-    value = coerce(args.value)
-    if args.path == "exploration" or args.path.startswith("exploration."):
-        from evisay.service.exploration import check_slow_setting
-
-        check_slow_setting(args.path, value)
-    if args.path == "test_management" or args.path.startswith("test_management."):
-        from evisay.tm import settings as tm_settings
-
-        value = tm_settings.coerce_value(args.path, args.value)
-        tm_settings.check_setting(args.path, value, current.settings)
+    value = setting_checks.check(args.path, args.value, current.settings, from_cli=True)  # the Settings page's check
     settings = set_dotted(copy.deepcopy(current.settings), args.path, value)
     if args.path == "test_management" or args.path.startswith("test_management."):
         _refuse_orphaning_links(svc, args.key, current.settings, settings)

@@ -30,6 +30,35 @@ def check_slow_setting(path: str, value) -> None:
         if key in SLOW_DEFAULTS and (isinstance(v, bool) or not isinstance(v, int) or v < 100):
             raise Invalid(f"exploration.{key} must be a whole number of milliseconds, 100 or more")
 
+PROJECT_ACTION_POLICIES = ("look", "submit_safe")  # `all` exists only per area
+
+
+def check_safety_setting(path: str, value) -> None:
+    """Refuse an exploration safety limit that an exploration would reject (or misread) when it starts."""
+    name = path.rsplit(".", 1)[-1]
+    values = value if path == "exploration" and isinstance(value, dict) else {name: value}
+    for key, v in values.items():
+        if v is None:
+            continue
+        if key == "action_policy" and v not in PROJECT_ACTION_POLICIES:
+            raise Invalid(f"exploration.action_policy must be one of {list(PROJECT_ACTION_POLICIES)} (all is set "
+                          "per area)")
+        if key in ("budget_minutes", "budget_entries", "stale_days") and (
+                isinstance(v, bool) or not isinstance(v, int) or v < 1):
+            raise Invalid(f"exploration.{key} must be a whole number, 1 or more")
+        if key in ("sso_origins", "allowed_origins"):
+            if not isinstance(v, list):
+                raise Invalid(f"exploration.{key} must be a list of addresses")
+            for origin in v:
+                try:
+                    origin_of(origin if isinstance(origin, str) else "")
+                except Invalid:
+                    raise Invalid(f"exploration.{key}: '{origin}' is not an http(s) address") from None
+        if key == "exclude_paths" and (not isinstance(v, list) or
+                                       not all(isinstance(p, str) and p.startswith("/") for p in v)):
+            raise Invalid("exploration.exclude_paths must be a list of paths starting with /")
+
+
 EXP_SELECT = """select e.*, p.key as project_key, su.name as started_by_name, au.name as approved_by_name,
                   ss.key as session_key,
                   coalesce((select json_agg(a.key order by a.seq) from areas a
