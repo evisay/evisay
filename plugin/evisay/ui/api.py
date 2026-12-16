@@ -717,6 +717,7 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/p/{KEY}/settings/environment", lambda svc, b, p: settings_page.save_environment(svc, b, p)),
     (rf"/api/p/{KEY}/settings/environment/remove", lambda svc, b, p: settings_page.remove_environment(svc, b, p)),
     (rf"/api/p/{KEY}/settings/tracker", lambda svc, b, p: settings_page.save_tracker(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/test-management", lambda svc, b, p: settings_page.save_test_management(svc, b, p)),
     (rf"/api/p/{KEY}/settings/secret", lambda svc, b, p: settings_page.set_secret(svc, b, p)),
     (rf"/api/p/{KEY}/settings/secret/forget", lambda svc, b, p: settings_page.forget_secret(svc, b, p)),
     (r"/api/settings/machine", lambda svc, b: settings_page.save_machine(svc, b)),

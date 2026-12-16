@@ -1483,6 +1483,65 @@ def test_manual_run_writes_refuse_agent_runs_and_approve_a_chat_execution(ui, sv
 
 # ---- settings ----
 
+def test_settings_tracker_fields_follow_the_tracker_type(ui, svc, project):
+    """The tracker form names only the fields its type uses (Azure: team project; GitLab: default repository; Jira:
+    account email); saving drops fields the type does not use, so a YouTrack project carries no stray repo or email."""
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"tracker": {
+        "type": "youtrack", "access": "api", "base_url": "https://yt.example.test", "email": "me@example.test",
+        "default_repo": "g/p"}})
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    fields = d["tracker"]["fields"]
+    assert [f["name"] for f in fields["youtrack"]] == ["base_url"]
+    assert [f["name"] for f in fields["azure"]] == ["base_url", "project"]
+    assert [f["name"] for f in fields["gitlab"]] == ["base_url", "default_repo"]
+    assert [f["name"] for f in fields["jira"]] == ["base_url", "email"]
+    assert all(f["help"] for t in fields.values() for f in t)
+    v = d["settings_version"]
+    resp, payload = post(port, "/api/p/ACME/settings/tracker", {"base_version": v, "type": "youtrack", "access": "api",
+                                                                "base_url": "https://yt.example.test"}, cookie)
+    assert resp.status == 200, payload
+    assert svc.get_project("ACME").settings["tracker"] == {"type": "youtrack", "access": "api",
+                                                           "base_url": "https://yt.example.test"}
+
+
+def test_settings_test_management_set_up_and_change(ui, svc, project):
+    """Test management can be set up and changed here, checked like `evisay project set`: a known tool and one of its
+    servers, evidence choices; a tool change that would orphan links already made is refused."""
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert d["test_management"] == {}
+    assert "testrail" in d["tm_choices"]["tools"]
+    assert "uarlouski-testrail-mcp-server" in d["tm_choices"]["servers"]["testrail"]
+    assert d["tm_choices"]["evidence"]["passed"] == ["final", "steps", "none"]
+    v = d["settings_version"]
+
+    def save(body):
+        resp, payload = post(port, "/api/p/ACME/settings/test-management", {"base_version": v, **body}, cookie)
+        return resp.status, js(payload)
+
+    status, out = save({"tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1",
+                        "evidence": {"passed": "steps"}})
+    assert status == 200, out
+    tm = svc.get_project("ACME").settings["test_management"]
+    assert tm["tool"] == "testrail" and tm["project"] == "1" and tm["evidence"]["passed"] == "steps"
+    v += 1
+    assert save({"tool": "testrail", "server": "no-such-server", "project": "1"})[0] == 400
+    assert save({"tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1",
+                 "evidence": {"passed": "maybe"}})[0] == 400
+    t = mk(svc, "Linked")
+    svc.tm_link("ACME", "testrail", "test", t.key, "C1")
+    status, out = save({"tool": "xray-cloud", "server": "xray-cloud-plugin", "project": "SHOP"})
+    assert status == 400 and "link" in out["error"]["message"]
+    status, out = save({"tool": "testrail", "server": "testrail-official", "project": "2", "folder_root": "Evisay"})
+    assert status == 200, out
+    assert svc.get_project("ACME").settings["test_management"]["folder_root"] == "Evisay"
+
+
+
 def test_settings_show_everything_but_secret_values(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)
@@ -1541,15 +1600,16 @@ def test_settings_change_environments_tracker_secrets_and_driver(ui, svc, projec
     assert save("/api/p/ACME/settings/environment/remove", {"base_version": v, "name": "stage"})[0] == 200
     v += 1
     assert "stage" not in svc.get_project("ACME").settings["environments"]
-    status, out = save("/api/p/ACME/settings/tracker", {"base_version": v, "base_url": "https://yt2.example.test",
-                                                         "project": "SHOP2", "email": "", "default_repo": ""})
+    status, out = save("/api/p/ACME/settings/tracker", {"base_version": v, "type": "azure",
+                                                         "base_url": "https://dev.azure.com/acme", "project": "Shop"})
     assert status == 200, out
     tr = svc.get_project("ACME").settings["tracker"]
-    assert tr["base_url"] == "https://yt2.example.test" and tr["project"] == "SHOP2" and tr["type"] == "youtrack"
+    assert tr == {"type": "azure", "access": "api", "base_url": "https://dev.azure.com/acme", "project": "Shop"}
     v += 1
     assert save("/api/p/ACME/settings/tracker", {"base_version": v, "base_url": "ftp://x"})[0] == 400
-    assert save("/api/p/ACME/settings/secret", {"alias": "youtrack", "value": "NEW-TOKEN"})[0] == 200
-    assert secrets.provider().get("youtrack") == "NEW-TOKEN"
+    assert save("/api/p/ACME/settings/secret", {"alias": "youtrack", "value": "x"})[0] == 400  # no longer its tracker
+    assert save("/api/p/ACME/settings/secret", {"alias": "azure", "value": "NEW-TOKEN"})[0] == 200
+    assert secrets.provider().get("azure") == "NEW-TOKEN"
     assert save("/api/p/ACME/settings/secret", {"alias": "database-password", "value": "x"})[0] == 400
     svc.add_credential("ACME", "shop-admin", "login")
     assert save("/api/p/ACME/settings/secret", {"alias": "shop-admin", "field": "password", "value": "pw"})[0] == 200

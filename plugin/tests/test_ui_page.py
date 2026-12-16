@@ -2312,6 +2312,32 @@ def test_run_manually_from_the_tests_page_and_an_execution(seeded, svc):
     assert "Run manually" in exec_page["buttons"]
 
 
+def test_settings_page_sets_up_test_management_and_shows_only_the_trackers_fields(seeded, svc):
+    """Without test management the section is still there, with Set up…; the form posts tool, server, project and
+    evidence. The tracker form shows only the fields of the chosen type, each with what it is for."""
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "tracker": {
+        "type": "youtrack", "access": "api", "base_url": "https://yt.example.test"}})
+    v = svc.get_project("ACME").settings_version
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/settings", "actions": [
+            {"click": "Edit tracker…"}, {"wait": 100}, {"click": "Cancel"}, {"wait": 50},
+            {"click": "Set up…"}, {"wait": 100}, {"choose": ["Tool", "testrail"]}, {"wait": 50},
+            {"choose": ["Server", "uarlouski-testrail-mcp-server"]}, {"type": ["Project in the tool", "1"]},
+            {"wait": 50}, {"click": "Save"}, {"wait": 150}]},
+    ], canned={"POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
+    (page,) = result["steps"]
+    assert "Test management" in page["text"] and "Not set up" in page["text"]
+    tracker_form = page["acted"][1]
+    assert "URL" in tracker_form and "The address of your YouTrack" in tracker_form
+    assert "Default repository" not in tracker_form and "Team project" not in tracker_form
+    body = result["posts"][0]["body"]
+    assert result["posts"][0]["path"] == "/api/p/ACME/settings/test-management"
+    assert {k: body[k] for k in ("base_version", "tool", "server", "project")} == {
+        "base_version": v, "tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1"}
+    assert set(body["evidence"]) == {"passed", "failed", "video"}
+
+
 def test_settings_page_shows_and_changes_settings(seeded, svc):
     """Settings: environments (with their exploration flag), the tracker, secrets shown only as set or missing, and
     this machine's settings; each change posts through the settings routes with the version it was based on."""
