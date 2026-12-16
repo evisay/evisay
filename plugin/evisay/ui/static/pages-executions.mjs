@@ -5,7 +5,7 @@ import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { query, post } from "./api.mjs";
 import {
   html, enc, when, plural, useFetch, useProject, useGuard, Loading, copyRunCommand, copyLine, countLine, TmLink,
-  verdictClass, openDialog, copyText, ExportButton,
+  verdictClass, openDialog, copyText, ExportButton, SearchBox, matches,
 } from "./components.mjs";
 import { BugChips } from "./pages-bugs.mjs";
 import { kindOf, RunSummary, DiffersMarker, words } from "./pages-run.mjs";
@@ -73,12 +73,16 @@ export function ApproveRuns({ project, source, rows, hint, children }) {
 
 export function ExecutionsPage({ project }) {
   const [status, setStatus] = useState("");
+  const [typed, setTyped] = useState("");
   const state = useFetch(`/api/p/${enc(project)}/executions?${query({ status })}`);
-  const list = state.data ? state.data.executions : [];
+  const list = (state.data ? state.data.executions : []).filter((e) => matches(
+    typed, e.key, e.title, e.environment, e.parent_key, ...(e.items || []).map((i) => i.test_key)));
   return html`<div>
     <div class="headline"><h1>Executions</h1></div>
     <p class="muted">Executions start in Claude Code ("run plan … on …"); here you read their results.</p>
     <div class="filters">
+      <${SearchBox} label="Search executions" placeholder="Search key, title, environment and tests…" value=${typed}
+        onInput=${setTyped} />
       <label class="filter">Status <select aria-label="Status" value=${status} onChange=${(e) => setStatus(e.target.value)}>
         <option value="">any</option><option value="open">open</option><option value="finished">finished</option>
       </select></label>
@@ -97,7 +101,8 @@ export function ExecutionsPage({ project }) {
           <td>${e.parent_key ? html`<span class="muted">—</span>` : countLine(e.items.map((i) => i.final_verdict))}</td>
           <td class="muted">${when(e.created_at)}</td>
         </tr>`)}</tbody>
-      </table>` : html`<p class="muted">No executions${status ? ` ${status}` : ""} yet.</p>`}
+      </table>` : html`<p class="muted">${typed ? "No executions match the search."
+        : `No executions${status ? ` ${status}` : ""} yet.`}</p>`}
     <//>
     <${TrialRounds} project=${project} />
   </div>`;

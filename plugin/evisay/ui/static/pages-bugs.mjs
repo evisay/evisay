@@ -6,6 +6,7 @@ import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import {
   html, enc, when, useFetch, useGuard, useAliasRedirect, Loading, notify, confirmDialog, textDialog, openDialog, copyLine,
+  SearchBox, matches,
 } from "./components.mjs";
 
 const STATUSES = [["", "Open (draft or filed)"], ["draft", "Drafts"], ["filed", "Filed"], ["dismissed", "Dismissed"]];
@@ -44,18 +45,23 @@ export function BugTable({ project, bugs }) {
 
 function BugsList({ project }) {
   const [status, setStatus] = useState("");
+  const [typed, setTyped] = useState("");
   const state = useFetch(`/api/p/${enc(project)}/bugs?status=${enc(status)}`);
   const d = state.data;
-  const shown = d ? (status ? d.bugs : d.bugs.filter((b) => b.status !== "dismissed")) : [];
+  const shown = (d ? (status ? d.bugs : d.bugs.filter((b) => b.status !== "dismissed")) : [])
+    .filter((b) => matches(typed, b.key, b.summary, b.tracker_key, ...(b.test_keys || [])));
   return html`<div>
     <div class="headline"><h1>Bugs</h1></div>
     <p class="muted">Bugs found while testing. A draft waits for you; filing it happens in Claude Code, where the
       tracker write is approved.</p>
-    <div class="filters"><label class="filter">Show
+    <div class="filters">
+      <${SearchBox} label="Search bugs" placeholder="Search key, summary and tests…" value=${typed} onInput=${setTyped} />
+      <label class="filter">Show
       <select aria-label="Show" value=${status} onChange=${(e) => setStatus(e.target.value)}>
         ${STATUSES.map(([v, l]) => html`<option key=${v} value=${v}>${l}</option>`)}</select></label></div>
     <${Loading} state=${state}>${d ? (shown.length ? html`<${BugTable} project=${project} bugs=${shown} />`
-      : html`<p class="muted">No bugs${status ? ` (${status})` : ""} yet.</p>`) : null}<//>
+      : html`<p class="muted">${typed ? "No bugs match the search." : `No bugs${status ? ` (${status})` : ""} yet.`}</p>`)
+      : null}<//>
   </div>`;
 }
 

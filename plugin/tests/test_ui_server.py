@@ -174,6 +174,56 @@ def test_approve_via_ui_records_note(ui, svc, project):
     assert resp.status == 400
 
 
+def test_approvals_decide_many_each_via_ui_and_reports_skipped(ui, svc, project):
+    """Bulk decisions from the Approvals page: each item goes through the same decision as one click, with via: ui. An
+    item that cannot be decided (observed steps not accepted, changed meanwhile) is skipped with its reason; the rest
+    still are."""
+    srv, port = ui
+    cookie = login(srv, port)
+    plain = mk(svc, "Plain", approve=False)
+    observed = mk(svc, "Observed", basis="observed", approve=False)
+    kb = svc.propose_knowledge("ACME", "domain_rule", "Currency", "Prices show a currency", [])
+    area = svc.propose_area("ACME", "Checkout")
+    sugg = svc.suggest_area(plain.key, None, "Sharing", "shares things")
+    items = [{"kind": "test", "ref": plain.key, "version": 1, "verb": "approve"},
+             {"kind": "test", "ref": observed.key, "version": 1, "verb": "approve"},
+             {"kind": "knowledge", "ref": str(kb.item_id), "version": 1, "verb": "confirm"},
+             {"kind": "area", "ref": area.key, "version": area.version, "verb": "confirm"},
+             {"kind": "suggestion", "ref": str(sugg.id), "verb": "dismiss"},
+             {"kind": "knowledge", "ref": str(kb.item_id), "version": 1, "verb": "confirm"}]
+    resp, payload = post(port, "/api/p/ACME/approvals/decide", {"items": items}, cookie)
+    assert resp.status == 200, payload
+    out = js(payload)
+    assert [d["ref"] for d in out["done"]] == [plain.key, str(kb.item_id), area.key, str(sugg.id)]
+    assert [s["item"]["ref"] for s in out["skipped"]] == [observed.key, str(kb.item_id)]
+    assert "observed" in out["skipped"][0]["reason"]
+    assert svc.get_test(plain.key).status == "approved" and _approval_note(svc, plain.key, 1) == "via: ui"
+    assert svc.get_test(observed.key).status == "draft"
+    assert [r.note for r in svc.knowledge_history(kb.item_id)] == [None, "via: ui"]
+    resp, payload = post(port, "/api/p/ACME/approvals/decide",
+                         {"items": [items[1]], "accept_observed": True}, cookie)
+    assert resp.status == 200 and [d["ref"] for d in js(payload)["done"]] == [observed.key]
+    for bad in ({"items": []}, {"items": [{"kind": "question", "ref": "x", "verb": "answer"}]},
+                {"items": [{"kind": "test", "ref": plain.key, "verb": "dispute", "version": 1}]},
+                {"items": [{"kind": "test", "ref": plain.key, "verb": "approve"}]}):
+        assert post(port, "/api/p/ACME/approvals/decide", bad, cookie)[0].status == 400, bad
+
+
+def test_sessions_close_many_and_cancel_many(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    a, b, c = (svc.open_session("ACME", f"ACME-{n}", "A", "analysis") for n in (11, 12, 13))
+    svc.close_session(c.key)
+    resp, payload = post(port, "/api/p/ACME/sessions/close-many", {"keys": [a.key, c.key]}, cookie)
+    assert resp.status == 200, payload
+    out = js(payload)
+    assert out["done"] == [a.key] and out["skipped"][0]["key"] == c.key and "already" in out["skipped"][0]["reason"]
+    assert svc.get_session(a.key).display_status == "Done"
+    resp, payload = post(port, "/api/p/ACME/sessions/close-many", {"keys": [b.key], "cancel": True}, cookie)
+    assert js(payload)["done"] == [b.key] and svc.get_session(b.key).display_status == "Cancelled"
+    assert post(port, "/api/p/ACME/sessions/close-many", {"keys": []}, cookie)[0].status == 400
+
+
 def test_cli_approval_note_unchanged(svc, project):
     t = mk(svc, "Cli", basis="observed", approve=False)
     svc.approve_test(t.key, 1, accept_observed=True)

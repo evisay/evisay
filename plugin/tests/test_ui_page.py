@@ -2171,3 +2171,87 @@ def test_the_app_shows_the_evisay_icon_in_the_top_bar_and_the_tab():
     assert '<img src="/static/evisay-icon.svg" alt="" />Evisay' in (static / "components.mjs").read_text()
     css = (static / "style.css").read_text()
     assert "--accent:#1B2445" in css and "--accent:#5ECFC1" in css  # navy in light mode, mint in dark
+
+
+def test_sessions_list_pages_searches_and_closes_many(seeded, svc):
+    """Sessions: 50 per page with Previous / Next, a search over key, subject and title, and a bulk Close / Cancel for
+    the ticked open sessions after one confirmation."""
+    made = [svc.open_session("ACME", f"ACME-{100 + n}", "A", "analysis") for n in range(55)]
+    newest, second = made[-1].key, made[-2].key  # newest activity first
+    done = {"ok": True, "done": [newest], "skipped": [{"key": second, "reason": f"session {second} is already closed"}]}
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/sessions", "actions": [{"click": "Next"}, {"wait": 50}]},
+        {"hash": "#/p/ACME"},
+        {"hash": "#/p/ACME/sessions", "actions": [{"type": ["Search sessions", "acme-123"]}, {"wait": 50}]},
+        {"hash": "#/p/ACME"},
+        {"hash": "#/p/ACME/sessions", "actions": [
+            {"check": f"Select {newest}"}, {"check": f"Select {second}"}, {"wait": 50},
+            {"click": "Close selected (2)"}, {"wait": 50}, {"click": "Close 2 sessions"}, {"wait": 100}]},
+    ], canned={"POST /api/p/ACME/sessions/close-many": done})
+    first, _, search, _, bulk = result["steps"]
+    oldest = f"{made[0].key}story"  # the key cell runs into the subject cell in the page text
+    assert "1–50 of 55" in first["text"] and newest in first["text"] and oldest not in first["text"]
+    assert "51–55 of 55" in first["acted"][1] and oldest in first["acted"][1]
+    assert "ACME-123" in search["acted"][1] and "ACME-124" not in search["acted"][1]
+    assert "of 55" not in search["acted"][1]
+    assert "Close 2 sessions" in bulk["acted"][4]
+    assert result["posts"] == [{"path": "/api/p/ACME/sessions/close-many", "body": {"keys": [newest, second],
+                                "cancel": False}, "headers": result["posts"][0]["headers"]}]
+    for want in ("Done 1", "Skipped 1", f"{second}: session {second} is already closed"):
+        assert want in bulk["after"], want
+
+
+def test_approvals_search_and_decide_many(seeded, svc):
+    """Approvals: a search narrows the inbox; Select all shown ticks what is left; one confirmation names the tests
+    whose steps only describe today's app; the batch posts every ticked item and the page lists what was skipped.
+    Questions have no checkbox."""
+    t1, t2, kb = seeded["t1"], seeded["t2"], seeded["kb"]
+    svc.open_question("ACME", "Is zero a price?")
+    done = {"ok": True, "done": [{"kind": "test", "ref": t1, "version": 2, "verb": "approve"}],
+            "skipped": [{"item": {"kind": "knowledge", "ref": str(kb.item_id), "version": 1, "verb": "confirm"},
+                         "reason": "changed meanwhile"}]}
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/approvals", "actions": [
+            {"type": ["Search approvals", "price"]}, {"wait": 50}, {"check": "Select all shown"}, {"wait": 50},
+            {"click": "Approve selected (2)"}, {"wait": 150}, {"click": "Approve anyway"}, {"wait": 150}]},
+    ], canned={"POST /api/p/ACME/approvals/decide": done})
+    (page,) = result["steps"]
+    assert "Is zero a price?" in page["text"] and "Select Is zero a price?" not in json.dumps(page)
+    narrowed = page["acted"][1]
+    assert "Price must be above zero" in narrowed and "Prices" in narrowed and "Cart total" not in narrowed
+    assert "Is zero a price?" in narrowed  # the question matches the search; it just cannot be ticked
+    assert t1 in page["acted"][5] and "describes what the app does today" in page["acted"][5]
+    assert len(result["posts"]) == 1 and result["posts"][0]["path"] == "/api/p/ACME/approvals/decide"
+    assert result["posts"][0]["body"] == {"accept_observed": True, "items": [
+        {"kind": "test", "ref": t1, "version": 2, "verb": "approve"},
+        {"kind": "knowledge", "ref": str(kb.item_id), "version": 1, "verb": "confirm"}]}
+    for want in ("Done 1", "Skipped 1", "Prices: changed meanwhile"):
+        assert want in page["after"], want
+    assert t2  # untouched: filtered out by the search
+
+
+def test_every_list_page_has_a_search(seeded, svc):
+    """Bugs, Areas, Sets, Plans and Executions each narrow their list as the user types (Tests, Knowledge, Sessions and
+    Approvals are covered by their own tests). The area tree keeps the parents of a matching area."""
+    svc.create_set("ACME", "Regression")
+    svc.create_plan("ACME", "Nightly")
+    checkout = svc.create_area("ACME", "Checkout")
+    svc.create_area("ACME", "Payment", parent=checkout.key)
+    svc.draft_bug("ACME", "Total ignores the coupon")
+    svc.draft_bug("ACME", "Login fails")
+    for title in ("Smoke run", "Release run"):
+        svc.start_execution("ACME", [seeded["t1"]], "staging", title=title)
+    pages = [("bugs", "Search bugs", "coupon", "Total ignores the coupon", "Login fails"),
+             (f"areas/{checkout.key}", "Search areas", "pay", "Payment", "Sellers"),  # the pane shows Checkout
+             ("sets", "Search sets", "regr", "Regression", "Smoke"),
+             ("plans", "Search plans", "night", "Nightly", "Release"),
+             ("executions", "Search executions", "smoke", "Smoke run", "Release run")]
+    steps = []
+    for path, label, typed, _, _ in pages:
+        steps += [{"hash": "#/p/ACME"}, {"hash": f"#/p/ACME/{path}", "actions": [{"type": [label, typed]}, {"wait": 50}]}]
+    result = _render(seeded, steps)
+    for (path, _, _, kept, gone), step in zip(pages, result["steps"][1::2]):
+        assert kept in step["text"] and gone in step["text"], path
+        assert kept in step["acted"][1] and gone not in step["acted"][1], path
+    areas = result["steps"][3]["acted"][1]
+    assert "Checkout" in areas  # the parent of the match stays, so the tree still reads
