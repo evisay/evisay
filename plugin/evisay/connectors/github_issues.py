@@ -20,7 +20,7 @@ FIELD_NAMES = {"labels": "labels", "label": "labels", "milestone": "milestone", 
                "assignee": "assignees", "type": "type"}
 LINK_KINDS = {"blocked by": "blocked by", "is blocked by": "blocked by", "blocked_by": "blocked by",
               "blocks": "blocks", "parent": "parent"}
-_URL_TAIL =r"[^\s)\]\"'<>]+"
+_URL_TAIL = r"[^\s)\]\"'<>]+"
 ATTACHMENT = re.compile(
     rf"https://github\.com/user-attachments/(?:assets|files)/{_URL_TAIL}"
     rf"|https://github\.com/[^/\s]+/[^/\s]+/(?:assets|files)/{_URL_TAIL}"
@@ -251,7 +251,6 @@ class GitHubIssuesConnector:
             add("branch", repo, ref.get("name"), f"https://{self.host}/{repo}/tree/{ref.get('name')}")
         return out
 
-
     # --- writing --------------------------------------------------------------------------------
 
     def add_comment(self, key: str, text: str) -> str:
@@ -316,10 +315,11 @@ class GitHubIssuesConnector:
         return fields
 
     def _milestone_number(self, repo: str, value) -> int:
-        for m in self._pages(f"repos/{repo}/milestones", allow=(), state="open"):
+        open_ones = list(self._pages(f"repos/{repo}/milestones", allow=(), state="open"))
+        for m in open_ones:
             if str(m.get("title")).lower() == str(value).strip().lower():
                 return m["number"]
-        if re.fullmatch(r"[0-9]+", str(value).strip()):
+        if re.fullmatch(r"[0-9]+", str(value).strip()) and int(value) in (m.get("number") for m in open_ones):
             return int(value)
         raise Invalid(f"no open milestone {value!r}; `evisay bug fields` lists them. Nothing was created.")
 
@@ -337,9 +337,12 @@ class GitHubIssuesConnector:
             if not field:
                 raise Invalid(f"GitHub issues have no field named {name!r}; fields: labels, milestone, assignees, "
                               "type. Nothing was created.")
-            values[field] = value
-        labels = list(dict.fromkeys(_names(self.bugs.get("labels")) + _names(values.get("labels"))))
-        assignees = [name.lstrip("@") for name in _names(values.get("assignees"))]
+            if field in ("labels", "assignees"):  # `label` and `labels` (`assignee`, `assignees`) are merged
+                values[field] = [*values.get(field, []), *_names(value)]
+            else:
+                values[field] = value
+        labels = list(dict.fromkeys(_names(self.bugs.get("labels")) + values.get("labels", [])))
+        assignees = list(dict.fromkeys(name.lstrip("@") for name in values.get("assignees", [])))
         issue_type = str(values.get("type") or self.bugs.get("type") or "").strip()
         body = {"title": summary, "body": description or ""}
         if attachments:  # nothing here uploads a file: the evidence stays in Evisay
@@ -410,6 +413,8 @@ def _dropped(asked: dict, created: dict) -> list[str]:
     people = [a for a in asked.get("assignees") or [] if a.lower() not in got]
     if people:
         out.append(("assignee " if len(people) == 1 else "assignees ") + ", ".join(people))
+    if asked.get("milestone") and (created.get("milestone") or {}).get("number") != asked["milestone"]:
+        out.append(f"milestone {asked['milestone']}")
     kind = (created.get("type") or {}).get("name") if isinstance(created.get("type"), dict) else None
     if asked.get("type") and str(kind or "").lower() != asked["type"].lower():
         out.append(f"type {asked['type']}")

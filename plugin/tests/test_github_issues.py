@@ -517,7 +517,8 @@ def create_routes(issue=None, over=None):
 
 def test_create_issue_posts_the_fields_and_returns_the_key():
     calls = []
-    issue = made(labels=[{"name": "qa"}, {"name": "ui"}], assignees=[{"login": "mona"}], type={"name": "Bug"})
+    issue = made(labels=[{"name": "qa"}, {"name": "ui"}], assignees=[{"login": "mona"}], type={"name": "Bug"},
+                 milestone={"number": 4})
     c = connector(create_routes(issue), calls, bugs={"labels": ["qa"], "type": "Bug"})
     key = c.create_issue("acme/notes", "Cart breaks", "Steps", {"labels": "qa, ui", "Milestone": "V2",
                                                                "assignee": "@mona"})
@@ -589,6 +590,51 @@ def test_create_issue_reports_what_github_dropped_but_returns_the_key():
     assert err.value.key == "acme/notes#31"
     assert err.value.problems == ["GitHub dropped labels ui, bug / assignee mona / type Bug: the token has no push "
                                   "access to acme/notes"]
+
+
+def test_create_issue_reports_a_dropped_milestone():
+    with pytest.raises(PartiallyCreated) as err:
+        connector(create_routes()).create_issue("acme/notes", "t", "d", {"milestone": "v2"})
+    assert err.value.problems == ["GitHub dropped milestone 4: the token has no push access to acme/notes"]
+
+
+def test_label_and_labels_assignee_and_assignees_are_merged():
+    calls = []
+    issue = made(labels=[{"name": "a"}, {"name": "b"}, {"name": "c"}],
+                 assignees=[{"login": "x"}, {"login": "y"}])
+    connector(create_routes(issue), calls).create_issue(
+        "acme/notes", "t", "d", {"label": "a, b", "labels": ["b", "c"], "assignee": "@x", "assignees": ["x", "y"]})
+    body = sent(calls, "POST", f"{REPO}/issues")[0]
+    assert body["labels"] == ["a", "b", "c"] and body["assignees"] == ["x", "y"]
+
+
+def test_a_numeric_milestone_must_be_an_open_milestone_number():
+    calls = []
+    issue = made(milestone={"number": 3})
+    connector(create_routes(issue), calls).create_issue("acme/notes", "t", "d", {"milestone": "3"})
+    assert sent(calls, "POST", f"{REPO}/issues")[0]["milestone"] == 3
+    calls.clear()
+    with pytest.raises(Invalid, match="milestone"):
+        connector(create_routes(), calls).create_issue("acme/notes", "t", "d", {"milestone": "99"})
+    assert not sent(calls, "POST", f"{REPO}/issues")
+
+
+def test_add_tag_on_a_missing_issue_is_not_found_and_posts_nothing():
+    calls = []
+    with pytest.raises(NotFound):
+        connector({("GET", ISSUE): httpx.Response(404)}, calls).add_tag("acme/notes#5", "x")
+    assert not [c for c in calls if c.method == "POST"]
+
+
+def test_for_project_builds_a_github_connector_with_its_settings(svc):
+    from evisay import connectors, secrets
+
+    p = svc.create_project("ACME", "Acme", {"tracker": {"type": "github", "default_repo": "Acme/Notes"},
+                                            "bugs": {"labels": ["qa"], "type": "Bug"}})
+    secrets.provider().set("github", "tok")
+    conn = connectors.for_project(p)
+    assert isinstance(conn, GitHubIssuesConnector)
+    assert conn.default_repo == "acme/notes" and conn.bugs == {"labels": ["qa"], "type": "Bug"}
 
 
 def link_routes(over=None):
