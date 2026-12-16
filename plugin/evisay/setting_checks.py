@@ -6,8 +6,7 @@ import re
 
 from evisay.errors import Invalid
 
-NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")  # a new role's name, like an app's
-REPO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")  # a new repo's name, as code hosts allow
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")  # a new role's or repo's name (Admin, acme-web)
 EVIDENCE = {"video": ("failures", "always", "off"), "steps": ("light", "full")}
 CODE_HOSTS = ("github", "gitlab", "azure")
 REPO_FIELDS = ("path", "remote", "host")
@@ -82,7 +81,7 @@ def check_roles(roles, before=None) -> None:
         raise Invalid("roles must be a mapping of role name to description and login_url")
     for name, entry in roles.items():
         if name not in _known(before) and not NAME_RE.match(name):
-            raise Invalid(f"role name '{name}': lower-case letters, digits, '-' or '_', starting with a letter")
+            raise Invalid(f"role name '{name}': letters, digits, '.', '-' or '_'")
         if not isinstance(entry, dict):
             raise Invalid(f"roles.{name} must be a mapping: description, login_url")
         for key, v in entry.items():
@@ -97,7 +96,7 @@ def check_code(code, automation, before=None) -> None:
     if code is not None and not isinstance(code, dict) or not isinstance(repos, dict):
         raise Invalid("code.repos must be a mapping of repo name to path, remote and host")
     for name, entry in repos.items():
-        if name not in _known(before, "repos") and not REPO_NAME_RE.match(name):
+        if name not in _known(before, "repos") and not NAME_RE.match(name):
             raise Invalid(f"repo name '{name}': letters, digits, '.', '-' or '_'")
         if not isinstance(entry, dict):
             raise Invalid(f"code.repos.{name} must be a mapping: {', '.join(REPO_FIELDS)}")

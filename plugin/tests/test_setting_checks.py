@@ -11,7 +11,7 @@ from evisay.errors import Invalid
     ("exploration.exclude_paths", ["admin"]), ("exploration.slow_page_ms", 50),
     ("code.repos.web.host", "bitbucket"), ("code.repos.web.remote", "https://github.com/acme/web"),
     ("code.repos.my repo.path", "/r/web"), ("automation.repo", ""), ("automation", "x"),
-    ("roles.Admin.description", "x"), ("roles.admin.login_url", "ftp://x"), ("roles.admin.colour", "red"),
+    ("roles.bad name.description", "x"), ("roles.admin.login_url", "ftp://x"), ("roles.admin.colour", "red"),
     ("browser_driver", "selenium"), ("agents.explorer.model", "gpt")])
 def test_check_refuses(path, value):
     with pytest.raises(Invalid):
@@ -36,11 +36,11 @@ def test_safety_setting_refuses_bad_origin():
 
 
 def test_names_are_checked_only_on_new_entries():
-    s = {"roles": {"Admin": {"description": "old"}}, "code": {"repos": {"Acme Web": {"path": "/r/web"}}}}
-    setting_checks.check("roles.Admin.description", "Admins", s)
+    s = {"roles": {"Admin team": {"description": "old"}}, "code": {"repos": {"Acme Web": {"path": "/r/web"}}}}
+    setting_checks.check("roles.Admin team.description", "Admins", s)
     setting_checks.check("code.repos.Acme Web.host", "github", s)
     with pytest.raises(Invalid, match="role name"):
-        setting_checks.check("roles.Guest", {"description": "x"}, s)
+        setting_checks.check("roles.Guest user", {"description": "x"}, s)
 
 
 def test_automation_repo_is_a_local_path():
