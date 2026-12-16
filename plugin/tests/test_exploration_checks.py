@@ -2,7 +2,7 @@
 make (console, network, timing), so that silence is not read as "clean"."""
 import pytest
 
-from assay.errors import Invalid
+from evisay.errors import Invalid
 
 
 @pytest.fixture

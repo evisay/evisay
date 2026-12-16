@@ -1,4 +1,4 @@
-"""The local web UI server: one-time login, Host/Origin/X-Assay checks, the JSON API, and `assay ui`."""
+"""The local web UI server: one-time login, Host/Origin/X-Evisay checks, the JSON API, and `evisay ui`."""
 import http.client
 import json
 import os
@@ -9,9 +9,9 @@ import time
 
 import pytest
 
-from assay import paths
-from assay.models import Step
-from assay.ui.server import UIServer
+from evisay import paths
+from evisay.models import Step
+from evisay.ui.server import UIServer
 from conftest import pass_step, pass_steps, start_video
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
@@ -25,15 +25,15 @@ def ui(svc):
     srv.stop()
 
 
-def call(port, method, path, body=None, *, host=None, cookie=None, origin=None, xassay=None, raw=None):
+def call(port, method, path, body=None, *, host=None, cookie=None, origin=None, xevisay=None, raw=None):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     headers = {"Host": host or f"127.0.0.1:{port}"}
     if cookie:
         headers["Cookie"] = cookie
     if origin:
         headers["Origin"] = origin
-    if xassay:
-        headers["X-Assay"] = xassay
+    if xevisay:
+        headers["X-Evisay"] = xevisay
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     if data is not None:
         headers["Content-Type"] = "application/json"
@@ -61,7 +61,7 @@ def get(port, path, cookie, **kw):
 
 def post(port, path, body, cookie, **kw):
     kw.setdefault("origin", f"http://127.0.0.1:{port}")
-    kw.setdefault("xassay", "1")
+    kw.setdefault("xevisay", "1")
     return call(port, "POST", path, body, cookie=cookie, **kw)
 
 
@@ -74,7 +74,7 @@ def test_api_requires_cookie(ui, project):
     srv, port = ui
     resp, payload = get(port, "/api/projects", None)
     assert resp.status == 401 and js(payload)["ok"] is False
-    resp, _ = get(port, "/api/projects", "assay_%d=forged" % port)
+    resp, _ = get(port, "/api/projects", "evisay_%d=forged" % port)
     assert resp.status == 401
     cookie = login(srv, port)
     resp, payload = get(port, "/api/projects", cookie)
@@ -123,18 +123,18 @@ def test_wrong_host_refused(ui, project):
     assert resp.status == 403
 
 
-def test_write_needs_origin_and_x_assay(ui, svc, project):
+def test_write_needs_origin_and_x_evisay(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)
     body = {"name": "Smoke"}
     resp, _ = post(port, "/api/p/ACME/sets", body, cookie, origin=None)
-    resp2, _ = call(port, "POST", "/api/p/ACME/sets", body, cookie=cookie, xassay="1")
+    resp2, _ = call(port, "POST", "/api/p/ACME/sets", body, cookie=cookie, xevisay="1")
     assert resp.status == resp2.status == 403
     resp, _ = post(port, "/api/p/ACME/sets", body, cookie, origin="http://evil.example")
     assert resp.status == 403
     resp, _ = post(port, "/api/p/ACME/sets", body, cookie, origin=f"http://localhost:{port}")  # Host is 127.0.0.1
     assert resp.status == 403
-    resp, _ = post(port, "/api/p/ACME/sets", body, cookie, xassay="0")
+    resp, _ = post(port, "/api/p/ACME/sets", body, cookie, xevisay="0")
     assert resp.status == 403
     resp, _ = call(port, "POST", "/api/p/ACME/sets", body, cookie=cookie, origin=f"http://127.0.0.1:{port}")
     assert resp.status == 403
@@ -245,7 +245,7 @@ def test_page_html_view_headers(ui, svc, project, tmp_path):
     assert resp.getheader("X-Content-Type-Options") == "nosniff"
     assert resp.getheader("Content-Disposition") is None and resp.getheader("Accept-Ranges") is None
     text = payload.decode()
-    assert text.startswith("<p style=") and "Saved page HTML, redacted by Assay." in text.split("</p>")[0]
+    assert text.startswith("<p style=") and "Saved page HTML, redacted by Evisay." in text.split("</p>")[0]
     assert "<h1>Saved</h1>" in text.split("</p>", 1)[1] and "alert(1)" not in text  # stored redacted
     resp, _ = get(port, f"/api/evidence/{ev.id}/view", None)
     assert resp.status == 401
@@ -463,11 +463,11 @@ def test_no_control_routes_and_instance_grants_nothing(ui, svc):
         assert call(port, "POST", path)[0].status == 404, path
     resp, payload = call(port, "GET", "/instance")
     assert resp.status == 200 and js(payload)["instance"] == srv.instance and len(srv.instance) == 32
-    assert call(port, "GET", "/api/projects", cookie=f"assay_{port}={srv.instance}")[0].status == 401
+    assert call(port, "GET", "/api/projects", cookie=f"evisay_{port}={srv.instance}")[0].status == 401
     assert call(port, "GET", "/instance", host=f"evil.example:{port}")[0].status == 403
 
 
-# ---- `assay ui` ----
+# ---- `evisay ui` ----
 
 @pytest.fixture
 def opened(monkeypatch):
@@ -519,7 +519,7 @@ def test_ui_command_prints_no_key(run_cli, project, opened, capsys, stop_ui):
     assert oct(paths.ui_state_file().stat().st_mode & 0o777) == "0o600"
     assert set(st) == {"port", "pid", "instance"}
     ps = subprocess.run(["ps", "-p", str(st["pid"]), "-o", "command="], capture_output=True, text=True).stdout
-    assert "assay.ui.server" in ps and key not in ps  # never in the server's argv
+    assert "evisay.ui.server" in ps and key not in ps  # never in the server's argv
     for f in paths.home().rglob("*"):
         if f.is_file() and f.stat().st_size < 10_000_000:
             assert key.encode() not in f.read_bytes(), f
@@ -539,7 +539,7 @@ def test_ui_without_a_browser_says_so_and_still_hides_the_key(run_cli, project, 
     out = run_cli("ui")
     st = _ui_json()
     assert out == {"ok": True, "url": f"http://127.0.0.1:{st['port']}/", "running": True, "opened": False,
-                   "hint": "No browser could be opened; run assay ui on a machine with a browser"}
+                   "hint": "No browser could be opened; run evisay ui on a machine with a browser"}
     assert urls[0].split("#", 1)[1] not in json.dumps(out)
 
 
@@ -609,7 +609,7 @@ def test_ui_stop(run_cli, project, opened):
 
 
 def test_session_expires_when_idle(ui, project, monkeypatch):
-    from assay.ui import server as server_mod
+    from evisay.ui import server as server_mod
 
     srv, port = ui
     cookie = login(srv, port)
@@ -633,7 +633,7 @@ def test_content_length_must_be_ascii_digits(ui, project):
         conn.putheader("Host", f"127.0.0.1:{port}")
         conn.putheader("Cookie", cookie)
         conn.putheader("Origin", f"http://127.0.0.1:{port}")
-        conn.putheader("X-Assay", "1")
+        conn.putheader("X-Evisay", "1")
         conn.putheader("Content-Length", bad.encode("utf-8"))
         conn.endheaders()
         resp = conn.getresponse()
@@ -664,7 +664,7 @@ def test_ui_files_are_private(run_cli, project, opened, stop_ui):
 
 
 def test_ui_json_temp_never_follows_a_symlink(run_cli, project, opened, stop_ui, monkeypatch, tmp_path):
-    from assay.cli import ui as ui_cli
+    from evisay.cli import ui as ui_cli
 
     target = tmp_path / "victim"
     target.write_text("keep")
@@ -792,8 +792,8 @@ def test_area_write_routes(ui, svc, project):
     assert ok(post(port, f"/api/area-suggestions/{s2.id}/accept", {}, cookie))[0] == 400
 
 
-def test_area_decisions_need_x_assay(ui, svc, project):
-    """Every new area write goes through the write checks: without X-Assay it is refused and nothing changes."""
+def test_area_decisions_need_x_evisay(ui, svc, project):
+    """Every new area write goes through the write checks: without X-Evisay it is refused and nothing changes."""
     srv, port = ui
     cookie = login(srv, port)
     cart, sell, t1, t2 = _area_world(svc)
@@ -849,8 +849,8 @@ def test_ui_area_decisions_record_via_ui(ui, svc, project):
 
 def test_failed_start_reports_exit_code_and_log_tail(monkeypatch):
     """When the server process dies before announcing its port, the error says why (exit code, log tail)."""
-    from assay.cli import ui as ui_cli
-    from assay.errors import Unavailable
+    from evisay.cli import ui as ui_cli
+    from evisay.errors import Unavailable
 
     real_popen = subprocess.Popen
 
@@ -900,7 +900,7 @@ def test_ui_bug_link_routes(ui, svc, project):
     assert resp.status == 400
     resp, _ = post(port, path, {"add": []}, cookie)
     assert resp.status == 400
-    resp, _ = call(port, "POST", path, {"add": ["WEB-3"]}, cookie=cookie)  # no X-Assay: refused
+    resp, _ = call(port, "POST", path, {"add": ["WEB-3"]}, cookie=cookie)  # no X-Evisay: refused
     assert resp.status in (400, 403)
     page = js(get(port, f"/api/runs/{run.id}", cookie)[1])
     assert [b["tracker_key"] for b in page["linked_bugs"]] == ["WEB-1", "WEB-2"]
@@ -971,7 +971,7 @@ def test_second_answer_conflicts_without_side_effects(ui, svc, project, db):
 
 
 def test_another_user_answers_from_ui(svc, project, db):
-    from assay.service import Service
+    from evisay.service import Service
 
     _, qn = _question_in_session(svc, db)
     svc2 = Service.for_local_user(db, "other")
@@ -1006,7 +1006,7 @@ def test_session_gate_artifact_close_cancel_writes(ui, svc, project):
     assert resp.status == 200 and js(payload)["session"]["display_status"] == "Cancelled"
 
 
-def test_session_writes_need_x_assay(ui, svc, project, db):
+def test_session_writes_need_x_evisay(ui, svc, project, db):
     srv, port = ui
     cookie = login(srv, port)
     s, qn = _question_in_session(svc, db)
@@ -1161,14 +1161,14 @@ def test_approve_note_names_source(ui, svc, project):
     assert _approval_note(svc, a, 1) == f"via: ui, from {source}"
 
 
-def test_approve_from_runs_needs_x_assay(ui, svc, project):
+def test_approve_from_runs_needs_x_evisay(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)
     source, (a,) = _draft_execution(svc, ("Alpha", "pass"))
     body = {"source": source, "tests": [a]}
     resp, _ = call(port, "POST", "/api/p/ACME/approve-from-runs", body, cookie=cookie, origin=f"http://127.0.0.1:{port}")
     assert resp.status == 403
-    assert _from_runs(port, cookie, source, [a], xassay="0")[0] == 403
+    assert _from_runs(port, cookie, source, [a], xevisay="0")[0] == 403
     assert _from_runs(port, cookie, source, [a], origin="http://evil.example")[0] == 403
     assert svc.get_test(a).status == "draft"
     assert _from_runs(port, cookie, source, [])[0] == 400
@@ -1176,7 +1176,7 @@ def test_approve_from_runs_needs_x_assay(ui, svc, project):
 
 
 def _pending(svc, body="Owners and editors can share"):
-    from assay.models import Citation
+    from evisay.models import Citation
     src = svc.add_source("ACME", "observation", "Notes", "The owner can share notes", "https://app.local")
     rev = svc.propose_knowledge("ACME", "domain_rule", "Share rule", "Owners share", [Citation(src.id, "owner can share")])
     svc.revise_knowledge(rev.item_id, 1, status="confirmed")
@@ -1211,8 +1211,8 @@ def test_accept_reject_routes_need_post_guard(ui, svc, project):
 
 
 def test_planned_proposal_fields_and_routes(ui, svc, project):
-    from assay.models import Citation
-    from assay.ui import queries as q
+    from evisay.models import Citation
+    from evisay.ui import queries as q
     srv, port = ui
     cookie = login(srv, port)
     iid = _pending(svc)
@@ -1284,7 +1284,7 @@ def test_dismiss_route_requires_header(ui, svc):
     _, _, mark = _kb_marked(svc)
     cookie = login(srv, port)
     for route in ("dismiss", "close"):
-        resp, _ = post(port, f"/api/marks/{mark['id']}/{route}", {"note": "x"}, cookie, xassay="")
+        resp, _ = post(port, f"/api/marks/{mark['id']}/{route}", {"note": "x"}, cookie, xevisay="")
         assert resp.status == 403
         resp, _ = post(port, f"/api/marks/{mark['id']}/{route}", {"note": "x"}, cookie, origin="http://evil.invalid")
         assert resp.status == 403
@@ -1304,7 +1304,7 @@ def test_retire_route_closes_marks(ui, svc):
     a, b, mark = _kb_marked(svc)
     cookie = login(srv, port)
     resp, _ = post(port, f"/api/knowledge/{a.item_id}/retire", {"into": str(b.item_id), "note": "dup"}, cookie,
-                   xassay="")
+                   xevisay="")
     assert resp.status == 403
     resp, payload = post(port, f"/api/knowledge/{a.item_id}/retire", {"into": str(b.item_id), "note": "dup"}, cookie)
     assert resp.status == 200
@@ -1340,7 +1340,7 @@ def test_api_db_report(ui, project):
 # --- Windows: no selectors on pipes, no os.fchmod before Python 3.13 -------------------------------------------------
 
 def test_read_line_reads_first_line():
-    from assay.cli import ui as ui_cli
+    from evisay.cli import ui as ui_cli
 
     proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdout.write('4321 abc\\nrest'); sys.stdout.flush()"],
                             stdout=subprocess.PIPE)
@@ -1351,7 +1351,7 @@ def test_read_line_reads_first_line():
 
 
 def test_read_line_timeout_returns_partial():
-    from assay.cli import ui as ui_cli
+    from evisay.cli import ui as ui_cli
 
     proc = subprocess.Popen([sys.executable, "-c", "import sys, time; sys.stdout.write('12'); sys.stdout.flush(); "
                              "time.sleep(5)"], stdout=subprocess.PIPE)
@@ -1367,7 +1367,7 @@ def test_read_line_timeout_returns_partial():
 def test_spawn_does_not_use_selectors_or_require_fchmod():
     from pathlib import Path
 
-    from assay.cli import ui as ui_cli
+    from evisay.cli import ui as ui_cli
 
     src = Path(ui_cli.__file__).read_text(encoding="utf-8")
     assert "selectors" not in src

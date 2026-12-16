@@ -1,15 +1,15 @@
-"""Test-management links (0036): which tool key an Assay test, set, plan or execution maps to, and the history of the
+"""Test-management links (0036): which tool key an Evisay test, set, plan or execution maps to, and the history of the
 test versions published. A link refers to its item by id (polymorphic by kind), so a key renumbered by a merge keeps
-its link; the Assay key is read back through the item."""
+its link; the Evisay key is read back through the item."""
 from __future__ import annotations
 
 import pytest
 
-from assay.bundle import importer
-from assay.bundle.backup import backup
-from assay.bundle.restore import restore
-from assay.errors import Invalid, NotFound
-from assay.models import Step
+from evisay.bundle import importer
+from evisay.bundle.backup import backup
+from evisay.bundle.restore import restore
+from evisay.errors import Invalid, NotFound
+from evisay.models import Step
 from test_restore import db_b_uri, svc_b  # noqa: F401  (fixtures: a second, empty database)
 
 
@@ -29,16 +29,16 @@ def items(svc, project):
 def test_link_and_list(svc, items):
     link = svc.tm_link("ACME", "xray-cloud", "test", "ACME-T1", "QA-101", version=1)
     assert link["tool"] == "xray-cloud" and link["kind"] == "test"
-    assert link["assay_key"] == "ACME-T1" and link["tool_key"] == "QA-101"
+    assert link["evisay_key"] == "ACME-T1" and link["tool_key"] == "QA-101"
     assert [v["version"] for v in link["versions"]] == [1]
     svc.tm_link("ACME", "xray-cloud", "set", "ACME-S1", "QA-200")
     svc.tm_link("ACME", "testrail", "test", "ACME-T1", "C55")
     assert len(svc.tm_links("ACME")) == 3
     assert [l["tool_key"] for l in svc.tm_links("ACME", tool="xray-cloud", kind="test")] == ["QA-101"]
-    assert [l["tool_key"] for l in svc.tm_links("ACME", assay_key="ACME-T1")] == ["QA-101", "C55"]
-    assert [l["assay_key"] for l in svc.tm_links("ACME", kind="set")] == ["ACME-S1"]
+    assert [l["tool_key"] for l in svc.tm_links("ACME", evisay_key="ACME-T1")] == ["QA-101", "C55"]
+    assert [l["evisay_key"] for l in svc.tm_links("ACME", kind="set")] == ["ACME-S1"]
     assert svc.tm_links("ACME", kind="plan") == []
-    assert svc.tm_links("ACME", assay_key="ACME-T9") == []  # an unknown key in a filter matches nothing
+    assert svc.tm_links("ACME", evisay_key="ACME-T9") == []  # an unknown key in a filter matches nothing
     assert svc.tm_links("ACME", tool="xray-cloud", kind="set")[0]["versions"] == []
 
 
@@ -115,7 +115,7 @@ def test_archived_project_refuses_writes(svc, items):
 
 
 def _shape(s, project="ACME"):
-    return [(l["tool"], l["kind"], l["assay_key"], l["tool_key"], [v["version"] for v in l["versions"]])
+    return [(l["tool"], l["kind"], l["evisay_key"], l["tool_key"], [v["version"] for v in l["versions"]])
             for l in s.tm_links(project)]
 
 
@@ -123,7 +123,7 @@ def test_backup_restore_round_trips_links(svc, svc_b, items, tmp_path):  # noqa:
     svc.tm_link("ACME", "xray-cloud", "test", "ACME-T1", "QA-101", version=1)
     svc.tm_link("ACME", "xray-cloud", "test", "ACME-T1", "QA-101", version=2)
     svc.tm_link("ACME", "testrail", "plan", "ACME-P1", "R7")
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     manifest = backup(svc, out, ["ACME"], False)
     assert manifest["counts"]["tm_links"] == 2 and manifest["counts"]["tm_link_versions"] == 2
     restore(svc_b, out)
@@ -136,7 +136,7 @@ def test_key_renumbered_by_a_merge_keeps_its_link(svc, svc_b, tmp_path):  # noqa
     svc_b.create_project("SHOP", "Shop", {})
     svc_b.draft_test("SHOP", "Published", "", [Step("Open", "Opened")], story_ref="SHOP-1")
     svc_b.tm_link("SHOP", "xray-cloud", "test", "SHOP-T1", "QA-1", version=1)
-    out = tmp_path / "shop.assay"
+    out = tmp_path / "shop.evisay"
     backup(svc_b, out, ["SHOP"], False)
 
     svc.create_project("SHOP", "Shop", {})
@@ -146,7 +146,7 @@ def test_key_renumbered_by_a_merge_keeps_its_link(svc, svc_b, tmp_path):  # noqa
     assert [p["status"] for p in result["projects"]] == ["applied"]
     assert svc.get_test("SHOP-T2").title == "Published"
     assert _shape(svc, "SHOP") == [("xray-cloud", "test", "SHOP-T2", "QA-1", [1])]
-    assert svc.tm_links("SHOP", assay_key="SHOP-T1") == []  # the target's own SHOP-T1 was never published
+    assert svc.tm_links("SHOP", evisay_key="SHOP-T1") == []  # the target's own SHOP-T1 was never published
     # republishing the imported test updates its one link
     svc.tm_link("SHOP", "xray-cloud", "test", "SHOP-T2", "QA-1", version=2)
     assert _shape(svc, "SHOP") == [("xray-cloud", "test", "SHOP-T2", "QA-1", [1, 2])]
@@ -158,16 +158,16 @@ def test_old_key_resolves_through_its_alias(svc, svc_b, tmp_path):  # noqa: F811
     svc_b.create_project("SHOP", "Shop", {})
     svc_b.draft_test("SHOP", "Published", "", [Step("Open", "Opened")], story_ref="SHOP-1")
     svc_b.tm_link("SHOP", "xray-cloud", "test", "SHOP-T1", "QA-1", version=1)
-    out = tmp_path / "shop.assay"
+    out = tmp_path / "shop.evisay"
     backup(svc_b, out, ["SHOP"], False)
     svc.create_project("WEB", "Web", {})
     svc.draft_test("WEB", "Local only", "", [Step("Look", "Seen")], story_ref="WEB-2")
     importer.import_bundle(svc, out, {"SHOP": "WEB"}, dry_run=False, decisions_path=None)
     [link] = svc.tm_links("WEB")
-    assert link["assay_key"] == "WEB-T2"
+    assert link["evisay_key"] == "WEB-T2"
     again = svc.tm_link("WEB", "xray-cloud", "test", "SHOP-T1", "QA-1", version=2)
-    assert again["id"] == link["id"] and again["assay_key"] == "WEB-T2"
-    assert [l["assay_key"] for l in svc.tm_links("WEB", assay_key="SHOP-T1")] == ["WEB-T2"]
+    assert again["id"] == link["id"] and again["evisay_key"] == "WEB-T2"
+    assert [l["evisay_key"] for l in svc.tm_links("WEB", evisay_key="SHOP-T1")] == ["WEB-T2"]
 
 
 def _linked_on_both_sides(svc, svc_b, tmp_path):
@@ -175,13 +175,13 @@ def _linked_on_both_sides(svc, svc_b, tmp_path):
     test keeps its id). The caller links it on both sides, then calls the returned export."""
     svc_b.create_project("SHOP", "Shop", {})
     svc_b.draft_test("SHOP", "Published", "", [Step("Open", "Opened")], story_ref="SHOP-1")
-    first = tmp_path / "first.assay"
+    first = tmp_path / "first.evisay"
     backup(svc_b, first, ["SHOP"], False)
     importer.import_bundle(svc, first, {"SHOP": "new"}, dry_run=False, decisions_path=None)
     assert svc.get_test("SHOP-T1").id == svc_b.get_test("SHOP-T1").id
 
     def export():
-        second = tmp_path / "second.assay"
+        second = tmp_path / "second.evisay"
         backup(svc_b, second, ["SHOP"], False)
         return second
     return export
@@ -205,7 +205,7 @@ def test_same_link_made_on_both_sides_merges(svc, svc_b, tmp_path):  # noqa: F81
     result = importer.import_bundle(svc, export(), {"SHOP": "SHOP"}, dry_run=False, decisions_path=None)
     assert [p["status"] for p in result["projects"]] == ["applied"]
     [link] = svc.tm_links("SHOP")
-    assert link["id"] == local["id"] and link["tool_key"] == "QA-1" and link["assay_key"] == "SHOP-T1"
+    assert link["id"] == local["id"] and link["tool_key"] == "QA-1" and link["evisay_key"] == "SHOP-T1"
     assert _versions(svc) == {1: here[1], 2: there[2], 3: there[3]}
     with svc.db.connect() as conn:
         assert conn.execute("select count(*) n from tm_links").fetchone()["n"] == 1
@@ -269,29 +269,29 @@ def test_unlink_refused_in_an_archived_project(svc, items):
 
 def test_unlink_cli(run_cli, svc, items):
     svc.tm_link("ACME", "xray-cloud", "test", "ACME-T1", "QA-1")
-    out = run_cli("tm", "unlink", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--assay", "ACME-T1")
+    out = run_cli("tm", "unlink", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--evisay", "ACME-T1")
     assert out["unlinked"]["tool_key"] == "QA-1" and svc.tm_links("ACME") == []
-    run_cli("tm", "unlink", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--assay", "ACME-T1",
+    run_cli("tm", "unlink", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--evisay", "ACME-T1",
             ok=False)
 
 
 def test_tm_cli(run_cli, svc, items):
-    out = run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--assay", "ACME-T1",
+    out = run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--evisay", "ACME-T1",
                   "--tool-key", "QA-101", "--version", "2")
     assert out["link"]["tool_key"] == "QA-101" and [v["version"] for v in out["link"]["versions"]] == [2]
-    out = run_cli("tm", "link", "--project", "ACME", "--tool", "testrail", "--kind", "set", "--assay", "ACME-S1",
+    out = run_cli("tm", "link", "--project", "ACME", "--tool", "testrail", "--kind", "set", "--evisay", "ACME-S1",
                   "--tool-key", "R9")
     assert out["link"]["versions"] == []
-    run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "set", "--assay", "ACME-S1",
+    run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "set", "--evisay", "ACME-S1",
             "--tool-key", "QA-5")
     assert len(run_cli("tm", "links", "--project", "ACME")["links"]) == 3
     got = run_cli("tm", "links", "--project", "ACME", "--tool", "xray-cloud")["links"]
     assert sorted(l["tool_key"] for l in got) == ["QA-101", "QA-5"]
     got = run_cli("tm", "links", "--project", "ACME", "--kind", "set")["links"]
     assert sorted(l["tool_key"] for l in got) == ["QA-5", "R9"]
-    got = run_cli("tm", "links", "--project", "ACME", "--assay", "ACME-T1")["links"]
+    got = run_cli("tm", "links", "--project", "ACME", "--evisay", "ACME-T1")["links"]
     assert [l["tool_key"] for l in got] == ["QA-101"]
-    run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "set", "--assay", "ACME-S1",
+    run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "set", "--evisay", "ACME-S1",
             "--tool-key", "K", "--version", "1", ok=False)
-    run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--assay", "ACME-T7",
+    run_cli("tm", "link", "--project", "ACME", "--tool", "xray-cloud", "--kind", "test", "--evisay", "ACME-T7",
             "--tool-key", "K", ok=False)  # no such test

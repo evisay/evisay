@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import branches
-from assay.trackers import DEFAULT_KEYS
+from evisay import branches
+from evisay.trackers import DEFAULT_KEYS
 
 BASE_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.test"}

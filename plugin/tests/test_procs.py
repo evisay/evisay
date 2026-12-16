@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from assay import procs
+from evisay import procs
 
 
 @pytest.fixture

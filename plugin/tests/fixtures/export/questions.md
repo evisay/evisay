@@ -5,7 +5,7 @@ version: null
 session: "ACME-W1"
 author: "tester"
 exported_at: "<ts>"
-assay_version: "<v>"
+evisay_version: "<v>"
 ---
 
 # Questions and answers: ACME-1

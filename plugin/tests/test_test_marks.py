@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Step
+from evisay.errors import Invalid
+from evisay.models import Step
 
 ENVS = {"environments": {"staging": "https://staging.app.local"}}
 

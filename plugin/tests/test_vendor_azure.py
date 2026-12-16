@@ -3,8 +3,8 @@ import base64
 import httpx
 import pytest
 
-from assay.errors import NotFound, Unavailable
-from assay.vendors.azure import API_VERSIONS, AzureAPI, is_services, org_url
+from evisay.errors import NotFound, Unavailable
+from evisay.vendors.azure import API_VERSIONS, AzureAPI, is_services, org_url
 
 TOKEN = "azpat_supersecret123"
 BASE = "https://dev.azure.com/acme"

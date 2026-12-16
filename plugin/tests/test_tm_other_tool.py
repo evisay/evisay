@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from assay import integrations
-from assay.errors import Invalid
-from assay.models import Step
-from assay.tm import settings
+from evisay import integrations
+from evisay.errors import Invalid
+from evisay.models import Step
+from evisay.tm import settings
 
 STATUSES = {"pass": "Passed", "fail": "Failed", "blocked": "Blocked"}
 
@@ -78,7 +78,7 @@ def test_link_tool_must_be_catalog_or_project_tool(svc, project):
 
 def test_detect_shows_the_mapped_tool_names_of_a_custom_server(qa_home, monkeypatch):
     """The publisher of an Other tool has no reference doc: detect must name the mapped tools (and the reads)."""
-    from assay import plugin_config
+    from evisay import plugin_config
 
     monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [("qase-mcp", "npx qase-mcp")])
     integrations.save_custom("test_management", "qase", "qase-mcp",
@@ -89,7 +89,7 @@ def test_detect_shows_the_mapped_tool_names_of_a_custom_server(qa_home, monkeypa
 
 
 def _gated(tool):
-    from assay.tm import operation
+    from evisay.tm import operation
 
     return operation.classify(tool)[0]
 
@@ -138,4 +138,4 @@ def test_tool_rename_refused_while_links_exist(run_cli, svc, qa_home):
 def test_unknown_custom_server_message_points_to_setup(qa_home):
     with pytest.raises(Invalid) as err:
         settings.validate({"tool": "qase", "server": "qase-mcp"})
-    assert "/assay:setup test-management" in str(err.value)
+    assert "/evisay:setup test-management" in str(err.value)

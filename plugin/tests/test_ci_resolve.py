@@ -3,13 +3,13 @@ import json
 import httpx
 import pytest
 
-from assay import ci
+from evisay import ci
 
 TOKEN = "ghp_supersecret123"
 REPO = "o/app"
 HEAD = "c0ffee1234567890"
 REVIEW_BODY = ("## ⚪ Ready with concerns — ACME-12\n\nThe export now skips archived notes, which the story does not "
-               "mention.\n\n" + ci.COMMENT_MARKER + "\n<sub>Assay reviewed c0ffee1</sub>")
+               "mention.\n\n" + ci.COMMENT_MARKER + "\n<sub>Evisay reviewed c0ffee1</sub>")
 QUESTIONS_BODY = ci.render_questions([{"id": "Q1", "text": "Should archived notes be exported as well?"}])
 
 
@@ -28,7 +28,7 @@ class Api:
         path = request.url.path
         self.calls.append((request.method, path))
         if path == "/user":
-            return httpx.Response(self.login_status, json={"login": "assay-bot"} if self.login_status == 200 else {})
+            return httpx.Response(self.login_status, json={"login": "evisay-bot"} if self.login_status == 200 else {})
         if path == f"/repos/{REPO}/issues/7/comments":
             return httpx.Response(200, json=self.comments)
         if path.startswith(f"/repos/{REPO}/collaborators/"):
@@ -97,8 +97,8 @@ def test_no_api_key_skips_review_but_not_outdated():
     assert ci.resolve(pr_event("synchronize"), "pull_request", api_key=False)["mode"] == "outdated"
 
 
-@pytest.mark.parametrize("body", ["/assay review", "  \n/assay review please", "Fixed it. ASSAY: re-check",
-                                  "assay: the export is intended"])
+@pytest.mark.parametrize("body", ["/evisay review", "  \n/evisay review please", "Fixed it. EVISAY: re-check",
+                                  "evisay: the export is intended"])
 def test_comment_triggers(body):
     api = Api()
     got = api.resolve(comment_event(body), "issue_comment")
@@ -108,11 +108,11 @@ def test_comment_triggers(body):
 
 @pytest.mark.parametrize("name,kind", [("pull_request_review_comment", "inline"), ("pull_request_review", "review")])
 def test_review_events_kinds(name, kind):
-    got = Api().resolve(comment_event("assay: done", name=name), name)
+    got = Api().resolve(comment_event("evisay: done", name=name), name)
     assert (got["mode"], got["comment_kind"], got["pr"]) == ("review", kind, 7)
 
 
-@pytest.mark.parametrize("body", ["@assay please look", "LGTM", "the assay review was fine", "/assay reviewing? no",
+@pytest.mark.parametrize("body", ["@evisay please look", "LGTM", "the evisay review was fine", "/evisay reviewing? no",
                                   "> LGTM\n\nagreed"])
 def test_no_trigger_skips(body):
     got = Api().resolve(comment_event(body), "issue_comment")
@@ -139,48 +139,48 @@ def test_quote_too_short_or_of_someone_else_skips():
 
 
 def test_quote_matches_by_login_when_the_token_has_one():
-    ours = [{"id": 1, "user": {"type": "User", "login": "assay-bot"}, "body": REVIEW_BODY}]
+    ours = [{"id": 1, "user": {"type": "User", "login": "evisay-bot"}, "body": REVIEW_BODY}]
     body = "> The export now skips archived notes, which the story does not mention.\n\nok"
     assert Api(comments=ours, login_status=200).resolve(comment_event(body), "issue_comment")["mode"] == "review"
 
 
 def test_comment_gate_bot_marker_phrase_permission_fork_draft():
-    bot = Api().resolve(comment_event("/assay review", user_type="Bot", login="dependabot[bot]"), "issue_comment")
+    bot = Api().resolve(comment_event("/evisay review", user_type="Bot", login="dependabot[bot]"), "issue_comment")
     assert bot["mode"] == "skip" and "bot" in bot["reason"]
     for marker in (ci.COMMENT_MARKER, ci.QUESTIONS_MARKER):
-        got = Api().resolve(comment_event(f"/assay review\n{marker}"), "issue_comment")
-        assert got["mode"] == "skip" and "Assay's own" in got["reason"]
+        got = Api().resolve(comment_event(f"/evisay review\n{marker}"), "issue_comment")
+        assert got["mode"] == "skip" and "Evisay's own" in got["reason"]
     assert "trigger" in Api().resolve(comment_event("nice"), "issue_comment")["reason"]
     for perm in ("read", "triage", "none", None):
-        got = Api(permission=perm).resolve(comment_event("/assay review"), "issue_comment")
+        got = Api(permission=perm).resolve(comment_event("/evisay review"), "issue_comment")
         assert got["mode"] == "skip" and "write access" in got["reason"]
     for perm in ("write", "maintain", "admin"):
-        assert Api(permission=perm).resolve(comment_event("/assay review"), "issue_comment")["mode"] == "review"
-    fork = Api(head_repo="someone/app").resolve(comment_event("/assay review"), "issue_comment")
+        assert Api(permission=perm).resolve(comment_event("/evisay review"), "issue_comment")["mode"] == "review"
+    fork = Api(head_repo="someone/app").resolve(comment_event("/evisay review"), "issue_comment")
     assert fork["mode"] == "skip" and "fork" in fork["reason"]
-    draft = Api(draft=True).resolve(comment_event("/assay review"), "issue_comment")
+    draft = Api(draft=True).resolve(comment_event("/evisay review"), "issue_comment")
     assert draft["mode"] == "skip" and "draft" in draft["reason"]
 
 
 def test_own_review_comment_never_triggers():
-    """Our own comments, even when the token is a person's (not a Bot), contain /assay review and assay: text."""
+    """Our own comments, even when the token is a person's (not a Bot), contain /evisay review and evisay: text."""
     state = {"mode": "knowledge", "head_sha": HEAD}
-    review = ci.render_comment("## ✅ Ready — ACME-12\n\nassay: fine", state)
+    review = ci.render_comment("## ✅ Ready — ACME-12\n\nevisay: fine", state)
     review = review.replace(f"\n{ci.COMMENT_MARKER}", f"\n{ci.encode_findings(HEAD, [])}\n{ci.COMMENT_MARKER}")
-    review += "\n<sub>comment <code>/assay review</code> for a fresh review</sub>"
+    review += "\n<sub>comment <code>/evisay review</code> for a fresh review</sub>"
     for body in (review, QUESTIONS_BODY, ci.QUESTIONS_ANSWERED + "\n\n" + ci.QUESTIONS_MARKER):
         for name in ("issue_comment", "pull_request_review_comment", "pull_request_review"):
             api = Api()
-            got = api.resolve(comment_event(body, name=name, login="assay-bot"), name)
+            got = api.resolve(comment_event(body, name=name, login="evisay-bot"), name)
             assert got["mode"] == "skip"
             assert api.calls == []
 
 
 def test_comment_actions_and_non_pr_issue_skip():
-    assert Api().resolve(comment_event("/assay review", action="edited"), "issue_comment")["mode"] == "skip"
-    assert Api().resolve(comment_event("/assay review", name="pull_request_review", action="dismissed"),
+    assert Api().resolve(comment_event("/evisay review", action="edited"), "issue_comment")["mode"] == "skip"
+    assert Api().resolve(comment_event("/evisay review", name="pull_request_review", action="dismissed"),
                          "pull_request_review")["mode"] == "skip"
-    issue = comment_event("/assay review")
+    issue = comment_event("/evisay review")
     del issue["issue"]["pull_request"]
     got = Api().resolve(issue, "issue_comment")
     assert got["mode"] == "skip" and "not on a pull request" in got["reason"]
@@ -193,13 +193,13 @@ def test_review_without_body_skips():
 
 def test_comment_without_api_key_skips_before_github_calls():
     api = Api()
-    got = api.resolve(comment_event("/assay review"), "issue_comment", api_key=False)
+    got = api.resolve(comment_event("/evisay review"), "issue_comment", api_key=False)
     assert got["mode"] == "skip" and "Anthropic API key" in got["reason"]
     assert api.calls == []
 
 
 def test_cli_resolve_writes_outputs(tmp_path, monkeypatch, capsys):
-    from assay import cli
+    from evisay import cli
 
     event = tmp_path / "event.json"
     event.write_text(json.dumps(pr_event("synchronize")))
@@ -216,7 +216,7 @@ def test_cli_resolve_writes_outputs(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_resolve_no_api_key_and_event_name_flag(tmp_path, capsys):
-    from assay import cli
+    from evisay import cli
 
     event = tmp_path / "event.json"
     event.write_text(json.dumps(pr_event("opened")))
@@ -226,10 +226,10 @@ def test_cli_resolve_no_api_key_and_event_name_flag(tmp_path, capsys):
 
 
 def test_cli_resolve_comment_without_token_fails(tmp_path, monkeypatch, capsys):
-    from assay import cli
+    from evisay import cli
 
     event = tmp_path / "event.json"
-    event.write_text(json.dumps(comment_event("/assay review")))
+    event.write_text(json.dumps(comment_event("/evisay review")))
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     code = cli.main(["ci", "resolve", "--event-path", str(event), "--event-name", "issue_comment"])
     assert code == 1 and "GITHUB_TOKEN" in capsys.readouterr().out
@@ -238,8 +238,8 @@ def test_cli_resolve_comment_without_token_fails(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("kind,path", [("conversation", "/repos/o/app/issues/comments/99/reactions"),
                                        ("inline", "/repos/o/app/pulls/comments/99/reactions")])
 def test_cli_react(kind, path, monkeypatch, capsys):
-    from assay import cli
-    from assay.connectors import github_api
+    from evisay import cli
+    from evisay.connectors import github_api
 
     api = Api()
     real = github_api.GitHubAPI.__init__

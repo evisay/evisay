@@ -1,8 +1,8 @@
-"""post-tool-use: browser tool output never shows a stored secret, in any form Assay knows."""
+"""post-tool-use: browser tool output never shows a stored secret, in any form Evisay knows."""
 import io
 import json
 
-from assay import config, hooks
+from evisay import config, hooks
 
 SECRET = 'a%PATH%&echo ^"x'
 

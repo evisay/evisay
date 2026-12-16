@@ -5,8 +5,8 @@ import uuid
 
 from psycopg.types.json import Jsonb
 
-from assay.models import Step
-from assay.storage import blobs, registry
+from evisay.models import Step
+from evisay.storage import blobs, registry
 
 
 def _relations(db):
@@ -19,9 +19,9 @@ def _relations(db):
 def test_registry_classifies_every_table(db):
     tables, views = _relations(db)
     for t in sorted(tables - set(registry.TABLES) - registry.EXCLUDED):
-        raise AssertionError(f"table {t} is not classified in assay/storage/registry.py: a bundle would silently drop it")
+        raise AssertionError(f"table {t} is not classified in evisay/storage/registry.py: a bundle would silently drop it")
     for v in sorted(views - registry.EXCLUDED):
-        raise AssertionError(f"view {v} is not listed as excluded in assay/storage/registry.py")
+        raise AssertionError(f"view {v} is not listed as excluded in evisay/storage/registry.py")
     for name in registry.TABLES:
         assert name in tables, f"registry lists {name}, which does not exist"
     for name in registry.EXCLUDED:
@@ -216,7 +216,7 @@ def test_restore_order_respects_fks(db):
     assert selfrefs == {("executions", "parent_execution_id"), ("knowledge_items", "retired_into"),
                         ("knowledge_revisions", "supersedes"),
                         ("runs", "replaced_by"), ("sessions", "merged_into")}, \
-        "a self-referencing foreign key changed: note it in assay/storage/registry.py and handle it in restore"
+        "a self-referencing foreign key changed: note it in evisay/storage/registry.py and handle it in restore"
     for fk in fks:
         child, parent = fk["child"], fk["parent"]
         if child == parent or child not in pos or parent not in pos:
@@ -298,9 +298,9 @@ def test_every_lifecycle_column_is_written_by_some_service_statement():
     import re
     from pathlib import Path
 
-    import assay.service
+    import evisay.service
 
-    source = "\n".join(p.read_text() for p in sorted(Path(assay.service.__file__).parent.rglob("*.py")))
+    source = "\n".join(p.read_text() for p in sorted(Path(evisay.service.__file__).parent.rglob("*.py")))
     missing = []
     for name, t in registry.TABLES.items():
         texts = _update_texts(source, name) if t.lifecycle else []

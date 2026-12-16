@@ -1,4 +1,4 @@
-"""Review fixes for Assay on Windows: setup under Git Bash (\\r\\n, UTF-8, which Python), stopping windowless processes,
+"""Review fixes for Evisay on Windows: setup under Git Bash (\\r\\n, UTF-8, which Python), stopping windowless processes,
 hidden consoles, Git's bash not WSL's, and the last places that still assumed macOS or Linux."""
 import os
 import subprocess
@@ -6,15 +6,15 @@ import sys
 
 import pytest
 
-from assay import plugin_config, procs
+from evisay import plugin_config, procs
 from tests.test_launchers import FAKE_PY, PLUGIN, _exe, sandbox  # noqa: F401 - sandbox is a fixture
 
 WIN = "MINGW64_NT-10.0-26100"
 
 
 def _setup(sandbox, **env):
-    e = dict(sandbox["env"], ASSAY_UNAME=WIN, CLAUDE_PLUGIN_ROOT=str(PLUGIN), **env)
-    return subprocess.run(["sh", str(PLUGIN / "bin" / "assay-setup")], env=e, capture_output=True, text=True,
+    e = dict(sandbox["env"], EVISAY_UNAME=WIN, CLAUDE_PLUGIN_ROOT=str(PLUGIN), **env)
+    return subprocess.run(["sh", str(PLUGIN / "bin" / "evisay-setup")], env=e, capture_output=True, text=True,
                           timeout=60)
 
 
@@ -32,8 +32,8 @@ def test_setup_strips_cr_from_python_path(sandbox):
 def test_launcher_and_setup_force_utf8(sandbox):
     py = FAKE_PY.replace("printf 'PYTHONPATH", "printf 'UTF8=%s\\n' \"$PYTHONUTF8\" >> \"$LAUNCH_LOG\"\nprintf 'PYTHONPATH")
     _exe(sandbox["home"] / "venv" / "Scripts" / "python.exe", py)
-    subprocess.run(["sh", str(PLUGIN / "bin" / "assay"), "setup", "check"],
-                   env=dict(sandbox["env"], ASSAY_UNAME=WIN), check=True)
+    subprocess.run(["sh", str(PLUGIN / "bin" / "evisay"), "setup", "check"],
+                   env=dict(sandbox["env"], EVISAY_UNAME=WIN), check=True)
     assert "UTF8=1" in sandbox["log"].read_text()
 
 
@@ -45,7 +45,7 @@ def test_setup_windows_finds_python_named_python(sandbox):
 
 
 def test_setup_windows_rejects_arm64_python(sandbox):
-    """pgserver has no ARM64 wheel: an ARM64 Python 3.12 is not usable for Assay's venv."""
+    """pgserver has no ARM64 wheel: an ARM64 Python 3.12 is not usable for Evisay's venv."""
     arm = FAKE_PY.replace('case "$1" in', 'case "$2" in *get_platform*) exit 1 ;; esac\ncase "$1" in')
     _exe(sandbox["fakebin"] / "python", arm)
     _exe(sandbox["fakebin"] / "python3", arm)  # shadows a system python3 (and keeps the test off the network)
@@ -95,7 +95,7 @@ def test_interrupt_windows_forces_after_grace(win):
 
 def test_ui_stop_ends_the_whole_tree(monkeypatch):
     """In a Windows venv python.exe is a launcher stub: the server is its child."""
-    from assay.cli import ui as ui_cli
+    from evisay.cli import ui as ui_cli
 
     seen = []
     monkeypatch.setattr(ui_cli, "_alive", lambda pid: not seen)
@@ -122,7 +122,7 @@ def test_spawn_setup_skips_wsl_bash(monkeypatch, tmp_path):
 
 
 def test_totp_capture_goes_through_procs_cli(monkeypatch, tmp_path):
-    from assay import totp_capture
+    from evisay import totp_capture
 
     monkeypatch.setattr(procs, "cli", lambda name: ["C:/npm/node.exe", "C:/npm/node_modules/@playwright/cli/cli.js"])
     seen = []
@@ -138,7 +138,7 @@ def test_totp_capture_goes_through_procs_cli(monkeypatch, tmp_path):
 
 
 def test_report_open_on_windows_uses_startfile(monkeypatch, tmp_path):
-    from assay.cli import report as report_cli
+    from evisay.cli import report as report_cli
 
     opened = []
     monkeypatch.setattr(report_cli.sys, "platform", "win32")

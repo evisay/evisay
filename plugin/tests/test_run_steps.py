@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Step
+from evisay.errors import Invalid
+from evisay.models import Step
 from conftest import attach_proof, pass_step, start_video
 
 
@@ -105,7 +105,7 @@ def test_fail_fills_unrecorded_as_not_run(svc, run):
 
 @pytest.mark.parametrize("verdict", ["fail", "blocked"])
 def test_fail_or_blocked_needs_a_failing_step_or_an_observation(svc, run, verdict):
-    with pytest.raises(Invalid, match=r"assay run step .*--observation"):
+    with pytest.raises(Invalid, match=r"evisay run step .*--observation"):
         svc.finish_run(run.id, "x", verdict)
     pass_step(svc, run.id, 1)  # passed steps alone do not explain a failure
     with pytest.raises(Invalid, match="observation"):
@@ -162,7 +162,7 @@ def test_credential_alias_must_be_well_formed(svc, run):
 
 
 def test_evidence_label_is_scrubbed(svc, run, tmp_path):
-    from assay import secrets
+    from evisay import secrets
     secrets.provider().set("acct.password", "Hunter2-Secret")
     f = tmp_path / "s.txt"
     f.write_text("x")
@@ -179,7 +179,7 @@ def test_run_step_refuses_bool(svc, run):
 def test_fail_refused_when_observation_names_a_passed_step(svc, run):
     pass_step(svc, run.id, 1)
     pass_step(svc, run.id, 2)
-    with pytest.raises(Invalid, match="record step 2 as failed: assay run step"):
+    with pytest.raises(Invalid, match="record step 2 as failed: evisay run step"):
         svc.finish_run(run.id, "x", "fail", ["Step 2: total shows 0"])
     # a number that is not a recorded step is ignored
     assert svc.finish_run(run.id, "x", "fail", ["step 3: total shows 0"]).verdict == "fail"

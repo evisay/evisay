@@ -2,13 +2,13 @@ import json
 
 import httpx
 
-from assay import ci
+from evisay import ci
 
 from test_ci_publish import MARKER, TOKEN, REPO
 
 OLD_SHA = "aaaaaaa1111111111"
 NEW_SHA = "bbbbbbb2222222222"
-FOOTER = f"\n{MARKER}\n<sub>Assay reviewed aaaaaaa</sub>"
+FOOTER = f"\n{MARKER}\n<sub>Evisay reviewed aaaaaaa</sub>"
 
 
 class Api:
@@ -55,11 +55,11 @@ def test_outdated_rewrites_reviewed_line_and_posts_pending_status():
     result = api.run()
     assert result["commits_since"] == 2
     body = api.writes("/comments/5")[0]["body"]
-    assert body.endswith("<sub>Assay reviewed aaaaaaa · 2 new commits since — comment <code>/assay review</code> "
+    assert body.endswith("<sub>Evisay reviewed aaaaaaa · 2 new commits since — comment <code>/evisay review</code> "
                          "for a fresh review</sub>")
     status = api.writes(f"/statuses/{NEW_SHA}")[0]
     assert (status["context"], status["state"], status["description"], status["target_url"]) == (
-        "Assay verdict", "pending", "Outdated — comment /assay review",
+        "Evisay verdict", "pending", "Outdated — comment /evisay review",
         "https://github.com/o/app/pull/7#issuecomment-5")
     assert result["verdict_check"] == "pending"
 
@@ -98,7 +98,7 @@ def test_outdated_twice_keeps_one_reviewed_line_with_the_newer_count():
     second = Api([rewritten], commits=3)
     second.run()
     body = second.writes("/comments/5")[0]["body"]
-    assert body.count("<sub>Assay reviewed") == 1
+    assert body.count("<sub>Evisay reviewed") == 1
     assert "· 3 new commits since —" in body
 
 
@@ -118,6 +118,6 @@ def test_outdated_after_force_push_says_history_rewritten():
 
 
 def test_outdated_on_a_could_not_complete_comment_skips():
-    api = Api([review(body="**Assay PR check could not complete:** boom", with_block=False)])
+    api = Api([review(body="**Evisay PR check could not complete:** boom", with_block=False)])
     assert api.run() == {"ok": True, "skipped": "no completed review"}
     assert not [c for c in api.calls if c[0] != "GET"]

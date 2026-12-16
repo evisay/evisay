@@ -1,7 +1,7 @@
 import pytest
 
-from assay import plugin_config, trackers
-from assay.errors import Invalid
+from evisay import plugin_config, trackers
+from evisay.errors import Invalid
 
 
 def test_registry_lists_builtin_trackers():

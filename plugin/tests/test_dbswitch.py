@@ -1,9 +1,9 @@
 import pytest
 
-from assay import config, dbswitch
-from assay.errors import Invalid, QAError, Unavailable
-from assay.storage import blobs
-from assay.storage.db import Database
+from evisay import config, dbswitch
+from evisay.errors import Invalid, QAError, Unavailable
+from evisay.storage import blobs
+from evisay.storage.db import Database
 
 
 def _with_password(uri: str) -> str:
@@ -99,7 +99,7 @@ def test_use_remote_refuses_newer_schema(local_is_test_db, db, pg_uri):
     with db.connect() as conn:
         conn.execute("insert into schema_migrations (version, name) values (9999, 'future')")
     try:
-        with pytest.raises(Invalid, match="newer than this Assay"):
+        with pytest.raises(Invalid, match="newer than this Evisay"):
             dbswitch.use("remote", url=pg_uri)
     finally:
         with db.connect() as conn:
@@ -196,7 +196,7 @@ def test_previous_round_trips_passwords(local_is_test_db, pg_uri):
 def test_unreachable_current_database_is_explained(local_is_test_db, pg_uri):
     config.set_value("database_url", "postgresql://u@127.0.0.1:1/x?connect_timeout=2")
     before = _snapshot()
-    with pytest.raises(QAError, match="current database is unreachable.*assay db use local.*--allow-missing-evidence"):
+    with pytest.raises(QAError, match="current database is unreachable.*evisay db use local.*--allow-missing-evidence"):
         dbswitch.use("remote", url=pg_uri)
     assert _snapshot() == before
     r = dbswitch.use("remote", url=pg_uri, allow_missing_evidence=True)
@@ -232,7 +232,7 @@ def test_validation_connections_have_a_connect_timeout(local_is_test_db, pg_uri,
 
 def _two_databases(svc, db_b):
     """Local (the `db` fixture) holds ACME, SHP ("Shop") and ZED; the remote (server B) holds ACME and SHOP ("Shop")."""
-    from assay.service import Service
+    from evisay.service import Service
 
     svc_b = Service.for_local_user(db_b, "tester")
     for s, key, name in ((svc, "ACME", "Acme Notes"), (svc, "SHP", "Shop"), (svc, "ZED", "Zed"),
@@ -255,9 +255,9 @@ def test_use_reports_projects_and_suggestions(local_is_test_db, svc, db_b, pg_ur
     assert here["SHOP"]["tests"] == 0 and here["SHOP"]["archived"] is False
     assert r["active_project_missing"] is True  # ZED is not in the new database
     assert r["suggestions"] == [
-        "assay import --from previous --map ACME=ACME --dry-run",
-        "assay import --from previous --map SHP=SHOP --dry-run",
-        "assay import --from previous --map ZED=new --dry-run"]
+        "evisay import --from previous --map ACME=ACME --dry-run",
+        "evisay import --from previous --map SHP=SHOP --dry-run",
+        "evisay import --from previous --map ZED=new --dry-run"]
 
 
 def test_use_reports_active_project_missing(local_is_test_db, svc, db_b, pg_uri_b):
@@ -282,7 +282,7 @@ def test_active_project_missing_message(run_cli, svc):
     config.set_value("active_project", "SHOP")
     out = run_cli("test", "list", ok=False)
     assert out["error"]["message"] == ("active project SHOP does not exist in this database; "
-                                       "choose one with: assay project use KEY")
+                                       "choose one with: evisay project use KEY")
     assert run_cli("test", "list", "--project", "ACME") is not None  # an explicit project is not checked here
     config.set_value("active_project", "ACME")
     run_cli("test", "list")
@@ -300,7 +300,7 @@ def test_status_lists_projects_archived_by_import(db, svc, pg_uri):
 
 def test_report_opening_a_database_failing_never_fails_the_switch(local_is_test_db, svc, db_b, pg_uri_b, monkeypatch):
     """Opening the database just left happens inside the report's guard: a failure is a note, the switch stands."""
-    from assay.errors import Unavailable
+    from evisay.errors import Unavailable
 
     _two_databases(svc, db_b)
     config.set_value("database_url", None)  # the current database is the local one (the test db)

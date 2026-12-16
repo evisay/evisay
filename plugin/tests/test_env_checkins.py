@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from assay import env_checkins, paths
+from evisay import env_checkins, paths
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def test_run_start_refused_until_checked_in(run_cli, svc, acme):
     team_rule(run_cli, svc, "--id", "reserve", "--when", "before", "--do", "Reserve dev1", "--undo", "Release")
     out = start(run_cli, acme, ok=False)
     assert out["error"]["code"] == "env_rules_pending"
-    assert "reserve" in out["error"]["message"] and "assay env checkin dev1 --done reserve" in out["error"]["message"]
+    assert "reserve" in out["error"]["message"] and "evisay env checkin dev1 --done reserve" in out["error"]["message"]
     run_cli("env", "checkin", "dev1", "--done", "reserve")
     assert start(run_cli, acme)["run"]
 
@@ -59,7 +59,7 @@ def test_trial_not_blocked_by_run_only_rule(acme, run_cli, svc):
 
 
 def env_rules_of(svc):
-    from assay.cli.env import load_rules
+    from evisay.cli.env import load_rules
     return load_rules("ACME", "dev1", svc)
 
 
@@ -108,7 +108,7 @@ def test_stale_checkin_counts_as_missing(run_cli, svc, acme):
 def test_ci_refuses_person_rules(run_cli, svc, acme, monkeypatch):
     team_rule(run_cli, svc, "--id", "reserve", "--when", "before", "--do", "Reserve")
     team_rule(run_cli, svc, "--id", "seed", "--when", "before", "--do", "Seed data", "--ci", "auto")
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     assert start(run_cli, acme, ok=False)["error"]["code"] == "env_rules_need_person"
     assert run_cli("env", "checkin", "dev1", "--done", "reserve", ok=False)["error"]["code"] == "env_rules_need_person"
     run_cli("env", "checkin", "dev1", "--done", "seed")

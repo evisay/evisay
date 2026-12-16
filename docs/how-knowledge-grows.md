@@ -1,11 +1,11 @@
 # How knowledge grows
 
-Most QA tools forget everything between sessions. Assay keeps a knowledge base of how your product is supposed to
+Most QA tools forget everything between sessions. Evisay keeps a knowledge base of how your product is supposed to
 work — and treats it like code: sourced, reviewed, versioned and checked for rot.
 
 ## Where knowledge comes from
 
-- **Stories and bugs.** Analysing or grooming a story reads it from your tracker, checks it against what Assay
+- **Stories and bugs.** Analysing or grooming a story reads it from your tracker, checks it against what Evisay
   already knows, and proposes the rules it implies. Each story is kept as a snapshot, so later changes are visible.
 - **Documents.** "Load docs from ./specs" takes Markdown, text, CSV, HTML and Word files; Confluence pages and
   YouTrack articles come in by id or link, with their sub-pages if you want. An existing Markdown knowledge base can
@@ -20,19 +20,19 @@ work — and treats it like code: sourced, reviewed, versioned and checked for r
 
 ## Every rule shows its source
 
-A rule in Assay quotes the document, story snapshot, interview answer or screen it rests on. When two sources
-disagree, Assay does not pick one: it opens a question for a person. Tests cite the rules they check, so you can see
+A rule in Evisay quotes the document, story snapshot, interview answer or screen it rests on. When two sources
+disagree, Evisay does not pick one: it opens a question for a person. Tests cite the rules they check, so you can see
 which tests depend on which knowledge.
 
 ## People decide what counts
 
-Assay proposes; people confirm. Knowledge starts as a proposal, tests start as drafts, bugs start as drafts, PR
+Evisay proposes; people confirm. Knowledge starts as a proposal, tests start as drafts, bugs start as drafts, PR
 comments are posted on your yes (or by the CI workflow, never by the AI itself). Hooks enforce this: a helper agent
 cannot approve its own work or write to the tracker before you said yes.
 
 ## Keeping it current
 
-Knowledge that is never maintained turns into folklore. Assay keeps it honest:
+Knowledge that is never maintained turns into folklore. Evisay keeps it honest:
 
 - **Planned knowledge.** A story that changes behaviour gets a *planned* revision of the rule. It becomes current
   when the story ships (`kb activate`), so tests and reviews follow the product, not the backlog.
@@ -54,4 +54,4 @@ Knowledge that is never maintained turns into folklore. Assay keeps it honest:
   feature.
 - New teammates who can read how a feature is supposed to work, with the source for every line.
 
-Next: [Using Assay](using-assay.md) · [PR check in CI](pr-check.md) · [Integrations](integrations.md)
+Next: [Using Evisay](using-evisay.md) · [PR check in CI](pr-check.md) · [Integrations](integrations.md)

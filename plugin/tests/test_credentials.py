@@ -3,11 +3,11 @@ import json
 
 import pytest
 
-from assay import cli, config, secrets
+from evisay import cli, config, secrets
 from conftest import start_video
-from assay.errors import Conflict, Invalid
-from assay.models import Step
-from assay.storage import migrate
+from evisay.errors import Conflict, Invalid
+from evisay.models import Step
+from evisay.storage import migrate
 
 from test_storage import _fresh_schema, _seed_pre_0015
 
@@ -128,8 +128,8 @@ def test_cli_credential_flow(run_cli, project, monkeypatch, capsys):
     _set_secret(monkeypatch, capsys, "paypal.username", "someone@example.com")
     rows = {c["alias"]: c for c in run_cli("credential", "list", "--project", "ACME")["credentials"]}
     assert rows["paypal"]["set_here"] == {"username": True, "password": False}
-    assert rows["paypal"]["set_commands"] == ["! assay secret set paypal.password"]
-    assert rows["svc"]["set_commands"] == ["! assay secret set svc.blob", "! assay secret set svc.extra"]
+    assert rows["paypal"]["set_commands"] == ["! evisay secret set paypal.password"]
+    assert rows["svc"]["set_commands"] == ["! evisay secret set svc.blob", "! evisay secret set svc.extra"]
     st = run_cli("secret", "status", "paypal", "--project", "ACME")
     assert st["fields"] == {"username": "present", "password": "missing"}
     assert st["status"] == "missing"
@@ -141,7 +141,7 @@ def test_cli_credential_flow(run_cli, project, monkeypatch, capsys):
 
 
 def test_secret_forget_env_only_is_not_forgotten(run_cli, monkeypatch, capsys):
-    monkeypatch.setenv("ASSAY_SECRET_ENVONLY", "env-secret-1")
+    monkeypatch.setenv("EVISAY_SECRET_ENVONLY", "env-secret-1")
     assert cli.main(["secret", "forget", "envonly"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["forgotten"] is False
@@ -149,7 +149,7 @@ def test_secret_forget_env_only_is_not_forgotten(run_cli, monkeypatch, capsys):
 
 def test_known_values_include_file_value_under_env_override(monkeypatch):
     secrets.provider().set("x", "from-file-1")
-    monkeypatch.setenv("ASSAY_SECRET_X", "from-env-22")
+    monkeypatch.setenv("EVISAY_SECRET_X", "from-env-22")
     assert secrets.provider().get("x") == "from-env-22"
     assert {"from-file-1", "from-env-22"} <= set(secrets.known_values())
     assert secrets.scrub("a from-file-1 b from-env-22") == "a [redacted secret] b [redacted secret]"

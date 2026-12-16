@@ -24,7 +24,7 @@ def test_test_and_execution_api_carry_tm_links(ui, svc, world):
 def test_pages_render_the_links():
     from pathlib import Path
 
-    static = Path(__file__).resolve().parent.parent / "assay" / "ui" / "static"
+    static = Path(__file__).resolve().parent.parent / "evisay" / "ui" / "static"
     for page in ("pages-tests.mjs", "pages-executions.mjs"):
         text = (static / page).read_text()
         assert "tm_links" in text and "Published to" in text and "TmLink" in text, page
@@ -55,7 +55,7 @@ def test_test_api_carries_what_an_import_knows(ui, svc, world):
 def test_pages_say_imported_from_and_link_only_with_an_address():
     from pathlib import Path
 
-    static = Path(__file__).resolve().parent.parent / "assay" / "ui" / "static"
+    static = Path(__file__).resolve().parent.parent / "evisay" / "ui" / "static"
     tests = (static / "pages-tests.mjs").read_text()
     for phrase in ("Imported from", "Published to", "TmLinkLine", "last synced", "not synced yet"):
         assert phrase in tests, phrase
@@ -68,7 +68,7 @@ def test_pages_say_imported_from_and_link_only_with_an_address():
 def test_an_imported_test_can_be_edited_in_the_ui(ui, svc, world):
     from test_ui_server import post
 
-    from assay.models import Step
+    from evisay.models import Step
 
     srv, port = ui
     cookie = login(srv, port)
@@ -82,6 +82,6 @@ def test_an_imported_test_can_be_edited_in_the_ui(ui, svc, world):
     assert resp.status == 200, body
     saved = svc.get_test(t.key)
     assert [s.basis for s in saved.steps] == ["imported", "rule"]  # the edited step is no longer the tool's text
-    static = __import__("pathlib").Path(__file__).resolve().parent.parent / "assay" / "ui" / "static"
+    static = __import__("pathlib").Path(__file__).resolve().parent.parent / "evisay" / "ui" / "static"
     page = (static / "pages-tests.mjs").read_text()
     assert '<option value="imported">' in page and "from the tool" in page

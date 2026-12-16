@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from assay import config, integrations, plugin_config
-from assay.errors import Invalid
+from evisay import config, integrations, plugin_config
+from evisay.errors import Invalid
 
 XRAY_TOOLS = ["create_test", "edit_test", "add_test_steps", "set_lifecycle_label", "create_test_set",
               "add_tests_to_test_set", "create_test_plan", "add_tests_to_test_plan", "create_test_execution",

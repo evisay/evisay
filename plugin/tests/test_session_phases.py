@@ -1,7 +1,7 @@
 import pytest
 
-from assay.errors import Invalid
-from assay.service.sessions import PHASES
+from evisay.errors import Invalid
+from evisay.service.sessions import PHASES
 
 
 @pytest.fixture

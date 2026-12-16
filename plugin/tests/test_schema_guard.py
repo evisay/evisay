@@ -1,15 +1,15 @@
 """The database version guard: a newer shared database is refused, an older remote is migrated and announced
-(never under ASSAY_CI=1), and the local database always migrates."""
+(never under EVISAY_CI=1), and the local database always migrates."""
 import itertools
 
 import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from assay import config, hooks
-from assay.errors import SchemaMismatch
-from assay.storage import migrate
-from assay.storage.db import Database
+from evisay import config, hooks
+from evisay.errors import SchemaMismatch
+from evisay.storage import migrate
+from evisay.storage.db import Database
 
 _counter = itertools.count()
 
@@ -46,7 +46,7 @@ def test_newer_database_is_refused(fresh_uri):
     with pytest.raises(SchemaMismatch) as exc:
         Database.open({"database_url": fresh_uri})
     msg = exc.value.message
-    assert f"version {bundled + 2}" in msg and f"knows up to {bundled}" in msg and "/plugin update assay@assay" in msg
+    assert f"version {bundled + 2}" in msg and f"knows up to {bundled}" in msg and "/plugin update evisay@evisay" in msg
     assert exc.value.code == "schema_mismatch"
     assert (exc.value.db_version, exc.value.client_version) == (bundled + 2, bundled)
 
@@ -74,7 +74,7 @@ def test_older_remote_is_migrated_and_announced(fresh_uri):
 
 
 def test_older_remote_not_migrated_under_ci(fresh_uri, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     bundled = migrate.bundled_version()
     _migrated_to(fresh_uri, bundled - 1)
     with pytest.raises(SchemaMismatch) as exc:
@@ -84,7 +84,7 @@ def test_older_remote_not_migrated_under_ci(fresh_uri, monkeypatch):
 
 
 def test_migrate_remote_flag_overrides_the_environment(fresh_uri, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     bundled = migrate.bundled_version()
     _migrated_to(fresh_uri, bundled - 1)
     db = Database.open({"database_url": fresh_uri}, migrate_remote=True)
@@ -97,7 +97,7 @@ def test_empty_remote_is_initialised_without_an_upgrade_notice(fresh_uri):
 
 
 def test_local_database_always_migrates_under_ci(qa_home, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     db = Database.open({})
     assert db.upgraded_from is None and migrate.db_version(db) == migrate.bundled_version()
 
@@ -107,8 +107,8 @@ def test_cli_prints_upgrade_notice(fresh_uri, run_cli):
     config.set_value("database_url", fresh_uri)
     out = run_cli("project", "list")
     joined = " ".join(out["notices"])
-    assert "upgraded the shared Assay database from" in joined
-    assert "teammates on older Assay must update" in joined
+    assert "upgraded the shared Evisay database from" in joined
+    assert "teammates on older Evisay must update" in joined
 
 
 def test_status_line_names_too_new_database(fresh_uri):
@@ -116,14 +116,14 @@ def test_status_line_names_too_new_database(fresh_uri):
     _insert_version(_migrated_to(fresh_uri, bundled), bundled + 2)
     config.set_value("database_url", fresh_uri)
     line = hooks._status_line()
-    assert "database is newer than this Assay" in line
+    assert "database is newer than this Evisay" in line
     assert Database.update_hint() in line
 
 
 # --- the upgrade announcement survives the background bootstrap (state/db-upgraded) ---
 
 def _upgrade_file():
-    from assay import paths
+    from evisay import paths
 
     return paths.home() / "state" / "db-upgraded"
 
@@ -147,7 +147,7 @@ def test_cli_shows_the_upgrade_file_once_then_deletes_it(run_cli):
     _upgrade_file().parent.mkdir(parents=True, exist_ok=True)
     _upgrade_file().write_text('{"from": 3, "to": 5}')
     out = run_cli("project", "list")
-    assert ("upgraded the shared Assay database from version 3 to 5; teammates on older Assay must update the plugin"
+    assert ("upgraded the shared Evisay database from version 3 to 5; teammates on older Evisay must update the plugin"
             in out["notices"])
     assert not _upgrade_file().exists()
     assert "notices" not in run_cli("project", "list")
@@ -166,7 +166,7 @@ def test_cli_in_process_upgrade_is_announced_once(fresh_uri, run_cli):
     _migrated_to(fresh_uri, migrate.bundled_version() - 1)
     config.set_value("database_url", fresh_uri)
     out = run_cli("project", "list")
-    assert len([n for n in out["notices"] if "upgraded the shared Assay database" in n]) == 1
+    assert len([n for n in out["notices"] if "upgraded the shared Evisay database" in n]) == 1
     assert not _upgrade_file().exists()
 
 
@@ -177,7 +177,7 @@ def test_status_line_shows_an_upgrade_from_an_earlier_open_once(fresh_uri):
     Database.open(config.load())  # e.g. the bootstrap's `setup finish`, or import_legacy_marker / apply
     line = hooks._status_line()
     assert f"upgraded from version {bundled - 1} to {bundled}" in line
-    assert "teammates on older Assay must update the plugin" in line
+    assert "teammates on older Evisay must update the plugin" in line
     assert not _upgrade_file().exists()
     assert "upgraded" not in hooks._status_line()
 
@@ -192,25 +192,25 @@ def test_status_line_shows_an_in_process_upgrade(fresh_uri):
 
 
 def test_status_line_older_database_under_ci_is_unavailable(fresh_uri, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     bundled = migrate.bundled_version()
     _migrated_to(fresh_uri, bundled - 1)
     config.set_value("database_url", fresh_uri)
     line = hooks._status_line()
-    assert f"database unavailable: Assay database is version {bundled - 1}, this CI run expects {bundled}" in line
+    assert f"database unavailable: Evisay database is version {bundled - 1}, this CI run expects {bundled}" in line
     assert _version(fresh_uri) == bundled - 1
 
 
 # --- CI wording and the local newer-check ---
 
 def test_newer_database_under_ci_names_the_action_ref(fresh_uri, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     bundled = migrate.bundled_version()
     _insert_version(_migrated_to(fresh_uri, bundled), bundled + 2)
     with pytest.raises(SchemaMismatch) as exc:
         Database.open({"database_url": fresh_uri})
     assert "/plugin update" not in exc.value.message
-    assert "update the Assay action ref" in exc.value.message and "pr-check@<newer ref>" in exc.value.message
+    assert "update the Evisay action ref" in exc.value.message and "pr-check@<newer ref>" in exc.value.message
 
 
 def test_newer_local_database_is_refused_before_migrating(fresh_uri, monkeypatch):

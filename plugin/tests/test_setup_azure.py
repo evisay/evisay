@@ -1,12 +1,12 @@
-"""Azure DevOps setup: plugin options, the setup check, `assay story process`, the trackers MCP flow and the skills."""
+"""Azure DevOps setup: plugin options, the setup check, `evisay story process`, the trackers MCP flow and the skills."""
 import json
 from pathlib import Path
 
 import httpx
 import pytest
 
-from assay import config, integrations, plugin_config, trackers
-from assay.errors import Invalid
+from evisay import config, integrations, plugin_config, trackers
+from evisay.errors import Invalid
 
 PLUGIN = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -56,21 +56,21 @@ def test_tracker_project_option_applies(svc):
 
 
 def test_version_is_bumped_to_0_10_0():
-    import assay
+    import evisay
 
-    assert assay.__version__ == "0.15.0"
-    assert 'version = "0.15.0"' in (PLUGIN / "pyproject.toml").read_text()
+    assert evisay.__version__ == "0.16.0"
+    assert 'version = "0.16.0"' in (PLUGIN / "pyproject.toml").read_text()
 
 
 # --- the setup check -----------------------------------------------------------------------------------------------
 
 def test_setup_check_reports_missing_azure_token(run_cli):
-    from assay import secrets
+    from evisay import secrets
 
     _azure_project(run_cli, "https://dev.azure.com/acme", "api")
     out = run_cli("setup", "check")
     assert out["tracker"] == "missing_token"
-    assert any("assay secret set azure" in h for h in out["hints"])
+    assert any("evisay secret set azure" in h for h in out["hints"])
     secrets.provider().set("azure", "t0ken")
     assert run_cli("setup", "check")["tracker"] == "ok"
 
@@ -106,10 +106,10 @@ def test_detect_trackers_lists_the_server_with_its_status_line(run_cli, monkeypa
     assert hit["status"] == "Azure Boards via azure-devops-mcp: read ✓ comment ✓ tag ✓ create ✓"
 
 
-# --- assay story process -------------------------------------------------------------------------------------------
+# --- evisay story process -------------------------------------------------------------------------------------------
 
 def _board(process: str, has_bug: bool):
-    from assay.connectors.azure import AzureBoardsConnector
+    from evisay.connectors.azure import AzureBoardsConnector
 
     def handler(request: httpx.Request):
         path = request.url.path
@@ -126,7 +126,7 @@ def _board(process: str, has_bug: bool):
 
 
 def test_story_process_prints_basic(run_cli, monkeypatch):
-    from assay import connectors
+    from evisay import connectors
 
     _azure_project(run_cli, "https://dev.azure.com/acme", "api")
     monkeypatch.setattr(connectors, "for_project", lambda project: _board("Basic", False))
@@ -135,7 +135,7 @@ def test_story_process_prints_basic(run_cli, monkeypatch):
 
 
 def test_story_process_inherited_agile_keeps_bug(run_cli, monkeypatch):
-    from assay import connectors
+    from evisay import connectors
 
     _azure_project(run_cli, "https://dev.azure.com/acme", "api")
     monkeypatch.setattr(connectors, "for_project", lambda project: _board("Acme Agile", True))
@@ -144,7 +144,7 @@ def test_story_process_inherited_agile_keeps_bug(run_cli, monkeypatch):
 
 
 def test_story_process_on_a_tracker_without_processes(run_cli, monkeypatch):
-    from assay import connectors
+    from evisay import connectors
 
     run_cli("project", "create", "ACME", "--name", "Acme")
     run_cli("project", "use", "ACME")
@@ -187,21 +187,21 @@ def test_cli_save_custom_tools_file_refuses_a_matching_server(run_cli, tmp_path)
 def test_bug_triage_skill_names_the_map():
     text = _skill("bug-triage")
     step8 = text[text.index("## 8. Create"):text.index("## 9. Return")]
-    assert "assay integrations detect --category trackers" in step8
+    assert "evisay integrations detect --category trackers" in step8
     assert "`create_issue`" in step8 and "`createJiraIssue`" in step8
     assert "`wit_work_item_write`" in step8 and "action: create" in step8
-    assert "evidence kept in Assay" in step8 and "takes a file path" in step8
-    assert "assay bug link KEY --tracker-key" in step8
+    assert "evidence kept in Evisay" in step8 and "takes a file path" in step8
+    assert "evisay bug link KEY --tracker-key" in step8
 
 
 def test_setup_skill_azure_block():
     text = _skill("setup")
     step4 = text[text.index("4. **Tracker.**"):text.index("5. **Browser driver.**")]
     for needed in ("tracker.type azure", "tracker.project", "Work Items (Read & write)", "Code (Read & write)",
-                   "secret set azure", "assay story process", "bugs.type", "Issue", "collection URL",
+                   "secret set azure", "evisay story process", "bugs.type", "Issue", "collection URL",
                    "claude mcp add --transport stdio azure-devops -- npx -y @azure-devops/mcp <org>",
                    "claude mcp add --transport http ado https://mcp.dev.azure.com/<org>",
-                   "app registration", "assay integrations compare --category trackers --server azure-devops-mcp",
+                   "app registration", "evisay integrations compare --category trackers --server azure-devops-mcp",
                    "map-other --category trackers", "save-custom --category trackers", "**Azure DevOps Services**",
                    "code.repos", "host: azure", "project/repo"):
         assert needed in step4, needed
@@ -212,24 +212,24 @@ def test_setup_skill_sets_the_top_level_bugs_type_for_api_and_mcp():
     text = _skill("setup")
     step4 = text[text.index("4. **Tracker.**"):text.index("5. **Browser driver.**")]
     assert "tracker.bugs.type" not in step4
-    assert step4.count("assay project set KEY bugs.type Issue") >= 2  # the API step and the MCP step
+    assert step4.count("evisay project set KEY bugs.type Issue") >= 2  # the API step and the MCP step
     mcp = step4[step4.index("- **Azure DevOps MCP**"):step4.index("Otherwise (access `api`)")]
     assert "`wit_work_item`" in mcp and "`get_type`" in mcp and "`workItemType`" in mcp and "`Bug`" in mcp
-    assert "assay project set KEY bugs.type Issue" in mcp
+    assert "evisay project set KEY bugs.type Issue" in mcp
 
 
 def test_setup_skill_names_azure_in_the_mcp_opener_and_the_token_aliases():
     text = _skill("setup")
     step4 = text[text.index("4. **Tracker.**"):text.index("5. **Browser driver.**")]
     opener = step4[:step4.index("- **Azure DevOps MCP**")]
-    assert "Azure DevOps MCP server" in opener.split("Assay uses it")[0]
+    assert "Azure DevOps MCP server" in opener.split("Evisay uses it")[0]
     assert "(`youtrack`, `jira` or `azure`)" in step4
 
 
 def _connector_with(settings: dict):
     from types import SimpleNamespace
 
-    from assay import connectors, secrets
+    from evisay import connectors, secrets
 
     secrets.provider().set("azure", "t0ken")
     tracker = {"type": "azure", "base_url": "https://dev.azure.com/acme", "project": "Acme", "token_alias": "azure"}
@@ -244,7 +244,7 @@ def test_connector_reads_the_top_level_bugs_type():
 def test_connector_keeps_a_tracker_bugs_type_when_there_is_no_top_level_one():
     from types import SimpleNamespace
 
-    from assay import connectors, secrets
+    from evisay import connectors, secrets
 
     secrets.provider().set("azure", "t0ken")
     tracker = {"type": "azure", "base_url": "https://dev.azure.com/acme", "project": "Acme", "token_alias": "azure",
@@ -270,4 +270,4 @@ def test_docs_document_azure_boards():
     """The README names Azure Boards; the setup lives in docs/integrations.md (moved out of the README)."""
     assert "Azure Boards" in (PLUGIN.parent / "README.md").read_text(encoding="utf-8")
     text = (PLUGIN.parent / "docs" / "integrations.md").read_text(encoding="utf-8")
-    assert "Azure Boards" in text and "assay secret set azure" in text and "tracker.project" in text
+    assert "Azure Boards" in text and "evisay secret set azure" in text and "tracker.project" in text

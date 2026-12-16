@@ -1,19 +1,19 @@
-"""The project's test_management setting (Task 6): validation, defaults, `assay project set`, and the setup step text."""
+"""The project's test_management setting (Task 6): validation, defaults, `evisay project set`, and the setup step text."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-from assay import integrations
-from assay.errors import Invalid
-from assay.tm import settings
+from evisay import integrations
+from evisay.errors import Invalid
+from evisay.tm import settings
 
 DEFAULTS = {"passed": "final", "failed": "full", "video": "failed"}
 
 
 def test_defaults_equal_the_writers():
-    from assay.tm import results
+    from evisay.tm import results
 
     assert settings.EVIDENCE_DEFAULT == results.EVIDENCE_DEFAULT == DEFAULTS
 
@@ -107,9 +107,9 @@ def test_setup_skill_has_test_management_step():
     assert "**Test management" in text
     step = text.split("**Test management")[1].split("\n## ")[0]
     for phrase in ("Which test-management tool does your team use?", "Xray (Cloud)", "TestRail", "Allure TestOps", "None",
-                   "Other", "assay integrations detect", "recommended", "install", "alternatives",
-                   "assay integrations map-other", "approval", "assay integrations save-custom", "--verified",
-                   "list_projects", "assay project set KEY test_management.tool", "test_management.server",
+                   "Other", "evisay integrations detect", "recommended", "install", "alternatives",
+                   "evisay integrations map-other", "approval", "evisay integrations save-custom", "--verified",
+                   "list_projects", "evisay project set KEY test_management.tool", "test_management.server",
                    "test_management.project", "test_management.evidence", "test_management.statuses",
                    "no file upload: results without evidence", "tests ✓ sets ✓ plans ✓ executions ✓ evidence ✓",
                    "path", "file_path", "filepath"):
@@ -120,7 +120,7 @@ def test_setup_other_tool_flow():
     """Other: a tool outside the catalog. The name comes first, then the server mapping saved under that tool, then
     the status names (read from the server when it has a plainly-read status tool, else asked), then the check."""
     flat = " ".join(_skill().split())
-    order = ["ask for a short lowercase name for the tool", "assay integrations save-custom --tool <name> --server <server name>",
+    order = ["ask for a short lowercase name for the tool", "evisay integrations save-custom --tool <name> --server <server name>",
              "a plainly-read status tool", "otherwise ask the user",
              "`test_management.statuses.pass`, `test_management.statuses.fail` and `test_management.statuses.blocked` "
              "are required"]

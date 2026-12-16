@@ -8,6 +8,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels that pull request's older run; runs on main and runs started by hand finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     strategy:
@@ -42,11 +47,12 @@ jobs:
       - name: Test
         run: python -m pytest ${{ steps.scope.outputs.tests }} -q
 
-  # Hosted macOS runners are scarce: queued jobs get cancelled after ~15 min without starting. One macOS job, on
-  # pushes to main only, keeps PRs reliably green and still checks main on a Mac.
+  # Hosted macOS runners are scarce, slow and cost more: this job runs only when started by hand
+  # (Actions → ci → Run workflow, on any branch). Its four desktop-app tests fail on GitHub's Mac (not on a real one).
   test-macos:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
+    timeout-minutes: 60  # a hung test ends the job instead of holding the runner for GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -77,7 +83,7 @@ jobs:
         plugin/tests/test_pr_view.py
         plugin/tests/test_pr_refs.py
         plugin/tests/test_pr_drafts.py
-        plugin/tests/test_bin_assay.py
+        plugin/tests/test_bin_evisay.py
         plugin/tests/test_windows_user_path.py
     steps:
       - uses: actions/checkout@v5

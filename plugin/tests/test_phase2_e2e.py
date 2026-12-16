@@ -4,8 +4,8 @@ import stat
 
 import pytest
 
-from assay import cli, paths
-from assay.models import Step
+from evisay import cli, paths
+from evisay.models import Step
 
 from conftest import PNG_1X1
 from leakscan import find_in_db, find_in_files
@@ -73,7 +73,7 @@ def test_no_secret_value_anywhere_after_secret_fill(svc, db, approved, project, 
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
 
-    from assay import config
+    from evisay import config
     config.set_value("database_url", db.uri)
     config.set_value("user.name", "tester")
     captured: list[str] = []

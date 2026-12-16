@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
-from assay import ci
-from assay.connectors.github_comments import GitHubComments
-from assay.errors import Unavailable
+from evisay import ci
+from evisay.connectors.github_comments import GitHubComments
+from evisay.errors import Unavailable
 
-MARKER = "<!-- assay:pr-check -->"
+MARKER = "<!-- evisay:pr-check -->"
 TOKEN = "ghp_supersecret123"
 REPO = "o/app"
 TITLE = "PR check o/app#7"
@@ -65,14 +65,14 @@ def comment(cid, body, user_type="Bot", login="github-actions[bot]"):
 
 def test_pat_matches_marker_comments_by_the_token_login():
     fake = Fake([[comment(1, "quoting " + MARKER, user_type="User", login="alice"),
-                  comment(2, "old " + MARKER, user_type="User", login="assay-bot-pat")]], login="assay-bot-pat")
+                  comment(2, "old " + MARKER, user_type="User", login="evisay-bot-pat")]], login="evisay-bot-pat")
     url = fake.client().upsert(7, "new " + MARKER, MARKER)
     assert url.endswith("issuecomment-2")
     assert [(m, p) for m, p, _ in fake.writes] == [("PATCH", "/repos/o/app/issues/comments/2")]
 
 
 def test_pat_ignores_another_bots_marker_comment():
-    fake = Fake([[comment(1, "old " + MARKER)]], login="assay-bot-pat")
+    fake = Fake([[comment(1, "old " + MARKER)]], login="evisay-bot-pat")
     fake.client().upsert(7, "new " + MARKER, MARKER)
     assert [m for m, _, _ in fake.writes] == ["POST"]
 
@@ -135,8 +135,8 @@ def state(mode="knowledge", started=None, reason=None):
 def test_render_throwaway_has_disclaimer_with_reason():
     text = ci.render_comment("BODY", state("throwaway", reason="no shared database configured"))
     assert text.startswith(
-        "> ⚠️ **Not knowledge-aware.** This check ran without Assay's database (no shared database configured), "
-        "so it did not use approved analyses, product knowledge, Assay tests or recorded bugs. It judged the change "
+        "> ⚠️ **Not knowledge-aware.** This check ran without Evisay's database (no shared database configured), "
+        "so it did not use approved analyses, product knowledge, Evisay tests or recorded bugs. It judged the change "
         "against the diff, the code and the tracker item only.")
     assert "BODY" in text
 
@@ -147,12 +147,12 @@ def test_render_knowledge_has_no_disclaimer():
 
 def test_render_ends_with_marker_and_short_sha():
     text = ci.render_comment("BODY", state())
-    assert text.endswith("\n\n<!-- assay:pr-check -->\n<sub>Assay reviewed abcdef1</sub>")
+    assert text.endswith("\n\n<!-- evisay:pr-check -->\n<sub>Evisay reviewed abcdef1</sub>")
 
 
 def test_render_failure_when_no_body():
     text = ci.render_comment(None, state(), failure="the run was cancelled")
-    assert "**Assay PR check could not complete:** the run was cancelled" in text
+    assert "**Evisay PR check could not complete:** the run was cancelled" in text
 
 
 @pytest.fixture
@@ -220,7 +220,7 @@ def test_knowledge_mode_needs_the_title(svc, pr_session):
 def test_throwaway_falls_back_to_the_newest_pr_check_of_this_run(svc, pr_session):
     save_check(svc, pr_session, title="Review A")
     newest = save_check(svc, pr_session, title="Review B")
-    found = ci.find_pr_check(svc, state("throwaway", reason="no ASSAY_DATABASE_URL"))
+    found = ci.find_pr_check(svc, state("throwaway", reason="no EVISAY_DATABASE_URL"))
     assert found.artifact_key == newest.key
 
 
@@ -238,8 +238,8 @@ def test_publish_reports_completed(svc, pr_session, tmp_path):
 
 
 def test_cli_publish_in_failed_mode_needs_no_database(qa_home, tmp_path, monkeypatch, capsys):
-    from assay import cli
-    from assay.cli import _common
+    from evisay import cli
+    from evisay.cli import _common
 
     failed = {"mode": "failed", "reason": "project is not set", "repo": REPO, "pr": 7,
               "head_sha": "abcdef1234567890", "started_at": datetime.now(timezone.utc).isoformat()}
@@ -270,7 +270,7 @@ def test_knowledge_mode_records_bare_post(svc, pr_session, tmp_path):
     assert result["url"].endswith("issuecomment-new")
     assert (tmp_path / "pr-check-artifact.md").read_text() == "Verdict: **Ready**\n\nAll good.\n"
     posted = json.loads(fake.writes[0][2])["body"]
-    assert "Verdict: **Ready**" in posted and posted.endswith("Assay reviewed abcdef1</sub>")
+    assert "Verdict: **Ready**" in posted and posted.endswith("Evisay reviewed abcdef1</sub>")
     _, version = svc.get_artifact(art.key)
     assert [(p["target"], p["url"]) for p in version.posts] == [("o/app#7", result["url"])]
 
@@ -292,9 +292,9 @@ def test_outputs_written(svc, pr_session, tmp_path):
     assert (tmp_path / "out" / "pr-check.md").read_text() == json.loads(fake.writes[0][2])["body"]
 
 
-# --- the "Assay verdict" commit status ---------------------------------------------------------------------------------
+# --- the "Evisay verdict" commit status ---------------------------------------------------------------------------------
 
-REVIEW = "## Assay PR check: {v}\n\nThree of the seven criteria are not met.\n\n### Acceptance criteria\n| # |\n"
+REVIEW = "## Evisay PR check: {v}\n\nThree of the seven criteria are not met.\n\n### Acceptance criteria\n| # |\n"
 
 
 def save_verdict(svc, pr_session, verdict):
@@ -318,7 +318,7 @@ def test_verdict_status_state(svc, pr_session, tmp_path, verdict, state_, descri
     fake = Fake()
     result = ci.publish(svc, state(), TOKEN, tmp_path, transport=httpx.MockTransport(fake))
     [status] = statuses(fake)
-    assert status["context"] == "Assay verdict" and status["state"] == state_
+    assert status["context"] == "Evisay verdict" and status["state"] == state_
     assert status["description"] == description
     assert [p for m, p, _ in fake.writes if "/statuses/" in p] == ["/repos/o/app/statuses/abcdef1234567890"]
     assert result["verdict_check"] == state_

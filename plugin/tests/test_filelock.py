@@ -5,7 +5,7 @@ import time
 import types
 from pathlib import Path
 
-from assay import filelock
+from evisay import filelock
 
 
 def test_lock_posix_serialises(tmp_path):

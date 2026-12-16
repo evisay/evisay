@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 
 from conftest import pass_step, pass_steps, start_video
-from assay.models import Step
-from assay.ui import api
-from assay.ui.server import UIServer
+from evisay.models import Step
+from evisay.ui import api
+from evisay.ui.server import UIServer
 
-STATIC = resources.files("assay.ui").joinpath("static")
+STATIC = resources.files("evisay.ui").joinpath("static")
 VENDOR = "vendor/htm-preact-standalone.mjs"
 
 
@@ -31,7 +31,7 @@ def _call(port, method, path, body=None, cookie=None):
     if cookie:
         headers["Cookie"] = cookie
     if method == "POST":
-        headers.update({"Origin": f"http://127.0.0.1:{port}", "X-Assay": "1", "Content-Type": "application/json"})
+        headers.update({"Origin": f"http://127.0.0.1:{port}", "X-Evisay": "1", "Content-Type": "application/json"})
     conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=headers)
     resp = conn.getresponse()
     payload = resp.read()
@@ -211,7 +211,7 @@ def test_page_writes_answer(seeded):
     assert status == 403
     status, body = post(f"/api/tests/{t1}/approve", {"version": 2, "accept_observed": True})
     assert status == 200 and body["test"]["status"] == "approved"
-    assert _call(port, "GET", "/api/projects")[0].status == 401  # no cookie: the page shows "Assay UI stopped or signed out"
+    assert _call(port, "GET", "/api/projects")[0].status == 401  # no cookie: the page shows "Evisay UI stopped or signed out"
 
 
 def _render(seeded, steps, canned=None, storage_throws=False, storage=None):
@@ -252,7 +252,7 @@ def test_pages_render_in_node(seeded):
     home, tests, detail, sets = result["steps"]
     assert home["hash"] == "#/p/ACME/tests"  # one project: straight to its tests
     text = tests["text"]
-    for want in ("Assay", "ACME · Acme Shop", "Tests 2", "Sets 1", "Plans 1", "Executions 0", "Approvals",
+    for want in ("Evisay", "ACME · Acme Shop", "Tests 2", "Sets 1", "Plans 1", "Executions 0", "Approvals",
                  "tester", "DB: local", "Group by", "All tests", "Sellers", "No area", t1, "Price must be above zero",
                  "Smoke", "○ not run", "Rows 1–2 of 2", "Add to set ▾", "Add to plan ▾", "Mark obsolete",
                  "Mark needs change…", "Copy run command"):
@@ -284,7 +284,7 @@ def test_page_writes_in_node(seeded):
     approve, copy, add = result["steps"]
     assert "Step 2 only describes what the app does today. Approve anyway?" in approve["clicked"][0]
     assert f"{t1} v2 approved" in approve["clicked"][1]
-    headers = {"Content-Type": "application/json", "X-Assay": "1"}
+    headers = {"Content-Type": "application/json", "X-Evisay": "1"}
     assert result["posts"] == [
         {"path": f"/api/tests/{t1}/approve", "body": {"version": 2, "accept_observed": True}, "headers": headers},
         {"path": "/api/p/ACME/bulk", "headers": headers,  # "all matching" sends the filter, not the keys
@@ -366,7 +366,7 @@ def test_detail_actions_wait_for_the_one_in_flight(seeded):
 
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
                     "0000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
-NETWORK = {"assay_network": 1, "requests": [
+NETWORK = {"evisay_network": 1, "requests": [
     {"method": "POST", "url": "https://staging.invalid/api/price?id=7", "status": 500, "step": 2, "duration": "40ms",
      "request_headers": {"content-type": "application/json"}, "request_body": "{\"price\": 0}",
      "response_headers": {}, "response_body": "{\"error\": \"boom\"}"},
@@ -576,7 +576,7 @@ def test_task6_page_writes_in_node(full):
                f"POST /api/plans/{plan}/link": {"ok": True, "plan": {}},
                "POST /api/p/ACME/sets/suggested": {"ok": True, "sets": [{"key": "ACME-S2", "name": "Sellers"}]}})
     approvals, add_set, link, set_to_plan, suggest, rerun, run = result["steps"]
-    headers = {"Content-Type": "application/json", "X-Assay": "1"}
+    headers = {"Content-Type": "application/json", "X-Evisay": "1"}
     by_set = {"filter": {"group": "set", "group_key": s}}
     assert result["posts"] == [
         {"path": f"/api/tests/{full['t2']}/approve", "body": {"version": 1, "accept_observed": False}, "headers": headers},
@@ -643,7 +643,7 @@ def test_plan_marks_tests_added_since_the_latest_round(full, svc):
 
 # ---- Task 5 (areas): the Areas tab, area chips, area approvals ----
 
-HEADERS = {"Content-Type": "application/json", "X-Assay": "1"}
+HEADERS = {"Content-Type": "application/json", "X-Evisay": "1"}
 
 
 @pytest.fixture
@@ -1198,7 +1198,7 @@ def failed_run(seeded, svc, tmp_path):
     reqs = [{"step": 2, "method": "GET", "url": "https://x.test/a", "status": 200},
             {"step": 2, "method": "POST", "url": "https://x.test/b", "status": 500}]
     (tmp_path / "page.html").write_text("<html><body>hi</body></html>")
-    (tmp_path / "net.json").write_text(json.dumps({"assay_network": 1, "count": 2, "requests": reqs}))
+    (tmp_path / "net.json").write_text(json.dumps({"evisay_network": 1, "count": 2, "requests": reqs}))
     svc.add_evidence(run.id, tmp_path / "page.html", "page at step 2", step=2, kind="page_html")
     svc.add_evidence(run.id, tmp_path / "net.json", "network", kind="network")
     svc.finish_run(run.id, "Total was 0", "fail", ["total ignores coupon"])
@@ -1331,7 +1331,7 @@ def test_run_page_rule_items_are_pinned_to_the_cited_revision(seeded, svc):
 def session_world(shot_run, svc):
     """A session with an analysis artifact, one open question about a rule, a test step and a failed run step, and one
     knowledge proposal."""
-    from assay.models import RefTarget
+    from evisay.models import RefTarget
 
     w = shot_run
     s = svc.open_session("ACME", "ACME-7", "A", "analysis")
@@ -1424,7 +1424,7 @@ def test_session_writes_in_node(session_world):
         (f"/api/knowledge/{item}/dispute", {"base_version": 1}),
         (f"/api/sessions/{key}/gates/analysis/approve", {}),
         (f"/api/sessions/{key}/close", {})]
-    assert all(p["headers"].get("X-Assay") == "1" for p in result["posts"])
+    assert all(p["headers"].get("X-Evisay") == "1" for p in result["posts"])
 
 
 def test_answer_conflict_refreshes_the_page_and_keeps_the_error(session_world):
@@ -1496,7 +1496,7 @@ def test_run_page_marks_uncertain_request_step(seeded, svc, tmp_path):
     svc.record_step(run.id, 2, "assertion_failed", "bad", reason="why")
     reqs = [{"step": 2, "step_uncertain": True, "possible_steps": [1, 2], "method": "GET",
              "url": "https://x.test/a", "status": 200}]
-    (tmp_path / "net.json").write_text(json.dumps({"assay_network": 1, "count": 1, "requests": reqs}))
+    (tmp_path / "net.json").write_text(json.dumps({"evisay_network": 1, "count": 1, "requests": reqs}))
     svc.add_evidence(run.id, tmp_path / "net.json", "network", kind="network")
     svc.finish_run(run.id, "bad", "fail", ["x"])
     result = _render({**seeded}, [{"hash": f"#/runs/{run.id}", "click": ["Requests (1)"]}])
@@ -1887,7 +1887,7 @@ def test_knowledge_evolution_page_renders_when_storage_throws(evolving):
 
 
 def test_knowledge_evolution_pending_visible_outside_the_item_page(evolving, svc):
-    from assay.models import Citation
+    from evisay.models import Citation
 
     w = evolving
     other = svc.propose_knowledge("ACME", "domain_rule", "Delivery fee", "Fee is 5", [])
@@ -1907,7 +1907,7 @@ def test_knowledge_evolution_pending_visible_outside_the_item_page(evolving, svc
 def test_knowledge_page_shows_each_cited_source_once(seeded, svc):
     """Citations live under Sources (with their quotes). Evidence leaves them out, so revisions that keep citing the
     same document do not repeat it there, and "Where did this come from" names each cited source once."""
-    from assay.models import Citation
+    from evisay.models import Citation
 
     doc = svc.add_source("ACME", "document", "Floating spec", "Trial days are free. No fee. Auto-switch.", "spec.md")
     cites = [Citation(doc.id, "Trial days are free"), Citation(doc.id, "No fee"), Citation(doc.id, "Auto-switch")]
@@ -1923,7 +1923,7 @@ def test_knowledge_page_shows_each_cited_source_once(seeded, svc):
 
 
 def test_session_phases_now_line_rendered(session_world, svc):
-    from assay.service import Service
+    from evisay.service import Service
 
     w = session_world
     alex = Service.for_local_user(svc.db, "alex")
@@ -1983,11 +1983,11 @@ def test_question_evidence_chips_and_page_html_view(full):
 
 
 def test_db_badge(seeded):
-    remote = {"ok": True, "mode": "remote", "url": "assay@db.example.com:5432/assay", "server_version": "16.2",
+    remote = {"ok": True, "mode": "remote", "url": "evisay@db.example.com:5432/evisay", "server_version": "16.2",
               "schema_version": 27, "latest_schema": 27, "projects": 1, "size_bytes": 5242880, "blob_bytes": 0}
     result = _render(seeded, [{"hash": "#/"}], {"GET /api/db": remote})
     assert "DB: remote · db.example.com" in result["steps"][0]["text"]
-    assert "assay@" not in result["steps"][0]["text"]
+    assert "evisay@" not in result["steps"][0]["text"]
     local = _render(seeded, [{"hash": "#/"}], {"GET /api/db": {**remote, "mode": "local", "url": ""}})
     assert "DB: local" in local["steps"][0]["text"]
     down = _render(seeded, [{"hash": "#/"}], {"GET /api/db": {"__status": 500, "body": {"ok": False, "error": {
@@ -2058,22 +2058,22 @@ def test_old_keys_redirect_to_the_project_the_record_lives_in(seeded, svc):
 
 
 def test_db_switch_summary_shows_once_when_the_address_changed(seeded):
-    db = {"ok": True, "mode": "remote", "url": "assay@db.example.com:5432/assay", "server_version": "16.2",
+    db = {"ok": True, "mode": "remote", "url": "evisay@db.example.com:5432/evisay", "server_version": "16.2",
           "schema_version": 35, "latest_schema": 35, "projects": 1, "size_bytes": 1, "blob_bytes": 0, "imported": []}
-    report = {"ok": True, "active_project_missing": True, "suggestions": ["assay import --from previous --map ZED=new --dry-run"],
+    report = {"ok": True, "active_project_missing": True, "suggestions": ["evisay import --from previous --map ZED=new --dry-run"],
               "projects": {"here": [{"key": "ACME", "name": "Acme", "tests": 2, "knowledge": 1, "archived": False,
                                      "archive_note": None}],
                            "left": [{"key": "ZED", "name": "Zed", "tests": 0, "knowledge": 3, "archived": False,
                                      "archive_note": None}]}}
     canned = {"GET /api/db": db, "GET /api/db/report": report}
     steps = [{"hash": "#/"}]
-    changed = _render(seeded, steps, canned, storage={"assay.lastDb": "me@localhost:5432/old"})
+    changed = _render(seeded, steps, canned, storage={"evisay.lastDb": "me@localhost:5432/old"})
     text = changed["steps"][0]["text"]
-    for want in ("The database changed", "assay@db.example.com:5432/assay", "Projects here", "ACME · Acme",
-                 "Projects in the database you left", "ZED · Zed", "assay import --from previous --map ZED=new --dry-run",
-                 "assay project use KEY"):
+    for want in ("The database changed", "evisay@db.example.com:5432/evisay", "Projects here", "ACME · Acme",
+                 "Projects in the database you left", "ZED · Zed", "evisay import --from previous --map ZED=new --dry-run",
+                 "evisay project use KEY"):
         assert want in text, want
-    same = _render(seeded, steps, canned, storage={"assay.lastDb": "assay@db.example.com:5432/assay"})
+    same = _render(seeded, steps, canned, storage={"evisay.lastDb": "evisay@db.example.com:5432/evisay"})
     assert "The database changed" not in same["steps"][0]["text"]
     first = _render(seeded, steps, canned)  # nothing remembered yet: remembered silently, nothing shown
     assert "The database changed" not in first["steps"][0]["text"]
@@ -2100,7 +2100,7 @@ def test_import_preview_artifact_shows_categories_as_tables(seeded):
 
 
 def test_test_page_shows_and_keeps_step_apps(seeded, svc):
-    from assay.models import Step
+    from evisay.models import Step
     svc.update_project_settings("ACME", svc.get_project("ACME").settings_version, {
         **(svc.get_project("ACME").settings or {}), "apps": {"web": {"kind": "web"}, "client": {"kind": "desktop"}}})
     t = svc.draft_test("ACME", "Cross-app share", "", [Step("Create notebook", "Created", app="client"),

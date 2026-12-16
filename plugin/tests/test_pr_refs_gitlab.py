@@ -1,12 +1,12 @@
 """GitLab merge request refs (any number of path parts) in parsing, artifacts, drafts, routing and branch search."""
 import pytest
 
-from assay import branches, config, pr_drafts
-from assay.code_hosts import PrRef, format_pr_ref, parse_pr_ref
-from assay.route import route
-from assay.service.artifacts import PR_REF_RE
-from assay.trackers import DEFAULT_KEYS, active
-from assay.trackers.keys import GitLabKeys
+from evisay import branches, config, pr_drafts
+from evisay.code_hosts import PrRef, format_pr_ref, parse_pr_ref
+from evisay.route import route
+from evisay.service.artifacts import PR_REF_RE
+from evisay.trackers import DEFAULT_KEYS, active
+from evisay.trackers.keys import GitLabKeys
 
 
 def test_three_part_ref_round_trips(tmp_path):
@@ -135,7 +135,7 @@ def _keys_project(svc, tmp_path, host):
 
 
 def test_story_keys_expands_a_short_number_only_for_a_gitlab_repo(run_cli, svc, tmp_path, monkeypatch):
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     f = _keys_project(svc, tmp_path, {"host": "github"})
     keys = lambda *extra: run_cli("story", "keys", "--text-file", f, "--project", "ACME", *extra)["keys"]  # noqa: E731
     assert keys("--repo", "acme/web") == ["acme/notes#3"]                          # the repo entry says GitHub
@@ -146,14 +146,14 @@ def test_story_keys_expands_a_short_number_only_for_a_gitlab_repo(run_cli, svc, 
 def test_story_keys_reads_the_host_from_the_repo_entry_or_the_ci_run(run_cli, svc, tmp_path, monkeypatch):
     import json
 
-    from assay import ci
+    from evisay import ci
 
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     f = _keys_project(svc, tmp_path, {"host": "gitlab"})
     keys = lambda *extra: run_cli("story", "keys", "--text-file", f, "--project", "ACME", *extra)["keys"]  # noqa: E731
     assert keys("--repo", "Acme/Web") == ["acme/web#12", "acme/notes#3"]
     ci.state_file().parent.mkdir(parents=True, exist_ok=True)
     ci.state_file().write_text(json.dumps({"host": "gitlab", "repo": "acme/other"}))
     assert keys("--repo", "acme/other") == ["acme/notes#3"]                        # outside CI the state is not read
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     assert keys("--repo", "acme/other") == ["acme/other#12", "acme/notes#3"]

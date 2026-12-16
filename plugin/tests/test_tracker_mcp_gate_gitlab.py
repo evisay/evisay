@@ -5,16 +5,16 @@ import re
 
 import pytest
 
-from assay import agent_bindings, config, hooks
-from assay.errors import Unavailable
-from assay.trackers import active
+from evisay import agent_bindings, config, hooks
+from evisay.errors import Unavailable
+from evisay.trackers import active
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
 SERVER = "mcp__GitLab__"
 LABEL_DENY = "writing to GitLab is reserved for the main session: return the request to it"
 KEY = "acme/notes#5"
-APPROVE = "assay gate approve acme/notes#5 tracker_write"
+APPROVE = "evisay gate approve acme/notes#5 tracker_write"
 MR_URL = "https://gitlab.com/acme/notes/-/merge_requests/7"
 ISSUE_URL = "https://gitlab.com/acme/notes/-/issues/5"
 
@@ -100,7 +100,7 @@ def test_every_linked_issue_is_gated(gitlab, svc, project):
     svc.open_session("ACME", "acme/notes#7", "A", "analysis")
     call = mcp("link_work_items", project_id="acme/notes", work_item_iid=5, work_items_ids=[7], link_type="relates_to")
     d = decide(call, svc)
-    assert not d.allow and "assay gate approve acme/notes#7 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve acme/notes#7 tracker_write" in d.message
 
 
 def test_group_level_write_main_ok_subagent_denied(gitlab):
@@ -182,7 +182,7 @@ def test_glab_cli_rules(gitlab, svc, project):
     assert not decide(bash("glab issue create -t x", **SUB)).allow
     agent_bindings.write("ta1", {"agent_run_id": "r-" + "0" * 34, "agent": "tech-analyst", "item": "ACME-12",
                                  "mode": None, "project": "ACME"})
-    ta = {"agent_id": "ta1", "agent_type": "assay:tech-analyst"}
+    ta = {"agent_id": "ta1", "agent_type": "evisay:tech-analyst"}
     assert not decide(bash("glab mr create --title x", **ta)).allow
     assert decide(bash("glab mr view 7", **ta)).allow
     assert decide(bash("glab ci list", **ta)).allow
@@ -217,7 +217,7 @@ def test_glab_open_alias_and_incident_commands_are_gated(gitlab, svc, project):
     # incident reads are not on the read list: tech-analyst and CI stay denied
     agent_bindings.write("ta1", {"agent_run_id": "r-" + "0" * 34, "agent": "tech-analyst", "item": "ACME-12",
                                  "mode": None, "project": "ACME"})
-    ta = {"agent_id": "ta1", "agent_type": "assay:tech-analyst"}
+    ta = {"agent_id": "ta1", "agent_type": "evisay:tech-analyst"}
     assert not decide(bash("glab incident view 5", **ta)).allow
 
 
@@ -225,7 +225,7 @@ def test_glab_repo_flag_decides_the_issue(gitlab, svc, project):
     """The default repo is acme/notes, but `-R other/repo` names another project's issue 5."""
     svc.open_session("ACME", "other/repo#5", "A", "analysis")
     d = decide(bash("glab issue close 5 -R other/repo"), svc)
-    assert not d.allow and "assay gate approve other/repo#5 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve other/repo#5 tracker_write" in d.message
     d = decide(bash("glab issue comment 5 --repo other/repo -m hi"), svc)
     assert not d.allow and "other/repo#5" in d.message
 
@@ -233,7 +233,7 @@ def test_glab_repo_flag_decides_the_issue(gitlab, svc, project):
 def test_glab_read_aliases_stay_allowed_for_tech_analyst(gitlab):
     agent_bindings.write("ta1", {"agent_run_id": "r-" + "0" * 34, "agent": "tech-analyst", "item": "ACME-12",
                                  "mode": None, "project": "ACME"})
-    ta = {"agent_id": "ta1", "agent_type": "assay:tech-analyst"}
+    ta = {"agent_id": "ta1", "agent_type": "evisay:tech-analyst"}
     for cmd in ("glab issue show 5 -R acme/notes", "glab issue ls", "glab mr ls", "glab mr show 7", "glab ci ls"):
         assert decide(bash(cmd, **ta)).allow, cmd
     assert not decide(bash("glab mr create --title x", **ta)).allow
@@ -260,9 +260,9 @@ GLAB_API_WRITES = ("glab api -X POST projects/acme%2Fnotes/issues/12/notes -f bo
                    "glab api --method PUT projects/acme%2Fnotes/issues/12 -f state_event=close")
 SUBAGENT_PROFILES = [p for p in POLICY["profiles"] if p != "main" and not p.startswith("_")]
 KEY12 = "acme/notes#12"
-APPROVE12 = "assay gate approve acme/notes#12 tracker_write"
+APPROVE12 = "evisay gate approve acme/notes#12 tracker_write"
 NEED_KEY = ("could not read which issue this command writes to: give the issue number and -R group/project (or set "
-            "tracker.default_repo), then approve with assay gate approve <KEY> tracker_write")
+            "tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
 
 
 def test_glab_flags_before_the_verb_are_gated_on_the_issue(gitlab, svc, project):
@@ -288,7 +288,7 @@ def test_glab_writes_with_flags_first_or_through_the_api_are_denied_to_every_sub
 def test_glab_writes_through_hooks_are_denied_to_a_subagent(gitlab):
     agent_bindings.write("ex1", {"agent_run_id": "r-" + "1" * 34, "agent": "explorer", "item": "ACME-12",
                                  "mode": None, "project": "ACME"})
-    explorer = {"agent_id": "ex1", "agent_type": "assay:explorer"}
+    explorer = {"agent_id": "ex1", "agent_type": "evisay:explorer"}
     for cmd in FLAGS_FIRST + GLAB_API_WRITES:
         assert not decide(bash(cmd, **explorer)).allow, cmd
         assert not decide(bash(cmd, **SUB)).allow, cmd
@@ -328,7 +328,7 @@ def test_azure_cli_rule_without_a_readable_key_still_passes_for_main(qa_home, sv
 
 
 def test_ci_profile_denies_glab_writes(gitlab, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     assert not decide(bash("glab mr note 7 -m hi")).allow
     assert decide(bash("glab mr view 7")).allow
 
@@ -350,7 +350,7 @@ PLAIN_READS = ("glab issue view 12", "glab issue list", "glab mr view 7", "glab 
 def _bind(agent_id, agent):
     agent_bindings.write(agent_id, {"agent_run_id": "r-" + agent_id.ljust(34, "0")[:34], "agent": agent,
                                     "item": "ACME-12", "mode": None, "project": "ACME"})
-    return {"agent_id": agent_id, "agent_type": "assay:" + agent}
+    return {"agent_id": agent_id, "agent_type": "evisay:" + agent}
 
 
 def test_every_write_form_is_denied_to_every_subagent_profile():
@@ -366,7 +366,7 @@ def test_every_write_form_is_denied_through_the_hook_to_subagents_and_ci(gitlab,
     for cmd in ALL_WRITES:
         for who in agents:
             assert not decide(bash(cmd, **who), unavailable=True).allow, (who["agent_id"], cmd)
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for cmd in ALL_WRITES:
         assert not decide(bash(cmd), unavailable=True).allow, cmd
 
@@ -375,20 +375,18 @@ def test_plain_reads_pass_for_tech_analyst_and_ci(gitlab, monkeypatch):
     ta = _bind("tr1", "tech-analyst")
     for cmd in PLAIN_READS:
         assert decide(bash(cmd, **ta)).allow, cmd
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for cmd in PLAIN_READS:
         assert decide(bash(cmd)).allow, cmd
 
 
 def test_new_glab_write_denies_everything_the_old_one_denied():
-    import subprocess
+    import json
     from pathlib import Path
 
-    import yaml
-
-    root = Path(hooks.__file__).resolve().parents[2]
-    old = yaml.safe_load(subprocess.run(["git", "show", "fa5a323:plugin/assay/policy/gates.yml"], cwd=root,
-                                        capture_output=True, text=True, check=True).stdout)["bash_patterns"]["glab_write"]
+    # The rule as it was at commit fa5a323, saved with the tests: a checkout without history (CI's macOS job) has it too.
+    fixture = Path(__file__).parent / "fixtures" / "glab_write_fa5a323.json"
+    old = json.loads(fixture.read_text(encoding="utf-8"))["glab_write"]
     new = POLICY["patterns"]["glab_write"]
     commands = ALL_WRITES + PLAIN_READS + (
         "glab mr create --title x", "glab issue note 5 -m hi", "glab issue create -t x", "glab ci run",
@@ -416,7 +414,7 @@ def test_main_session_gates_each_readable_form_on_its_issue(gitlab, svc, project
                      "glab issue view 12 && glab issue close 13": "acme/notes#13"})
     for cmd, key in expected.items():
         d = decide(bash(cmd), svc)
-        assert not d.allow and f"assay gate approve {key} tracker_write" in d.message, cmd
+        assert not d.allow and f"evisay gate approve {key} tracker_write" in d.message, cmd
 
 
 def test_main_session_refuses_what_it_cannot_read(gitlab, svc, project):
@@ -446,7 +444,7 @@ def test_separators_inside_quotes_and_redirections_are_read(gitlab, svc, project
         svc.open_session("ACME", key, "A", "analysis")
     for cmd, key in QUOTED_SEPARATORS.items():
         d = decide(bash(cmd), svc)
-        assert not d.allow and f"assay gate approve {key} tracker_write" in d.message, cmd
+        assert not d.allow and f"evisay gate approve {key} tracker_write" in d.message, cmd
     d = decide(bash('glab issue -t "a;b" create'))
     assert not d.allow and "Create issues through bug triage" in d.message
 
@@ -469,7 +467,7 @@ def test_main_glab_rules_do_not_apply_to_jira_or_azure(qa_home, monkeypatch):
         ta = _bind("tj1", "tech-analyst")
         for cmd in ("glab mr create --title x", "glab api projects", "glab issue note 5 -m hi"):
             assert not decide(bash(cmd, **ta)).allow, (ttype, cmd)
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     assert not decide(bash("glab mr note 7 -m hi")).allow
 
 
@@ -571,7 +569,7 @@ def test_glab_api_combined_short_flags_are_read(gitlab, svc, project):
     for cmd in ("glab api -iX DELETE projects/acme%2Fnotes/issues/1",
                 "glab api -if body=x projects/acme%2Fnotes/issues/1/notes"):
         d = decide(bash(cmd), svc)
-        assert not d.allow and "assay gate approve acme/notes#1 tracker_write" in d.message, cmd
+        assert not d.allow and "evisay gate approve acme/notes#1 tracker_write" in d.message, cmd
     assert decide(bash("glab api -i projects/acme%2Fnotes/issues/1")).allow  # a read: no database call
 
 
@@ -580,7 +578,7 @@ def test_glab_api_is_denied_to_subagents_and_ci(gitlab, monkeypatch):
     for cmd in API_ISSUE_WRITES + API_UNREADABLE + API_CREATES + API_NOT_TRACKER_WRITES:
         assert not decide(bash(cmd, **ta), unavailable=True).allow, cmd
         assert not decide(bash(cmd, **SUB), unavailable=True).allow, cmd
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for cmd in API_ISSUE_WRITES + API_NOT_TRACKER_WRITES:
         assert not decide(bash(cmd), unavailable=True).allow, cmd
 
@@ -600,7 +598,7 @@ def test_glab_work_items_writes_are_gated_like_issue_writes(gitlab, svc, project
             "glab work-items -R acme/notes update 42 -d y", "glab work-items update --iteration 9 42 --repo=acme/notes")
     for cmd in cmds:
         d = decide(bash(cmd), svc)
-        assert not d.allow and "assay gate approve acme/notes#42 tracker_write" in d.message, cmd
+        assert not d.allow and "evisay gate approve acme/notes#42 tracker_write" in d.message, cmd
         assert not decide(bash(cmd, **SUB)).allow, cmd
     svc.approve_gate(key, "tracker_write")
     for cmd in cmds:
@@ -623,7 +621,7 @@ def test_glab_work_items_list_is_a_read(gitlab, monkeypatch):
         assert decide(bash(cmd, **SUB)).allow, cmd
     for cmd in ("glab work-items update 42 --title x", "glab work-items create --title x", "glab work-items delete 42"):
         assert not decide(bash(cmd, **ta), unavailable=True).allow, cmd
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     assert decide(bash("glab work-items list -R acme/notes")).allow
     assert not decide(bash("glab work-items update 42 --title x"), unavailable=True).allow
 
@@ -644,13 +642,13 @@ REAL_WRITES = {
     "glab issue -R acme/notes note 1 -m 'glab live check: -R before the verb'": "acme/notes#1",
     "glab issue close 2 -R acme/notes": "acme/notes#2",
     "glab issue open 2 -R acme/notes": "acme/notes#2",
-    "glab issue update 2 -l assay-check -R acme/notes": "acme/notes#2",
+    "glab issue update 2 -l evisay-check -R acme/notes": "acme/notes#2",
     "glab issue update -l 'a label with spaces' 2 -R acme/notes": "acme/notes#2",
 }
 
 
 def test_real_glab_command_lines(gitlab, svc, project, monkeypatch):
-    from assay.trackers.keys import GitLabKeys, KeyContext
+    from evisay.trackers.keys import GitLabKeys, KeyContext
 
     keys, ctx = GitLabKeys(), KeyContext(default_repo="acme/notes")
     for key in set(REAL_WRITES.values()):
@@ -659,7 +657,7 @@ def test_real_glab_command_lines(gitlab, svc, project, monkeypatch):
     for cmd, key in REAL_WRITES.items():
         assert keys.cli_key(cmd, ctx) == key, cmd
         d = decide(bash(cmd), svc)
-        assert not d.allow and f"assay gate approve {key} tracker_write" in d.message, cmd
+        assert not d.allow and f"evisay gate approve {key} tracker_write" in d.message, cmd
         for who in agents:
             assert not decide(bash(cmd, **who), unavailable=True).allow, (who["agent_id"], cmd)
     # `close 2 1 … --help` names two issues: refused in the main session
@@ -673,6 +671,6 @@ def test_real_glab_command_lines(gitlab, svc, project, monkeypatch):
     # `glab issues` is not a glab command: refused to helper agents, not gated in the main session
     assert not decide(bash("glab issues view 1 -R acme/notes", **agents[1])).allow
     assert decide(bash("glab issues view 1 -R acme/notes")).allow
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for cmd in REAL_WRITES:
         assert not decide(bash(cmd), unavailable=True).allow, cmd

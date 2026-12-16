@@ -1,0 +1,398 @@
+# Integration catalog: which MCP servers Evisay knows for each test-management tool and tracker.
+# level: recommended = Evisay has a verified tool map; known = recognised, not yet tried.
+# tools maps a contract operation (see evisay.integrations.CONTRACTS) to the server's own tool name.
+# An operation that is not listed is not available through that server. Never guess a tool name.
+# read_tools is the allow-list the publish gate trusts: EVERY tool of a recognised test-management server
+# is treated as a write unless it is listed there. A configured server with no map (or no read_tools)
+# is therefore fully gated. Only list a read tool when its name and read-only behaviour are certain.
+# When a server part matches more than one server (catalog or custom), a tool is a read only if every one of them
+# lists it (integrations.is_read_tool): read lists are never pooled.
+# write_tools / other_write_tools are informational (the publisher uses them); they never overlap read_tools.
+# unverified lists mapped operations whose mapping or behaviour (for example upload by file path)
+# is not confirmed.
+test_management:
+  xray-cloud:
+    label: Xray Cloud
+    servers:
+      - id: xray-cloud-plugin
+        label: Xray Cloud plugin (tagiranara-max/xray-cloud-plugin, MIT)
+        level: recommended
+        official: false
+        install: "/plugin marketplace add tagiranara-max/xray-cloud-plugin, then /plugin install xray-cloud@xray-cloud-plugin"
+        recognise: [xray-cloud, plugin_xray-cloud]
+        tools:
+          create_test: create_test
+          update_test: edit_test
+          add_steps: add_test_steps
+          mark_obsolete: set_lifecycle_label
+          create_set: create_test_set
+          add_to_set: add_tests_to_test_set
+          create_plan: create_test_plan
+          add_to_plan: add_tests_to_test_plan
+          create_execution: create_test_execution
+          report_results: update_test_run
+          upload_results_file: import_execution_results
+        write_tools:
+          - create_test
+          - edit_test
+          - add_test_steps
+          - set_lifecycle_label
+          - create_test_set
+          - add_tests_to_test_set
+          - create_test_plan
+          - add_tests_to_test_plan
+          - create_test_execution
+          - update_test_run
+          - import_execution_results
+        # Other tools of this server that change data; the gate treats them as writes too.
+        other_write_tools:
+          - add_tests_to_test_execution
+          - add_test_executions_to_test_plan
+          - add_test_environments_to_test_execution
+          - add_tests_to_folder
+          - create_folder
+          - create_tests_from_feature
+          - import_feature_file
+          - edit_test_step
+          - update_test_type
+          - remove_test_step
+          - remove_tests_from_test_execution
+          - remove_tests_from_test_plan
+          - remove_tests_from_test_set
+          - delete_test
+          - delete_test_set
+          - delete_test_plan
+          - delete_test_execution
+          - delete_folder
+          - move_folder
+          - move_test_step
+          - rename_folder
+          - remove_test_environments_from_test_execution
+          # set_preferences only writes the plugin's own file, export_cucumber_features writes local files:
+          # neither is a pure read, so both stay gated.
+          - set_preferences
+          - export_cucumber_features
+        read_tools:
+          - analyze_feature_tags
+          - find_related_tests
+          - get_create_fields
+          - get_requirement_coverage
+          - get_status
+          - get_test
+          - get_test_environments
+          - get_test_execution
+          - get_test_runs
+          - get_test_steps
+          - get_tests_in_folder
+          - get_tests_in_test_plan
+          - get_tests_in_test_set
+          - list_folders
+          - list_project_versions
+          - search_test_executions
+          - search_test_plans
+          - search_test_sets
+          - search_tests
+        upload: {by: file_path, format: xray-json}
+        limits: {upload_bytes: 26214400}
+      - id: c4m3lblue-star-xray-mcp
+        label: c4m3lblue-star/xray-mcp
+        level: known
+        official: false
+        install: "See https://github.com/c4m3lblue-star/xray-mcp"
+        recognise: [c4m3lblue-star/xray-mcp]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+      - id: triparc-xray-mcp
+        label: "@triparc/xray-mcp"
+        level: known
+        official: false
+        install: "npx @triparc/xray-mcp (add it as an MCP server)"
+        recognise: ["@triparc/xray-mcp", triparc]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+      - id: sembi-xray
+        label: Sembi hosted Xray MCP (xray.sembi.com)
+        level: known
+        official: true
+        install: "Add the remote MCP server at xray.sembi.com"
+        recognise: [xray.sembi.com]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+  testrail:
+    label: TestRail
+    servers:
+      - id: testrail-official
+        label: Official TestRail MCP server (closed beta)
+        level: known
+        official: true
+        install: "Request access from TestRail, then add it as an MCP server"
+        recognise: [testrail-official, mcp.testrail]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+      - id: uarlouski-testrail-mcp-server
+        label: "@uarlouski/testrail-mcp-server"
+        level: recommended
+        official: false
+        install: >-
+          claude mcp add testrail-mcp-server --scope user -e TESTRAIL_INSTANCE_URL=https://<you>.testrail.io
+          -e TESTRAIL_USERNAME=<login email> -e TESTRAIL_API_KEY=<key> -- npx -y @uarlouski/testrail-mcp-server
+          (enable the API under Administration > Site Settings > API; create the key under My Settings > API Keys)
+        recognise: ["@uarlouski/testrail-mcp-server", testrail-mcp-server, uarlouski]
+        # Tool list frozen from v3.4.0 (plugin/tests/fixtures/testrail_mcp_server_tools.txt). Steps, preconditions and
+        # References (the story link) are case fields, so add_steps and link_requirement go through update_case.
+        # No tool creates a test plan or marks a case obsolete; sets have no TestRail equivalent (a case lives in one
+        # suite), so those operations are not available.
+        tools:
+          create_test: add_case
+          update_test: update_case
+          add_steps: update_case
+          link_requirement: update_case
+          create_execution: mutate_run
+          report_results: add_results_for_cases
+          attach_evidence: add_attachment
+          list_projects: query_project
+        write_tools: [add_case, update_case, mutate_run, add_results_for_cases, add_attachment]
+        # get_cases can write an output_file and query_attachment downloads files: not pure reads, so they stay gated.
+        other_write_tools: [update_cases, add_results, mutate_suite, mutate_section, get_cases, query_attachment]
+        read_tools:
+          - query_project
+          - query_suite
+          - query_section
+          - query_run
+          - query_plan
+          - query_test
+          - get_case
+          - get_case_fields
+          - resolve_case_field
+          - get_tests
+          - get_results
+          - get_configurations
+          - get_labels
+          - get_priorities
+          - get_statuses
+          - get_templates
+          - get_users
+        limits: {upload_bytes: 268435456}
+      - id: pestrail
+        label: pestrail
+        level: known
+        official: false
+        install: "See the pestrail project (add it as an MCP server)"
+        recognise: [pestrail]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+      - id: sembi-testrail
+        label: Sembi hosted TestRail MCP (testrail.sembi.com)
+        level: known
+        official: true
+        install: "Add the remote MCP server at testrail.sembi.com"
+        recognise: [testrail.sembi.com]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+  allure-testops:
+    label: Allure TestOps
+    servers:
+      - id: allure-testops-builtin
+        label: Allure TestOps built-in MCP (/api/mcp, release 26.1.1+, public beta)
+        level: known
+        official: true
+        install: "Enable the MCP endpoint at <your Allure TestOps URL>/api/mcp (release 26.1.1 or later)"
+        recognise: [allure-testops, allure_testops, /api/mcp]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+      - id: lucius-mcp
+        label: lucius-mcp
+        level: known
+        official: false
+        install: "See the lucius-mcp project (add it as an MCP server)"
+        recognise: [lucius-mcp, lucius]
+        tools:
+          create_execution: create_launch
+          report_results: upload_test_results
+          attach_evidence: add_test_result_attachment
+        unverified: [create_execution, report_results, attach_evidence]
+        write_tools: [create_launch, upload_test_results, add_test_result_attachment]
+        limits: {upload_bytes: null}
+      - id: mshegolev-allure-testops-mcp
+        label: mshegolev/allure-testops-mcp
+        level: known
+        official: false
+        install: "See https://github.com/mshegolev/allure-testops-mcp"
+        recognise: [mshegolev/allure-testops-mcp, mshegolev]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+
+# A tracker server's map (the PreToolUse gate classifies its MCP calls by it; integrations.tracker_classify):
+#   read_tools: tools that only read. read_actions: {tool: [action, ...]}: the tool reads for these `action` values.
+#   key_args: {tool: [entry, ...]}: where a call names work items. Each entry is one of
+#     - a key path: `name`, `name[]` (a list), `name[].field`, `name~` (space- or comma-separated ids); each value is
+#       read with the tracker's key format;
+#     - {project: <arg>, iid: <arg or arg[]>, group: <arg>} (group optional): a project argument plus an issue number
+#       (GitLab): the key is `<project>#<iid>`; an iid without a project is in the project of the tool's {url} key
+#       (unreadable when a url value gave no key), or in the default repository when no url is given; an iid with a
+#       group and no project is a group's work item (named, no key); a numeric project ID is unreadable;
+#     - {url: <arg>}: an issue URL is its key; a URL that names something else on the tracker (a merge request, an
+#       epic, a project or group page) names nothing; any other value is unreadable.
+#   create_tools: {tool: [action, ...]} ([]: every call creates). scope_tools: writes that are not tracker writes.
+#   A create or a scope tool whose key_args name a work item (or hold an unreadable value) is a key write.
+#   unlisted_tools: tools the server still serves but no longer lists (never reported missing by compare).
+trackers:
+  jira:
+    label: Jira
+    servers:
+      - id: atlassian-mcp
+        label: Atlassian MCP server
+        level: recommended
+        official: true
+        install: "Add the Atlassian MCP server (/plugin install atlassian, or https://mcp.atlassian.com)"
+        recognise: [atlassian, jira]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+  youtrack:
+    label: YouTrack
+    servers:
+      - id: youtrack-mcp
+        label: YouTrack MCP server
+        level: recommended
+        official: true
+        install: "Enable the MCP server in YouTrack (<your YouTrack URL>/mcp) and add it to Claude Code"
+        recognise: [youtrack]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+  azure:
+    label: Azure Boards
+    servers:
+      # Verified against the server's tool list at 2.11.1 (plugin/tests/fixtures/mcp/azure-devops-mcp-2.11.1.json);
+      # the consolidated tool names hold from 2.9.0. Every tool is classified once: read, read by action, key write
+      # (work item ids at these argument paths), create, or scope (a write that is not a tracker write).
+      - id: azure-devops-mcp
+        label: Azure DevOps MCP server (Microsoft, local)
+        level: recommended
+        official: true
+        install: >-
+          Add Microsoft's Azure DevOps MCP server:
+          claude mcp add --transport stdio azure-devops -- npx -y @azure-devops/mcp <org>
+          (optionally limit it to domains with -d core work work-items repositories).
+          Sign-in: interactive (the default), azcli (--authentication azcli), or pat
+          (--authentication pat with PERSONAL_ACCESS_TOKEN set to the base64 of <any>:<pat>).
+          Azure DevOps Services only (not Azure DevOps Server).
+        recognise: [azure-devops, azure_devops, azuredevops, "@azure-devops/mcp"]
+        verified_version: "2.11.1"
+        verified_min: "2.9.0"
+        tools:
+          fetch_issue: wit_work_item
+          search: wit_query
+          add_comment: wit_work_item_comment_write
+          add_tag: wit_work_item_write
+          create_issue: wit_work_item_write
+          list_projects: core_list_projects
+        write_tools: []
+        read_tools: [core_list_projects, core_list_project_teams, core_get_identity_ids, work, wit_work_item, wit_query,
+                     wit_work_item_attachment, repo_repository, repo_pull_request, repo_pull_request_org,
+                     repo_pull_request_thread, repo_branch, repo_file, repo_search_commits, pipelines_build,
+                     pipelines_build_log, pipelines_definition, pipelines_run, wiki, search_code, search_wiki,
+                     search_workitem, testplan, testplan_show_test_results_from_build_id, advsec_get_alerts,
+                     advsec_get_alert_details]
+        read_actions:
+          wit_backlog: [list, list_work_items]
+          pipelines_artifact: [list]   # download writes a local file
+        key_args:
+          wit_work_item_write: [id, "batchUpdates[].id", parentId]
+          wit_work_item_comment_write: [workItemId]
+          wit_work_item_link_write: [id, workItemId, "updates[].id", "updates[].linkToId"]
+          wit_work_item_attachment_link: [workItemId]
+          wit_backlog: ["ids[]", previousId, nextId, parentId]
+          repo_pull_request_write: ["workItems~"]   # a tracker write only through workItems
+        create_tools:
+          wit_work_item_write: [create]   # add_child changes the parent (parentId): a key write
+        scope_tools: [repo_file_write, repo_pull_request_thread_write, repo_create_branch, pipelines_write,
+                      wiki_upsert_page, testplan_test_plan_write, testplan_test_suite_write, testplan_test_case_write,
+                      work_iteration_write, work_capacity_write, wit_work_item_attachment_upload]
+        limits: {upload_bytes: null}
+      - id: azure-devops-remote
+        label: Remote Azure DevOps MCP server (Microsoft, mcp.dev.azure.com)
+        level: known
+        official: true
+        install: >-
+          Microsoft's "Remote Azure DevOps MCP Server" (Entra ID sign-in only; it needs an Entra app registration for
+          Claude Code, see the Learn page "Remote Azure DevOps MCP Server"):
+          claude mcp add --transport http ado https://mcp.dev.azure.com/<org> --client-id <id> --callback-port 3118
+        recognise: ["mcp.dev.azure.com"]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}
+  gitlab:
+    label: GitLab
+    servers:
+      # Verified against the server's tool list at 19.7 (plugin/tests/fixtures/mcp/gitlab-mcp-19.7.json: 49 listed
+      # tools, and 10 superseded ones the docs say are unlisted but still callable); the work item tools hold from
+      # 19.5. Every tool is classified: read, key write, create, or scope (a write that is not a tracker write).
+      # save_note and save_work_item are a scope write and a create unless their key_args name a work item.
+      - id: gitlab-mcp
+        label: GitLab MCP server
+        level: recommended
+        official: true
+        install: >-
+          Add GitLab's own MCP server (GitLab.com or your instance):
+          claude mcp add -s user --transport http GitLab https://<host>/api/v4/mcp
+          then run /mcp in Claude Code to sign in. MCP access must be allowed on the top-level group (GitLab.com) or
+          on the instance (self-managed). Legacy personal access tokens are rejected: sign in with OAuth, or use a
+          fine-grained token.
+        recognise: [gitlab, "/api/v4/mcp"]
+        verified_version: "19.7"
+        verified_min: "19.5"
+        tools:
+          fetch_issue: get_work_item
+          search: list_work_items
+          add_comment: save_note
+          add_tag: save_work_item
+          create_issue: save_work_item
+          list_projects: list_projects
+        write_tools: []
+        read_tools: [get_artifact_file, get_commit, get_group, get_job, get_mcp_server_version, get_merge_request,
+                     get_pages_content, get_pipeline, get_project, get_repository_file, get_saved_view_work_items,
+                     get_user, get_work_item, get_work_item_types, list_branches, list_commits, list_groups,
+                     list_merge_requests, list_milestones, list_pipeline_schedules, list_pipelines,
+                     list_project_members, list_projects, list_releases, list_repository_tree, list_tags, list_todos,
+                     list_user_events, list_work_item_saved_views, list_work_items, search, search_labels,
+                     semantic_search, validate_ci_file,
+                     # superseded, still callable
+                     get_issue, get_workitem_notes, get_merge_request_commits, get_merge_request_diffs,
+                     get_merge_request_pipelines, get_merge_request_conflicts, get_merge_request_notes,
+                     get_pipeline_jobs]
+        key_args:
+          save_note: [{url: url}, {project: project_id, iid: work_item_iid, group: group_id}]
+          # parent_id is a global work item ID, never a group/project#n key: a call that sets it is unreadable
+          save_work_item: [{url: url}, {project: project_id, iid: work_item_iid, group: group_id}, parent_id]
+          link_work_items: [{url: url}, {project: project_id, iid: work_item_iid, group: group_id},
+                            {project: project_id, iid: "work_items_ids[]", group: group_id}]
+        create_tools: {save_work_item: [], create_issue: []}   # create_issue (superseded): id is the project
+        scope_tools: [save_note, accept_merge_request, add_branch, add_commit, apply_suggestion, delete_pipeline,
+                      fork_repository, save_merge_request, save_merge_request_review, save_pipeline, save_pipeline_job,
+                      save_project, save_todo, manage_pipeline]
+        unlisted_tools: [create_issue, get_issue, get_merge_request_commits, get_merge_request_conflicts,
+                         get_merge_request_diffs, get_merge_request_notes, get_merge_request_pipelines,
+                         get_pipeline_jobs, get_workitem_notes, manage_pipeline]
+        limits: {upload_bytes: null}
+      - id: zereight-gitlab-mcp
+        label: GitLab MCP server (zereight, community)
+        level: known
+        official: false
+        install: >-
+          The community server @zereight/mcp-gitlab (npx -y @zereight/mcp-gitlab, with a GitLab token in its
+          environment; GITLAB_READ_ONLY_MODE=true keeps it read-only). Evisay has no verified map for it: setup maps
+          it the "Other" way for you to approve.
+        recognise: ["mcp-gitlab", zereight]
+        tools: {}
+        write_tools: []
+        limits: {upload_bytes: null}

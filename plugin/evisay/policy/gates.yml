@@ -1,0 +1,255 @@
+# Gate policy for the PreToolUse hook ("${CLAUDE_PLUGIN_ROOT}/bin/evisay" hook pre-tool-use).
+#
+# Profile = who makes the tool call:
+#   main             — the user's own session (no agent_id in the hook input)
+#   <bound agent>    — a subagent bound to its own agent run: its first command, `evisay dispatch bind <id>`, is
+#                      bound by the hook before it runs (binding files under state/agents); the run's agent names
+#                      the profile and the run's item is the story key when a tool input has none
+#   unbound          — an evisay:* subagent that has not bound yet: every tool is held until it does
+#   <marker agent>   — legacy: the old single active-agent marker, honoured only for an unbound subagent that is not
+#                      evisay:* (an upgrade in the middle of a run); session start imports it as an agent run
+#   subagent-unknown — any other subagent, such as the user's own (never falls back to main)
+# `_subagent` is merged into every profile except main; `_ci` into every profile, main too, when EVISAY_CI=1.
+#
+# Per profile: deny_tools (fnmatch globs; $group expands tool_groups), deny_bash (regexes on the
+# command), require (when `tools` match, the predicate must hold). Tool globs are suffix-based
+# (mcp__*__name) so renaming an MCP server never silently opens a gate. Bash regexes are searched in the command and
+# in a copy with each command word written plainly (`"glab"`, `GLAB`, `glab.exe`, `g\lab`, `env X=1 glab` -> `glab`;
+# evisay.shell_forms); a match in either counts, so write patterns for the plain form.
+#
+# A `require` rule may also carry (all optional, purely additive):
+#   bash: [<regex or $pattern>]  — the rule applies to a Bash command matching one of them (as deny_bash is matched),
+#                                  in addition to the tools it names; the story key is then read from the command
+#                                  by the active tracker's key format (a vendor CLI's own command line)
+#   trackers: [<type>, ...]      — the rule applies only when the active project's tracker type is listed; without
+#                                  the field it always applies (an unknown tracker type matches no listed type)
+#   predicate: deny              — always refuses, with `message`, before any database call (e.g. creating issues
+#                                  through a vendor CLI); gate_present is the usual predicate
+#   need_key: true               — a gate_present `bash` rule whose command names no readable key is refused in the
+#                                  main session (without it such a command passes: not a write to a known story)
+#
+# If Evisay's database cannot be reached, every call in a gated group (tracker_write, and any
+# tool named by a `require` rule) is blocked; nothing else is affected. No gate state is cached.
+
+tool_groups:
+  tracker_write:
+    - mcp__*__create_issue
+    - mcp__*__update_issue
+    - mcp__*__add_issue_comment
+    - mcp__*__add_comment
+    - mcp__*__apply_command
+    - mcp__*__add_tag*
+    - mcp__*__link_issues
+    - mcp__*__manage_issue_tags
+    - mcp__*__change_issue_assignee
+    - mcp__*__add_attachment
+    - mcp__*__log_work
+    - mcp__*__update_work_item
+    - mcp__*__publish_draft_issue
+    - mcp__*__createJiraIssue
+    - mcp__*__editJiraIssue
+    - mcp__*__transitionJiraIssue
+    - mcp__*__addCommentToJiraIssue
+    - mcp__*__addOrEditJiraIssueComment
+    - mcp__*__createIssueLink
+    - mcp__*__addWorklogToJiraIssue
+    - mcp__*__deleteJiraIssue
+    - mcp__*__executeWrite
+    - mcp__*__executeDestructive
+  browser:
+    - mcp__*__browser_*
+  # Tools that drive the person's own browser or desktop, where the Evisay UI is signed in.
+  # Peekaboo (native macOS apps) under whatever name its MCP server was added; the executor and explorer only.
+  desktop:
+    - mcp__*peekaboo*__*
+    # FlaUI-MCP / WinPilot.Mcp (native Windows apps) under any server name: their tools are all windows_*.
+    - mcp__*__windows_*
+  # Never for helper agents: it plans on its own, drives a browser outside Evisay, sends screenshots to an AI provider,
+  # reads or writes the clipboard, moves windows between Spaces, launches or quits any app (evisay browser open/close
+  # does that for the app under test), moves or closes any window, or works the Dock. A deny list: a tool a later
+  # Peekaboo adds is allowed until listed here.
+  desktop_risky:
+    - mcp__*peekaboo*__agent
+    - mcp__*peekaboo*__browser
+    - mcp__*peekaboo*__analyze
+    - mcp__*peekaboo*__clipboard
+    - mcp__*peekaboo*__paste
+    - mcp__*peekaboo*__space
+    - mcp__*peekaboo*__app
+    - mcp__*peekaboo*__window
+    - mcp__*peekaboo*__dock
+    # Windows driver: launching or closing any app or window (evisay browser open/close does that for the app).
+    - mcp__*__windows_launch
+    - mcp__*__windows_close
+  real_browser:
+    - mcp__claude-in-chrome__*
+    - mcp__computer-use__*
+    - mcp__remote-devices__*
+    - mcp__*Claude_Browser__*
+
+bash_patterns:
+  approve: '\b(?:evisay|assay)["'']?\s+(gate\s+(approve|clear)|session\s+(close|cancel)|test\s+(approve|obsolete|restore|needs-change|origin|review-skip)|tm\s+approve|kb\s+(confirm|dispute|accept|reject|activate)|bug\s+(create|link|dismiss|import)|explore\s+approve|area\s+(policy|confirm)|review\s+confirm|artifact\s+(approve|posted|import-drafts)|pr\s+post|ci\s+(publish|outdated|react|cleanup)|frontier\s+exclude|role\s+forget|project\s+reset|run\s+void|run\s+bugs\s+(\S+\s+)?(add|remove))\b'
+  tracker_write: '\b(?:evisay|assay)["'']?\s+story\s+(comment|tag)\b'
+  browser: '\bplaywright-cli\b'
+  secret_fill: '\b(?:evisay|assay)["'']?\s+secret\s+(fill|code|name)\b'
+  # Only the test-executor records an observed flag state (the run it executed is the evidence).
+  flag_set: '\b(?:evisay|assay)["'']?\s+flag\s+set\b'
+  repo_write: '\bgit\b[^|;&]*?\s(commit|push|checkout|switch|reset|merge|rebase|clean|stash|apply|am|cherry-pick|revert|restore|rm|mv|add|tag|pull|init|clone|update-ref|config|gc|notes|worktree|submodule|replace|filter-branch|branch\s+-[dDmMcCf])\b'
+  gh_write: '\bgh\s+(?!(pr\s+(view|list|diff|checks|status)|issue\s+(view|list)|repo\s+view|search|auth\s+status|run\s+(view|list))\b)\S+'
+  # Any Azure CLI command except the reads an analysis needs.
+  az_write: '\baz\s+(?!(boards\s+(work-item\s+show|query)|repos\s+pr\s+(show|list)|pipelines\s+runs\s+(show|list)|account\s+show)\b)\S+'
+  # Any GitLab CLI command (`glab api` included) except a few plain reads: `glab [R] issue|mr [R] view|show|list|ls`,
+  # `glab [R] mr [R] diff`, `glab [R] ci [R] view|show|list|ls|status|stats`, `glab [R] work-items [R] list`,
+  # `glab [R] repo view`, `glab auth status`, where [R] is at most one `-R|--repo` with a plain value (no quotes, no
+  # `=`). No other flag may come before the read verb. Searched, so every glab in a command line is judged.
+  glab_write: '\bglab\s+(?!(?:(?:-R|--repo)(?:=|\s+)[A-Za-z0-9_./:@~-]+\s+)?(?:(?:issue|mr)\s+(?:(?:-R|--repo)(?:=|\s+)[A-Za-z0-9_./:@~-]+\s+)?(?:view|show|list|ls)|mr\s+(?:(?:-R|--repo)(?:=|\s+)[A-Za-z0-9_./:@~-]+\s+)?diff|ci\s+(?:(?:-R|--repo)(?:=|\s+)[A-Za-z0-9_./:@~-]+\s+)?(?:view|show|list|ls|status|stats)|work-items\s+(?:(?:-R|--repo)(?:=|\s+)[A-Za-z0-9_./:@~-]+\s+)?list|repo\s+view)(?=\s|$)|auth\s+status(?=\s|$))\S+'
+  # `glab api` writes to issues, for the main session of a GitLab-tracker project. Coarse, like the issue rules: a
+  # write is -X/--method POST|PUT|PATCH|DELETE, or a field or body flag (-f, -F, --raw-field, --field, --input,
+  # --form: glab then sends a POST) without an explicit GET; cli_key reads the issue from the endpoint. A short flag may
+  # sit at the end of a cluster (`-iX DELETE`, `-if body=x`). Linear on long input: the lookaheads run once, from the
+  # first glab (`\A(?:(?!X).)*X`; any later glab sees less of the line). The endpoint test takes the first `projects/`
+  # and then any later `/issues` (one or more path segments, encoded or not, `/-/issues` too; a superset of
+  # `projects/\S+/issues`), again with nothing to retry. The explicit-GET exception holds only for a line with one
+  # glab: with a second glab after the first, the fields alone count (a superset: an over-match is refused).
+  glab_api_issue_write: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=(?:(?!projects/).)*projects/.*/issues\b)(?:(?=.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:POST|PUT|PATCH|DELETE)\b)|(?=.*(?<![\w-])(?:-[A-Za-z]*[fF]|--(?:raw-field|field|input|form)\b))(?:(?!.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:GET|HEAD)\b)|(?=.*\bglab\b)))'
+  # a POST to projects/<project>/issues: a create
+  glab_api_issue_create: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=.*projects/[^\s''"/]+/issues(?:$|[\s''"?]))(?:(?=.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:POST)\b)|(?=.*(?<![\w-])(?:-[A-Za-z]*[fF]|--(?:raw-field|field|input|form)\b))(?:(?!.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:GET|HEAD|PUT|PATCH|DELETE)\b)|(?=.*\bglab\b)))'
+  # a GraphQL mutation on work items, issues or notes: the issue cannot be read from it
+  glab_api_graphql_write: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=.*\bgraphql\b)(?=.*(?i:mutation))(?=.*(?i:workitem|issue|note))'
+
+# Azure Boards and GitLab MCP servers are not gated by the tool globs above: the hook classifies each call from the
+# catalog's tracker map (integrations.tracker_classify). A key write needs the tracker_write gate of each work item
+# or issue it names (the message is main.require's tracker_write message); subagents never create, scope-write or
+# key-write there.
+
+profiles:
+  main:
+    require:
+      - tools: [$tracker_write]
+        predicate: gate_present
+        gate: tracker_write
+        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
+      - bash: ['\baz\s+boards\s+work-item\s+(update|delete|relation\s+(add|remove))\b']
+        trackers: [azure]
+        predicate: gate_present
+        gate: tracker_write
+        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
+      - bash: ['\baz\s+boards\s+work-item\s+create\b']
+        trackers: [azure]
+        predicate: deny
+        message: "Create work items through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
+      # Coarse on purpose (no flag grammar): a glab run that mentions issue/incident/work-items and then a write verb,
+      # or a glab api write to an issue. The key format's cli_key reads the line as the shell would; what it cannot
+      # read is refused (need_key). `(?s)` and `.*`: a separator or newline inside a quoted value must not hide the verb.
+      # Linear on long input: `\A(?:(?!X).)*X` takes the first glab, then the first issue word after it (the earliest
+      # leaves the most room, so the match is the same as `\bglab\b.*\bissue\b.*\bverb\b`), with nothing to retry.
+      - bash: ['(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\b(?:issue|incident)\b).)*\b(?:issue|incident)\b.*\b(?:note|comment|update|close|reopen|open|delete|del)\b',
+               '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\bwork-items\b).)*\bwork-items\b.*\b(?:update|delete)\b',
+               $glab_api_issue_write, $glab_api_graphql_write]
+        trackers: [gitlab]
+        predicate: gate_present
+        gate: tracker_write
+        need_key: true
+        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
+      - bash: ['(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\bissue\b).)*\bissue\b.*\b(?:create|new)\b',
+               '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\bwork-items\b).)*\bwork-items\b.*\bcreate\b',
+               $glab_api_issue_create]
+        trackers: [gitlab]
+        predicate: deny
+        message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
+
+  # Merged into every profile, main included, when EVISAY_CI=1: the CI Claude run only drafts; the action's own
+  # steps (`evisay ci publish`, `evisay ci outdated`, `evisay ci react`) post, outside the hook. The action's own step
+  # also collects the discussion: Claude must not re-run `evisay pr discussion` with other trust settings.
+  _ci:
+    deny_bash: [$approve, $gh_write, $az_write, $glab_write, '\b(?:evisay|assay)["'']?\s+pr\s+discussion\b']
+
+  _subagent:
+    deny_tools: [$tracker_write, $real_browser, $desktop_risky, mcp__*__browser_run_code_unsafe,
+                 mcp__*__createConfluenceContent, mcp__*__updateConfluenceContent]
+    deny_bash:
+      - $approve
+      - $tracker_write
+      - '\baz\s+boards\s+work-item\s+(update|create|delete)\b'
+      - $az_write
+      - $glab_write
+      - '\bglab\b[^|;&\n]*\bissue\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del|create|new)\b'
+      - '\bglab\b[^|;&\n]*\bincident\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del)\b'
+      - '\b(?:evisay|assay)["'']?\s+area\s+(retire|merge|accept|dismiss|revise)\b'
+      - '\b(?:evisay|assay)["'']?\s+test\s+area-(add|remove|move)\b'
+      - '\b(?:evisay|assay)["'']?\s+(dispatch\s+(?!bind\b)|session\s+(init|set|close|cancel))'
+      - '\b(?:evisay|assay)["'']?\s+(set|plan)\s+(create|add|remove|archive|link|unlink|rename)\b'
+      - '\b(?:evisay|assay)["'']?\s+execution\s+(start|rerun|finish)\b'
+      - '\b(?:evisay|assay)["'']?\s+trial\s+(start|finish)\b'
+      - '\b(?:evisay|assay)["'']?\s+anomaly\s+(dismiss|reopen|bug)\b'
+      # a subagent may only build an import plan: a literal --plan, and no quoting or substitution that could hide a flag
+      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b(?![^|;&\n]*\s--plan(?=\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
+      - '\b(?:evisay|assay)["'']?\s+run\s+start\b(?![^|;&\n]*\s--(execution|trial)\b)'
+      - '\b(?:evisay|assay)["'']?\s+(project\s+set|config\s+set|integrations\s+save-custom|tm\s+(link|unlink|done|sync-set))\b'
+      - '\b(?:evisay|assay)["'']?\s+flag\s+set\b(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
+      - '\b(?:evisay|assay)["'']?\s+secret\s+(set|forget|env|capture-totp)\b'
+      - '\b(?:evisay|assay)["'']?\s+(db\s+use|backup|restore)\b'
+      - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*\s--dry-run(?=\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+(project\s+(archive|unarchive)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
+      - '\b(?:evisay|assay)["'']?\s+credential\s+(add|remove)\b'
+      - '\b(?:evisay|assay)["'']?\s+evidence\s+attach\b'
+      # Environment rules and check-ins are the main session's (it carries out the steps, with the user's yes).
+      - '\b(?:evisay|assay)["'']?\s+env\s+(checkin|checkout|rule-add|rule-remove)\b'
+      - 'env-checkins\.json'
+      # Machines are the user's own setup (local config); subagents only open and close sessions on them.
+      - '\b(?:evisay|assay)["'']?\s+machine\s+(add|remove|use|start|stop)\b'
+      # An app's address or build is shared project data, and a build is a program Evisay starts.
+      - '\b(?:evisay|assay)["'']?\s+env\s+app-set\b'
+      # Peekaboo's own command line (agent, clipboard, …), and ways around these checks or the desktop gates (a nested
+      # shell, eval, AppleScript UI scripting). Best effort, like python -c above: agents use Peekaboo's MCP tools and
+      # Evisay's commands only; a reason or note that names Peekaboo is refused too (say "the desktop driver").
+      - '(?i)peekaboo'
+      - '\b(ba|z|k|da)?sh\s+-c\b'
+      - '(^|[\s;&|(`])eval\s'
+      - '\bosascript\b'
+      # The Windows driver's own servers, and PowerShell UI Automation or synthetic keys (best effort, as above).
+      - '(?i)flaui|winpilot'
+      - '(?i)\b(powershell|pwsh)(\.exe)?\b[^|;&\n]*(UIAutomation|SendKeys|SendWait|SetForegroundWindow)'
+      - 'python[0-9.]*\s+(-c\b|-\s|-$|<<)'
+      - '\bpsql\b'
+      - 'active-agent\.json'
+      - 'state/agents\b'
+      - 'secrets\.yml'
+      - '\b(cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b[^|;&]*state/browser'
+      - '\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
+      - '\b(?:evisay|assay)["'']?\s+ui\b'
+      - '\b(?:evisay|assay)\.ui\.server\b'
+      - '\b(curl|wget|nc)\b[^|;&\n]*(127\.0\.0\.1|localhost)'
+
+  subagent-unknown:
+    deny_tools: [$browser, $desktop]
+    deny_bash: [$browser, $secret_fill, $flag_set]
+
+  tech-analyst:
+    deny_tools: [$browser, $desktop, Agent]
+    deny_bash: [$browser, $secret_fill, $flag_set, $repo_write, $gh_write, $az_write, $glab_write]
+
+  test-reviewer:
+    deny_tools: [$browser, $desktop, Agent]
+    deny_bash:
+      - $browser
+      - $secret_fill
+      - $flag_set
+      - '\b(?:evisay|assay)["'']?\s+kb\s+(propose|revise)\b'
+
+  analyst:
+    deny_tools: [$browser, $desktop, Agent]
+    deny_bash: [$browser, $secret_fill, $flag_set]
+
+  designer:
+    deny_tools: [$browser, $desktop, Agent]
+    deny_bash: [$browser, $secret_fill, $flag_set]
+
+  explorer:
+    deny_tools: [Agent]
+    deny_bash: [$flag_set]
+
+  test-executor:
+    deny_tools: [Agent]

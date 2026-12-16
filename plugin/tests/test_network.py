@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import network
-from assay.models import Step
+from evisay import network
+from evisay.models import Step
 
 FIX = Path(__file__).parent / "fixtures" / "network"
 
@@ -30,7 +30,7 @@ def test_parse_list_and_detail():
 
 def test_build_assigns_steps_and_redacts(raw):
     data = network.build(raw)
-    assert data["assay_network"] == 1 and data["count"] == 2 and data["failed"] == 2
+    assert data["evisay_network"] == 1 and data["count"] == 2 and data["failed"] == 2
     quote, missing = data["requests"]
     assert (quote["step"], missing["step"]) == (1, 2)
     assert quote["request_headers"]["authorization"] == "[redacted, 23 chars]"
@@ -58,16 +58,16 @@ def test_run_network_cli_attaches_and_deletes_raw(svc, run_cli, raw):
     assert out["requests"] == 2 and out["failed"] == 2 and not raw.exists()
     [ev] = svc.get_run(run.id).evidence
     assert ev.label == "network: 2 requests, 2 failed" and ev.media_type == "application/json"
-    assert json.loads(Path(ev.path).read_text())["assay_network"] == 1
+    assert json.loads(Path(ev.path).read_text())["evisay_network"] == 1
     assert ev.kind == "network"
 
 
 def test_subagents_cannot_read_raw_network_files(qa_home):
-    from assay import agent_bindings, hooks
+    from evisay import agent_bindings, hooks
     agent_bindings.write("x1", {"agent_run_id": "r-x1", "agent": "explorer", "item": "ACME-12", "mode": None,
-                               "project": "ACME"})  # bound, as after `assay dispatch bind`
+                               "project": "ACME"})  # bound, as after `evisay dispatch bind`
     policy = hooks.load_policy()
-    who = {"agent_id": "x1", "agent_type": "assay:explorer"}
+    who = {"agent_id": "x1", "agent_type": "evisay:explorer"}
     raw = qa_home / "tmp" / "run-1" / "net" / "2.txt"
     decide = lambda p: hooks.pre_tool_use({**p, **who}, policy, lambda: None)
     assert not decide({"tool_name": "Read", "tool_input": {"file_path": str(raw)}}).allow
@@ -77,13 +77,13 @@ def test_subagents_cannot_read_raw_network_files(qa_home):
         assert not decide({"tool_name": "Bash", "tool_input": {"command": cmd}}).allow, cmd
     for cmd in (f"playwright-cli -s=x request 2 --filename {raw}",
                 f"playwright-cli -s=x response-body 2 --filename {raw.parent}/2.response",
-                f"assay run network run-1 --dir {raw.parent}"):
+                f"evisay run network run-1 --dir {raw.parent}"):
         assert decide({"tool_name": "Bash", "tool_input": {"command": cmd}}).allow, cmd
 
 
 def test_cli_session_fetches_details_itself(svc, run_cli, raw, tmp_path, monkeypatch):
     for f in list(raw.glob("[0-9]*.*")):
-        f.unlink()  # only the step lists exist; Assay must fetch the rest
+        f.unlink()  # only the step lists exist; Evisay must fetch the rest
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "playwright-cli"
@@ -103,7 +103,7 @@ exit 0
     t = svc.draft_test("DEMO", "t", "", [Step("a", "b")])
     svc.approve_test(t.key, 1)
     run = svc.start_run(t.key, 1, "local")
-    out = run_cli("run", "network", str(run.id), "--dir", raw, "--cli-session", "assay-member")
+    out = run_cli("run", "network", str(run.id), "--dir", raw, "--cli-session", "evisay-member")
     assert out["requests"] == 2
     data = json.loads(Path(svc.get_run(run.id).evidence[0].path).read_text())
     assert data["requests"][0]["request_headers"]["authorization"].startswith("[redacted")
@@ -226,12 +226,12 @@ def test_capture_file_becomes_network_evidence(svc, run_cli, tmp_path):
     assert json.loads(Path(ev.path).read_text())["requests"][0]["response_body"] == '{"id": 7}'
 
 
-def test_gate_lets_a_helper_agent_run_only_assays_own_capture_scripts(qa_home, tmp_path):
-    from assay import agent_bindings, hooks
+def test_gate_lets_a_helper_agent_run_only_evisays_own_capture_scripts(qa_home, tmp_path):
+    from evisay import agent_bindings, hooks
     agent_bindings.write("x1", {"agent_run_id": "r-x1", "agent": "test-executor", "item": "ACME-12", "mode": None,
                                "project": "ACME"})
     policy = hooks.load_policy()
-    who = {"agent_id": "x1", "agent_type": "assay:test-executor"}
+    who = {"agent_id": "x1", "agent_type": "evisay:test-executor"}
     tool = "mcp__plugin_playwright_playwright__browser_run_code_unsafe"
     decide = lambda ti: hooks.pre_tool_use({"tool_name": tool, "tool_input": ti, "cwd": str(tmp_path), **who}, policy,
                                            lambda: None)

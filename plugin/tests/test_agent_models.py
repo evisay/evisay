@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import agent_models as am
-from assay.errors import Invalid
+from evisay import agent_models as am
+from evisay.errors import Invalid
 
 
 @pytest.mark.parametrize("agent,model,effort", [
@@ -42,14 +42,14 @@ def test_non_mapping_override_is_invalid():
 
 def test_attempts_for_opus_steps_down_then_session():
     assert am.attempts("tech-analyst", "opus", None) == [
-        {"subagent_type": "assay:tech-analyst", "model": "opus", "effort": None},
-        {"subagent_type": "assay:tech-analyst", "model": "sonnet", "effort": None},
+        {"subagent_type": "evisay:tech-analyst", "model": "opus", "effort": None},
+        {"subagent_type": "evisay:tech-analyst", "model": "sonnet", "effort": None},
         {"subagent_type": "general-purpose", "model": None, "effort": None}]
 
 
 def test_attempts_for_sonnet_ends_with_session():
     assert am.attempts("explorer", "sonnet", "high") == [
-        {"subagent_type": "assay:explorer", "model": "sonnet", "effort": "high"},
+        {"subagent_type": "evisay:explorer", "model": "sonnet", "effort": "high"},
         {"subagent_type": "general-purpose", "model": None, "effort": "high"}]
 
 
@@ -68,12 +68,12 @@ def test_agents_setting_not_a_mapping_is_invalid():
 
 @pytest.mark.parametrize("agent", ["explorer", "tech-analyst", "test-executor", "test-reviewer"])
 def test_every_dispatch_prompt_names_its_skill_first(agent):
-    from assay import dispatch
+    from evisay import dispatch
 
     _, body = dispatch._template(agent)
     first, second = body.split("\n\n", 1)[0], body.split("\n\n", 2)[1]
-    assert first.startswith("Your first action, before anything else: run `assay dispatch bind {agent_run_id}`")
-    assert second.startswith(f"Invoke the assay:{agent} skill with the Skill tool first")
+    assert first.startswith("Your first action, before anything else: run `evisay dispatch bind {agent_run_id}`")
+    assert second.startswith(f"Invoke the evisay:{agent} skill with the Skill tool first")
 
 
 def test_defaults_do_not_need_the_plugin_folder(monkeypatch):
@@ -84,7 +84,7 @@ def test_defaults_do_not_need_the_plugin_folder(monkeypatch):
 
 @pytest.mark.parametrize("agent", ["explorer", "tech-analyst", "test-executor", "test-reviewer"])
 def test_agent_files_match_dispatch_defaults(agent):
-    from assay._yaml import yaml
+    from evisay._yaml import yaml
 
     text = (Path(__file__).resolve().parent.parent / "agents" / f"{agent}.md").read_text(encoding="utf-8")
     meta = yaml.safe_load(text.split("---", 2)[1])

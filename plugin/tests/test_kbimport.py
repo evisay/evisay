@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import kbimport
-from assay.errors import Invalid
+from evisay import kbimport
+from evisay.errors import Invalid
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kb" / "canonical"
 

@@ -1,8 +1,8 @@
 """Refs link any two records; refs_all also reads the older link tables; agent runs give records their session."""
 import pytest
 
-from assay.errors import Invalid, NotFound
-from assay.models import RefTarget, Step, parse_ref
+from evisay.errors import Invalid, NotFound
+from evisay.models import RefTarget, Step, parse_ref
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def test_refs_all_includes_legacy_links(svc, project, world):
     out = svc.refs_from("question", q.id)
     assert [(x["to_kind"], x["to_id"], x["rel"], x["origin"]) for x in out] == [
         ("source", world["source"].id, "about", "question_links")]
-    from assay.models import Citation
+    from evisay.models import Citation
     rev = svc.propose_knowledge("ACME", "domain_rule", "Pw2", "Needs password",
                                 [Citation(world["source"].id, "Login needs a password")])
     item = rev.item_id
@@ -92,7 +92,7 @@ def test_legacy_bug_and_test_links(svc, project):
 
 
 def _agent_run(svc, session_ref):
-    return svc.start_agent_run("ACME", "assay:analyst", "ACME-12", None, session_ref, None)
+    return svc.start_agent_run("ACME", "evisay:analyst", "ACME-12", None, session_ref, None)
 
 
 def test_provenance_from_agent_run(svc, project):
@@ -120,7 +120,7 @@ def test_agent_run_must_exist_and_match_project(svc, project):
         svc.open_question("ACME", "q", agent_run_id=uuid4())
     svc.create_project("OTHER", "Other", {})
     svc.open_session("OTHER", "OTHER-1", "A", "analysis")
-    foreign = svc.start_agent_run("OTHER", "assay:analyst", "OTHER-1", None, "OTHER-1", None)
+    foreign = svc.start_agent_run("OTHER", "evisay:analyst", "OTHER-1", None, "OTHER-1", None)
     with pytest.raises(Invalid):
         svc.open_question("ACME", "q", agent_run_id=foreign.id)
     with pytest.raises(Invalid):
@@ -185,7 +185,7 @@ def test_kb_revise_cli_with_agent_run(run_cli, svc, project, tmp_path):
 
 def test_bug_create_cli_with_agent_run(run_cli, svc, project, tmp_path, monkeypatch):
     import json
-    from assay import connectors
+    from evisay import connectors
 
     class FakeTracker:
         def create_issue(self, project, summary, description, fields=None, links=(), attachments=()):

@@ -3,9 +3,9 @@ import re
 import pytest
 
 from conftest import pass_step, pass_steps, start_video
-from assay import report
-from assay.errors import Invalid
-from assay.models import Citation, Step
+from evisay import report
+from evisay.errors import Invalid
+from evisay.models import Citation, Step
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def test_report_cli(run_cli, svc, data):
 
 def test_report_summary_collapsible_carousel_and_network(svc, data, tmp_path):
     import json as _json
-    from assay import network
+    from evisay import network
     import shutil as _sh
     from pathlib import Path as _P
     passed = svc.draft_test("DEMO", "Standard delivery", "", [Step("Choose Standard", "Fee shows", "observed")],
@@ -101,7 +101,7 @@ def test_report_summary_collapsible_carousel_and_network(svc, data, tmp_path):
 
 
 def test_report_reads_evidence_through_the_store_not_the_stored_path(svc, data, db):
-    from assay import paths
+    from evisay import paths
 
     with db.connect() as conn:
         conn.execute("update evidence set path = '/elsewhere/machine/' || id")  # rows recorded on another machine

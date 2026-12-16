@@ -1,7 +1,7 @@
 import pytest
 
-from assay import totp
-from assay.errors import Invalid
+from evisay import totp
+from evisay.errors import Invalid
 
 RFC = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # base32 of "12345678901234567890" (RFC 6238 appendix B, SHA1)
 

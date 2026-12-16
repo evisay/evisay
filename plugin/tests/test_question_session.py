@@ -1,7 +1,7 @@
 """A question can name its session: on open (`--session`) or afterwards (`question link`)."""
 import pytest
 
-from assay.errors import Conflict, Invalid, NotFound
+from evisay.errors import Conflict, Invalid, NotFound
 
 
 def _session_questions(db, session_id):

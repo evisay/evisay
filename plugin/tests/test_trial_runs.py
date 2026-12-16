@@ -1,8 +1,8 @@
 import pytest
 
 from conftest import pass_step, pass_steps, start_video
-from assay.errors import Invalid, NotApproved
-from assay.models import Step
+from evisay.errors import Invalid, NotApproved
+from evisay.models import Step
 
 
 @pytest.fixture
@@ -97,7 +97,7 @@ def test_trial_rounds_know_their_drafts(svc, run_cli, tmp_path):
     more runs; an exploration gives the round its goal."""
     import json
 
-    from assay.errors import Conflict, Invalid, NotFound
+    from evisay.errors import Conflict, Invalid, NotFound
 
     svc.create_project("ACME", "Acme", {"environments": {"staging": "https://staging.app.local",
                                                           "prod": {"url": "https://app", "exploration": "forbidden"}}})

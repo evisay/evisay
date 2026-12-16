@@ -6,7 +6,7 @@ Rules:
 - **No tables.** Every section is a short list, one finding per line.
 - **Never write `#` followed by a number.** GitHub turns `#1` into a link to issue or pull request 1. Write
   `Defect 2`, `Question 1`, `**1.**` — never `Defect #2`, `#1`. A tracker item is the one exception, and only as
-  a link `[display](url)` with both values from `assay story keys`: link text is never turned into another link.
+  a link `[display](url)` with both values from `evisay story keys`: link text is never turned into another link.
 - **Names, not codes.** Findings are shown by name and number: Criterion n, Defect n, Risk n, Security risk n, Performance risk n, Flag gap n,
   Test n, Root cause n, Question n — the number is the number of the finding's ID (`AC3` → Criterion 3,
   `D2` → Defect 2; see the skill's ID rules). Under a section heading a line starts with the bold number only:
@@ -14,10 +14,10 @@ Rules:
   and the numbers must stay the finding's own.
 - **Links on words, never bare URLs.** Link the word that names the event: `[disputed](comment URL) by @login`,
   `[answered](comment URL) by @login`. Code locations stay as `file:line` in code spans, unlinked.
-- One line per finding; cite `file:line` at the head SHA; no internal Assay labels.
+- One line per finding; cite `file:line` at the head SHA; no internal Evisay labels.
 - **A visible section appears only when it has something to report**; with nothing to report it is left out
   entirely (no heading, no placeholder text). Keep the visible sections in the order below.
-- **Questions are not in this comment.** Assay posts them as a separate comment from `data.questions`: the open
+- **Questions are not in this comment.** Evisay posts them as a separate comment from `data.questions`: the open
   ones, then the answered ones ticked off with a link to the answer. When there are open questions, the review
   shows only the line `{N} open question(s) → see the questions comment below`.
 - A finding that is `fixed`, `resolved by discussion` or `moved out of scope by discussion` is in no visible
@@ -27,9 +27,9 @@ Rules:
 
 ---
 
-## {✅ Ready — no QA needed | ⚪ Ready with concerns | ❌ Needs QA or changes} — {the item as a link [display](url) from `assay story keys`, or "no linked item"}
+## {✅ Ready — no QA needed | ⚪ Ready with concerns | ❌ Needs QA or changes} — {the item as a link [display](url) from `evisay story keys`, or "no linked item"}
 
-{the tally, one line, only the non-zero parts joined by " · ", e.g. `3 of 7 criteria met · 5 defects (4 criteria not met, 1 other) · 7 tests missing · 1 regression risk · 1 flag gap`; every criterion met: `all {N} criteria met`; nothing at all to report: `all {N} criteria met · no findings`. A criterion is **met** when it is `implemented` or `pre-existing`, tested or not: a missing test counts under tests missing, never against the criterion. Every criterion that is not met is a defect. Assay recomputes this line from the saved findings when it posts, so the counts always match the sections}
+{the tally, one line, only the non-zero parts joined by " · ", e.g. `3 of 7 criteria met · 5 defects (4 criteria not met, 1 other) · 7 tests missing · 1 regression risk · 1 flag gap`; every criterion met: `all {N} criteria met`; nothing at all to report: `all {N} criteria met · no findings`. A criterion is **met** when it is `implemented` or `pre-existing`, tested or not: a missing test counts under tests missing, never against the criterion. Every criterion that is not met is a defect. Evisay recomputes this line from the saved findings when it posts, so the counts always match the sections}
 
 {only when there are open questions: `{N} open question(s) → see the questions comment below`}
 
@@ -128,4 +128,4 @@ user-visible change is gated."}
 
 </details>
 
-<sub>Assay PR check · base {sha} · head {sha} · {date}</sub>
+<sub>Evisay PR check · base {sha} · head {sha} · {date}</sub>

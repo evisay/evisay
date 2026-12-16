@@ -1,6 +1,6 @@
 import pytest
 
-from assay import dispatch, route
+from evisay import dispatch, route
 
 
 @pytest.mark.parametrize("message,intent", [
@@ -26,7 +26,7 @@ from assay import dispatch, route
     ("hello there", "ambiguous"),
     ("open the ui", "ui"),
     ("show my tests in the browser", "ui"),
-    ("open assay ui", "ui"),
+    ("open evisay ui", "ui"),
     ("rerun ACME-T5 ACME-T9 from ACME-E7 on staging", "execute"),
 ])
 def test_route_intents(message, intent):
@@ -35,7 +35,7 @@ def test_route_intents(message, intent):
 
 @pytest.mark.parametrize("message", ["start ui tests on staging", "launch the ui tests for ACME-12",
                                      "show the ui bugs for ACME-12", "start the web ui exploration"])
-def test_ui_intent_is_only_opening_the_assay_ui(message):
+def test_ui_intent_is_only_opening_the_evisay_ui(message):
     assert route.route(message)["intent"] != "ui"
 
 
@@ -50,9 +50,9 @@ def test_dispatch_writes_marker_and_prompt(run_cli):
     run_cli("session", "init", "ACME-12", "--flow", "A", "--mode", "analysis")
     out = run_cli("dispatch", "start", "test-executor", "ACME-12", "--param", "test_keys=ACME-T1",
                   "--param", "environment=local")
-    assert out["subagent_type"] == "assay:test-executor"
-    assert out["attempts"][0] == {"subagent_type": "assay:test-executor", "model": "sonnet", "effort": "medium"}
-    assert "assay:test-executor" in out["prompt"] and "ACME-T1" in out["prompt"]
+    assert out["subagent_type"] == "evisay:test-executor"
+    assert out["attempts"][0] == {"subagent_type": "evisay:test-executor", "model": "sonnet", "effort": "medium"}
+    assert "evisay:test-executor" in out["prompt"] and "ACME-T1" in out["prompt"]
     assert dispatch.read_marker() is None  # no marker file any more: the run is a database record
     runs = run_cli("dispatch", "status")["agent_runs"]
     assert [(r["agent"], r["item"]) for r in runs] == [("test-executor", "ACME-12")]
@@ -78,7 +78,7 @@ def test_dispatch_start_twice_returns_two_runs(run_cli):
     assert one["agent_run_id"] != two["agent_run_id"]
     for out in (one, two):
         rid = out["agent_run_id"]
-        assert f"- agent run: {rid}" in out["prompt"] and f"assay dispatch bind {rid}" in out["prompt"]
+        assert f"- agent run: {rid}" in out["prompt"] and f"evisay dispatch bind {rid}" in out["prompt"]
     assert len(run_cli("dispatch", "status")["agent_runs"]) == 2
     run_cli("dispatch", "abort", one["agent_run_id"])
     assert len(run_cli("dispatch", "list")["agent_runs"]) == 1
@@ -112,7 +112,7 @@ def test_dispatch_browser_session_and_stale_abort(run_cli):
     run_cli("session", "init", "ACME-12", "--flow", "A", "--mode", "analysis")
     out = run_cli("dispatch", "start", "explorer", "ACME-12", "--param", "goal=x")
     rid = out["agent_run_id"]
-    assert f"- browser session: assay-{rid[:8]}" in out["prompt"]
+    assert f"- browser session: evisay-{rid[:8]}" in out["prompt"]
     assert "Only one browser agent" not in out["prompt"]
     assert run_cli("dispatch", "abort")["aborted"] == []  # no id: aborts nothing
     assert run_cli("dispatch", "abort", rid)["agent_run"]["status"] == "aborted"
@@ -131,7 +131,7 @@ def test_dispatch_pairs_mode_needs_no_session(run_cli, db, svc):
     run_cli("project", "create", "ACME", "--name", "Acme")
     run_cli("project", "use", "ACME")
     out = run_cli("dispatch", "start", "test-reviewer", "ACME", "--project", "ACME", "--mode", "pairs")
-    assert "mode: pairs" in out["prompt"] and "assay mark list" in out["prompt"]
+    assert "mode: pairs" in out["prompt"] and "evisay mark list" in out["prompt"]
     assert "draft tests" not in out["prompt"] and "story:" not in out["prompt"]
     assert "draft" not in out["description"].lower()
     with db.connect() as conn:
@@ -233,7 +233,7 @@ def test_route_report(msg):
 
 
 def test_route_recognises_set_plan_execution_keys():
-    from assay import route
+    from evisay import route
     assert route.route("run plan ACME-P1 and set ACME-S2")["keys"] == ["ACME-P1", "ACME-S2"]
     assert route.route("rerun ACME-E3")["keys"] == ["ACME-E3"]
     assert route.route("explore ACME-A1")["keys"] == ["ACME-A1"]
@@ -251,7 +251,7 @@ def test_dispatch_uses_project_then_personal_model(run_cli):
     run_cli("project", "set", "ACME", "agents.test-reviewer.model", "opus", "--base-version", str(v))
     out = run_cli("dispatch", "start", "test-reviewer", "ACME-12")
     assert [a["model"] for a in out["attempts"]] == ["opus", "sonnet", None]
-    assert out["subagent_type"] == out["attempts"][0]["subagent_type"] == "assay:test-reviewer"
+    assert out["subagent_type"] == out["attempts"][0]["subagent_type"] == "evisay:test-reviewer"
     run_cli("dispatch", "abort", out["agent_run_id"])
     run_cli("config", "set", "agents.test-reviewer.model", "sonnet")
     out = run_cli("dispatch", "start", "test-reviewer", "ACME-12")
@@ -260,7 +260,7 @@ def test_dispatch_uses_project_then_personal_model(run_cli):
 
 
 def test_dispatch_invalid_override_leaves_no_marker(run_cli):
-    from assay import config
+    from evisay import config
 
     _story(run_cli)
     cfg = config.load()  # a hand-edited config.yml: `config set` would refuse this value
@@ -288,7 +288,7 @@ def test_explorer_dispatch_accepts_goal(run_cli):
 
 
 def test_a_bug_draft_key_routes_to_triage():
-    from assay import route
+    from evisay import route
 
     assert route.route("file bug ACME-B3") == {"intent": "bug_triage", "mode": None, "key": "ACME-B3",
                                                "keys": ["ACME-B3"]}
@@ -298,7 +298,7 @@ def test_a_bug_draft_key_routes_to_triage():
                                      ("https://github.com/acme/shop/pull/45", None),
                                      ("is PR 12 safe to merge?", None), ("check the PR #77 for RND-866", "RND-866")])
 def test_route_pr_check(msg, key):
-    from assay import route
+    from evisay import route
 
     r = route.route(msg)
     assert (r["intent"], r["key"]) == ("pr_check", key)

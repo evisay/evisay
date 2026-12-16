@@ -1,4 +1,4 @@
-# Handover: Assay post-dogfooding epic, after Phase 6
+# Handover: Evisay post-dogfooding epic, after Phase 6
 
 ## Where things stand (2026-12-10)
 
@@ -7,7 +7,7 @@
   - Phase 6 is PR #9, merge commit `0a4dec0`, version 0.6.2.
   - Its design is in `docs/superpowers/specs/2026-12-09-phase6-addendum-design.md`.
 - **Follow-up in review:** branch `fix/reviewer-questions` (0.6.3).
-  - The test reviewer may now open questions, after checking `assay question list` for an existing one.
+  - The test reviewer may now open questions, after checking `evisay question list` for an existing one.
   - In pairs mode it opens one question per relabelled contradiction.
   - `kb propose` and `kb revise` stay blocked for it.
   - It reverses Phase 6 ruling 28, at the user's request.
@@ -31,8 +31,8 @@ The point of Phase 6 is moving two local databases into the remote one. So far i
 - that covers the flow, but not real data or real thresholds.
 
 - Follow the README cut-over procedure:
-  1. `assay db use <remote>`. The report lists the projects on both sides and suggests the import commands.
-  2. `assay import --from previous --map SRC=DST --dry-run` for each local database.
+  1. `evisay db use <remote>`. The report lists the projects on both sides and suggests the import commands.
+  2. `evisay import --from previous --map SRC=DST --dry-run` for each local database.
   3. Read the preview, then run the import.
 - **Things to watch in the preview:**
   - **Mark counts.** The duplicate thresholds were never tuned on real data:
@@ -46,7 +46,7 @@ The point of Phase 6 is moving two local databases into the remote one. So far i
   - Run `test-reviewer` in pairs mode on the new marks.
   - Resolve the pairs in the UI. Note what felt wrong; that feedback should decide the next phase.
 - **Doing it twice.** The colleague's database is imported with the same commands from their machine, or from a bundle file:
-  - they run `assay backup`;
+  - they run `evisay backup`;
   - you import that file with `--map`.
 
 ### 2. Unverified risk from the spec (§13)
@@ -87,7 +87,7 @@ The final reviews judged all of these safe to leave.
 - `_db_uid_of` swallows every exception, which silently turns the same-database guard off.
 - `_already_imported` fails with a `'None'::uuid` error for a bundle project without a uid.
 - `_JSON_NO_IDS` is trust-based: free-form `sessions.state` and `sources.metadata` could carry uuids that are not remapped.
-- The gate refuses every redirect on `assay import`, which is stricter than needed.
+- The gate refuses every redirect on `evisay import`, which is stricter than needed.
 - The older `flag set` / `run start` gate rules share the comment/quote bypass weakness that was fixed for `import`.
 
 **Archive and retire**
@@ -115,7 +115,7 @@ These are the next epic's candidates, not this one's:
   - `feature/phase3-1-rails-sessions`, `feature/phase3-artifacts-ui`;
   - `feature/phase5-db-evidence`, `feature/phase6-merge`;
   - `fix/precondition-verdict`.
-- **The T90 run (JETPROFILE):** void it from the main session (`assay run void <id> --reason "precondition: license expired at midnight; data issue, not a failure"`), then re-run it.
+- **The T90 run (JETPROFILE):** void it from the main session (`evisay run void <id> --reason "precondition: license expired at midnight; data issue, not a failure"`), then re-run it.
 - **Leftover test processes:** about 14 `pgserver` processes are left over from test runs.
 
 ## How the user works
@@ -125,5 +125,5 @@ Unchanged from `handover-phase6.md`, "How the user works":
 - **Process:** brainstorm, then an addendum in `docs/superpowers/specs/`, then a gitignored plan, then the user's review, then SDD in a sibling worktree.
 - **No AI attribution** in commits or PRs.
 - **Lean checks:** focused tests per task; the full suite (about 12 min now) at milestones and at the end.
-- **Gate:** the Assay gate applies to subagents: no heredocs, no `python -c`, gated commands through `run_cli`.
+- **Gate:** the Evisay gate applies to subagents: no heredocs, no `python -c`, gated commands through `run_cli`.
 - **Push and PR:** ask before any push or PR. "Push create merge" means push, open the PR, merge with a merge commit.

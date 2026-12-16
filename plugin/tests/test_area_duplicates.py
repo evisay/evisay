@@ -2,8 +2,8 @@
 name is refused, and a suggestion that names an existing area lands in it instead of creating another."""
 import pytest
 
-from assay.errors import Conflict
-from assay.models import Step
+from evisay.errors import Conflict
+from evisay.models import Step
 
 
 def _test(svc, title):

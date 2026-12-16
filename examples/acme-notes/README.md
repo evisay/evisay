@@ -1,27 +1,27 @@
 # Example: Acme Notes
 
-A synthetic notes app used in Assay's documentation and tests. It has one story,
+A synthetic notes app used in Evisay's documentation and tests. It has one story,
 `ACME-12` ("Share a notebook with a teammate"), and two documentation pages, `docs/notes.md` and
 `docs/sharing.md`. The story leaves one rule open on purpose: can an editor re-share a notebook?
 
-## The running app (for trying Assay end to end)
+## The running app (for trying Evisay end to end)
 
-A real, runnable version lives in its own repository, `assay-qa-helper/acme-notes-demo`:
+A real, runnable version lives in its own repository, `evisay/acme-notes-demo`:
 `git clone` it, then `python3 server.py` (http://127.0.0.1:8765, users `olivia@acme.test`,
 `eddie@acme.test`, `mia@acme.test`, `otto@acme.test`, password `demo`; no dependencies). `main` has
 seven known bugs; pull request #1 is ACME-12 half done. What a good run should find is in
 `ANSWER-KEY.md` — for the people grading, never for the agents.
 
-To try Assay on it: create a project (`assay project create ACME --name "Acme Notes"`), add the
+To try Evisay on it: create a project (`evisay project create ACME --name "Acme Notes"`), add the
 environment `local=http://127.0.0.1:8765` (exploration allowed), ingest `docs/`, and add the clone as
-a code repo (`code.repos.app.path <clone>`, `code.repos.app.remote assay-qa-helper/acme-notes-demo`)
+a code repo (`code.repos.app.path <clone>`, `code.repos.app.remote evisay/acme-notes-demo`)
 for "check PR 1".
 
 ## Walkthrough (solo mode)
 
-In Claude Code, with the plugin installed and `/assay:setup` done:
+In Claude Code, with the plugin installed and `/evisay:setup` done:
 
-1. **Teach it the product.** "Load docs from examples/acme-notes/docs/sharing.md". Assay
+1. **Teach it the product.** "Load docs from examples/acme-notes/docs/sharing.md". Evisay
    stores the page as a source and proposes rules that quote it exactly.
 2. **Analyse the story.** "analyse ACME-12". It fetches the story from your tracker, checks it
    against what it knows, and opens a question for the editor re-sharing rule. You approve the
@@ -43,8 +43,8 @@ stand-in that serves `youtrack-ACME-12.json`.
 For a feature that has no story, such as notebook sharing as it already exists:
 
 1. **Roles and sessions.** During setup, add a `member` role and log in once as that member on
-   `staging`; Assay saves the browser session.
-2. **Explore.** "learn the sharing area". Assay shows the environment, role, budget and safety
+   `staging`; Evisay saves the browser session.
+2. **Explore.** "learn the sharing area". Evisay shows the environment, role, budget and safety
    settings and waits for your yes. It then visits the notebook and share pages as the member, records
    what each shows word for word, and proposes a page ("Share dialog"), a role rule ("members see no
    Share button") and a question where the docs disagree.

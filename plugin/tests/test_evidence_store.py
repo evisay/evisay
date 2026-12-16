@@ -7,9 +7,9 @@ import psycopg
 import tracemalloc
 import pytest
 
-from assay.errors import NotFound
-from assay.models import RefTarget
-from assay.storage import migrate
+from evisay.errors import NotFound
+from evisay.models import RefTarget
+from evisay.storage import migrate
 
 MIGRATION = Path(migrate.__file__).parent / "migrations" / "0029_evidence_beyond_runs.sql"
 
@@ -35,7 +35,7 @@ def _seed_run(conn):
 
 def test_0029_backfills_project_without_files(db):
     _fresh_schema(db, 28)
-    missing = "/nonexistent/assay/evidence/aa/aaaa"
+    missing = "/nonexistent/evisay/evidence/aa/aaaa"
     with db.connect() as conn:
         pid, rid = _seed_run(conn)
         conn.execute("insert into evidence (run_id, label, sha256, path, size_bytes, media_type) "
@@ -108,9 +108,9 @@ def test_ref_to_evidence(svc, db, project):
 
 
 # ---- blob store (Task 2) ----
-from assay import paths  # noqa: E402
-from assay.models import Step  # noqa: E402
-from assay.storage import blobs  # noqa: E402
+from evisay import paths  # noqa: E402
+from evisay.models import Step  # noqa: E402
+from evisay.storage import blobs  # noqa: E402
 
 
 @pytest.fixture
@@ -165,7 +165,7 @@ def test_legacy_row_served_from_cache_without_blob(svc, db, run):
         conn.execute("delete from evidence_blobs")
     assert svc.evidence_file(str(ev.id))[0].read_bytes() == b"legacy"
     Path(ev.path).unlink()
-    with pytest.raises(NotFound, match="assay evidence sync"):
+    with pytest.raises(NotFound, match="evisay evidence sync"):
         svc.evidence_file(str(ev.id))
 
 
@@ -234,8 +234,8 @@ def test_put_refuses_wrong_hash(db, tmp_path):
 
 
 # ---- loose evidence, sync, question --evidence (Task 3) ----
-from assay.errors import Invalid  # noqa: E402
-from assay.service import runs as runs_mod  # noqa: E402
+from evisay.errors import Invalid  # noqa: E402
+from evisay.service import runs as runs_mod  # noqa: E402
 
 
 def test_add_loose_evidence(svc, db, project, tmp_path):
@@ -378,7 +378,7 @@ def test_sync_copies_a_shared_hash_once(svc, db, project, tmp_path):
 
 
 def test_evidence_add_id_only_prints_just_the_id(db, project, tmp_path, capsys):
-    from assay import cli, config
+    from evisay import cli, config
 
     config.set_value("database_url", db.uri)
     config.set_value("user.name", "tester")
@@ -414,8 +414,8 @@ def test_put_from_a_stream_keeps_chunk_boundaries(db, monkeypatch):
     import hashlib
     import io
 
-    from assay.errors import Invalid
-    from assay.storage import blobs
+    from evisay.errors import Invalid
+    from evisay.storage import blobs
 
     monkeypatch.setattr(blobs, "CHUNK_BYTES", 10)
 

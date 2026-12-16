@@ -1,7 +1,7 @@
 """Tech analyst: code sources, dispatch, and read-only access to development repositories."""
 import pytest
 
-from assay import agent_bindings, dispatch, hooks
+from evisay import agent_bindings, dispatch, hooks
 
 POLICY = hooks.load_policy()
 
@@ -9,13 +9,13 @@ POLICY = hooks.load_policy()
 def decide(payload):
     return hooks.pre_tool_use(payload, POLICY, lambda: None)
 
-TA = {"agent_id": "t1", "agent_type": "assay:tech-analyst"}
+TA = {"agent_id": "t1", "agent_type": "evisay:tech-analyst"}
 
 
 @pytest.fixture
 def bound():
     agent_bindings.write("t1", {"agent_run_id": "r-t1", "agent": "tech-analyst", "item": "ACME-12", "mode": None,
-                               "project": "ACME"})  # bound, as after `assay dispatch bind`
+                               "project": "ACME"})  # bound, as after `evisay dispatch bind`
 
 
 def bash(cmd):
@@ -30,7 +30,7 @@ def test_code_source_kind(svc, project):
 
 def test_dispatch_tech_analyst():
     out = dispatch.build("tech-analyst", "ACME-12", "ACME", "impact", {}, agent_run_id="r1")
-    assert "assay:tech-analyst" in out["prompt"] or out.get("subagent_type") == "assay:tech-analyst"
+    assert "evisay:tech-analyst" in out["prompt"] or out.get("subagent_type") == "evisay:tech-analyst"
 
 
 def test_tech_analyst_reads_but_never_changes_repositories(bound):

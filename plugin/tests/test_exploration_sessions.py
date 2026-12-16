@@ -6,11 +6,11 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from assay.errors import Invalid
-from assay.models import Step
-from assay.storage import migrate
-from assay.storage.db import Database
-from assay.ui import queries
+from evisay.errors import Invalid
+from evisay.models import Step
+from evisay.storage import migrate
+from evisay.storage.db import Database
+from evisay.ui import queries
 
 MIGRATION = Path(migrate.__file__).parent / "migrations" / "0024_exploration_sessions.sql"
 
@@ -222,7 +222,7 @@ def test_origin_set_by_user(svc, proj, run_cli):
 
 
 def test_migration_adds_sessions_to_existing_explorations(pg_uri, request):
-    name = f"assay_migration_{uuid.uuid4().hex[:12]}"
+    name = f"evisay_migration_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(pg_uri, autocommit=True) as admin:
         admin.execute(f"create database {name}")
 
@@ -259,7 +259,7 @@ def test_migration_adds_sessions_to_existing_explorations(pg_uri, request):
 
 
 def test_show_origin_in_page_payload(svc, proj):
-    from assay.ui.api import _test_detail  # the test page's payload carries it too
+    from evisay.ui.api import _test_detail  # the test page's payload carries it too
 
     e = explore(svc)
     t = mk(svc, agent_run_id=explorer_run(svc, e).id)

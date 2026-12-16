@@ -4,8 +4,8 @@ import argparse
 
 import httpx
 
-from assay import ci, pr_discussion
-from assay.code_hosts.azure import AzureReposHost
+from evisay import ci, pr_discussion
+from evisay.code_hosts.azure import AzureReposHost
 
 TOKEN = "azure-pat-supersecret"
 ORG = "https://dev.azure.com/acme"
@@ -81,7 +81,7 @@ def test_azure_build_identities_by_unique_name_or_descriptor_are_bots():
 
 
 def test_azure_previous_review_is_the_build_service_marker_thread():
-    marker = f"Assay verdict\n{ci.COMMENT_MARKER}"
+    marker = f"Evisay verdict\n{ci.COMMENT_MARKER}"
     threads = [{"id": 9, "comments": [comment(1, "Fabrikam Build Service (acme)", marker, author_id="bs")]},
                *two_authors()]
     result = pr_discussion.collect(source(threads), 12)
@@ -90,7 +90,7 @@ def test_azure_previous_review_is_the_build_service_marker_thread():
 
 
 def test_azure_previous_review_by_the_tokens_own_user():
-    marker = f"Assay verdict\n{ci.COMMENT_MARKER}"
+    marker = f"Evisay verdict\n{ci.COMMENT_MARKER}"
     threads = [{"id": 9, "comments": [comment(1, "pat-user@acme.com", marker, author_id=ME)]}, *two_authors()]
     result = pr_discussion.collect(source(threads), 12)
     assert result["previous"]["comment_url"].endswith("discussionId=9")
@@ -129,7 +129,7 @@ def discussion_args(tmp_path, **kw):
 
 
 def test_cli_discussion_on_azure_uses_the_host_url_and_the_run_token(tmp_path, monkeypatch):
-    from assay.cli import pr as pr_cli
+    from evisay.cli import pr as pr_cli
 
     seen = {}
 
@@ -138,7 +138,7 @@ def test_cli_discussion_on_azure_uses_the_host_url_and_the_run_token(tmp_path, m
         return {"previous": None, "questions_asked": [], "commits_since": [], "comments": [], "warnings": []}
 
     monkeypatch.setattr(pr_discussion, "collect", fake_collect)
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     monkeypatch.setenv("SYSTEM_ACCESSTOKEN", "run-token-xyz")
     out = pr_cli.discussion(discussion_args(tmp_path, on_reply="accept", accept_from="dev@acme.com, team:a/b"))
     src = seen["src"]

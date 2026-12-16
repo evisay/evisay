@@ -8,12 +8,12 @@ from urllib.parse import urlencode
 
 import pytest
 
-from assay import config
-from assay.models import Step
-from assay.ui.server import UIServer
+from evisay import config
+from evisay.models import Step
+from evisay.ui.server import UIServer
 from conftest import pass_step, start_video
 
-STATIC = Path(__file__).resolve().parent.parent / "assay" / "ui" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "evisay" / "ui" / "static"
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
        b"\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x9a\xa0\xa0\x00\x00\x00\x00IEND\xaeB`\x82")
 
@@ -24,7 +24,7 @@ def _call(port, method, path, body=None, cookie=None):
     if cookie:
         headers["Cookie"] = cookie
     if method == "POST":
-        headers.update({"Origin": f"http://127.0.0.1:{port}", "X-Assay": "1", "Content-Type": "application/json"})
+        headers.update({"Origin": f"http://127.0.0.1:{port}", "X-Evisay": "1", "Content-Type": "application/json"})
     conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=headers)
     resp = conn.getresponse()
     payload = resp.read()

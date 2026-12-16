@@ -8,15 +8,15 @@ from datetime import timedelta
 import psycopg
 import pytest
 
-from assay.bundle import staging
-from assay.bundle.backup import backup
-from assay.errors import Invalid
-from assay.storage import registry
-from assay.storage.db import Database
+from evisay.bundle import staging
+from evisay.bundle.backup import backup
+from evisay.errors import Invalid
+from evisay.storage import registry
+from evisay.storage.db import Database
 from test_phase5_e2e import _other_database
 from test_restore import _all_counts, _bundle, _rewrite
 
-_B = "assay_staging_b"
+_B = "evisay_staging_b"
 
 
 @pytest.fixture(scope="module")
@@ -32,7 +32,7 @@ def db_b_uri(pg_uri):
 
 @pytest.fixture
 def svc_b(db_b_uri):
-    from assay.service import Service
+    from evisay.service import Service
 
     database = Database.open({"database_url": db_b_uri})
     with database.connect() as conn:
@@ -45,7 +45,7 @@ def svc_b(db_b_uri):
 
 def _import_schemas(conn) -> list[str]:
     return sorted(r["nspname"] for r in conn.execute(
-        r"select nspname from pg_namespace where nspname like 'assay\_import\_%'"))
+        r"select nspname from pg_namespace where nspname like 'evisay\_import\_%'"))
 
 
 def _drop_all(database) -> None:
@@ -70,7 +70,7 @@ def test_stage_loads_all_rows_counts_match_manifest(svc, db, svc_b, tmp_path):
     try:
         with svc_b.db.connect() as conn:
             st = staging.stage(conn, out)
-            assert st.schema == f"assay_import_{sha[:12]}"
+            assert st.schema == f"evisay_import_{sha[:12]}"
             assert st.bundle_sha == sha
             assert [p["key"] for p in st.projects] == ["ACME"]
             assert st.manifest["counts"] == manifest["counts"]
@@ -122,7 +122,7 @@ def test_stage_remaps_users(svc, db, svc_b, tmp_path):
     with db.connect() as conn:
         conn.execute("update questions set author_id = %s where id = %s", (alice, q.id))
     svc.open_question("ACME", "and this?")  # by tester
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     backup(svc, out, ["ACME"], False)
     tester_b = svc_b.actor.id
     assert tester_b != svc.actor.id
@@ -145,46 +145,46 @@ def test_stage_remaps_users(svc, db, svc_b, tmp_path):
 def test_drop_stale_schemas(svc, db, tmp_path, run_cli):
     with db.connect() as conn:
         now = conn.execute("select now() as t").fetchone()["t"]
-        for name, when in [("assay_import_aaaaaaaaaaaa", now - timedelta(hours=2)),
-                           ("assay_import_bbbbbbbbbbbb", now),
-                           ("assay_import_cccccccccccc", None),
-                           ("assay_imports_keep", now - timedelta(hours=2))]:
+        for name, when in [("evisay_import_aaaaaaaaaaaa", now - timedelta(hours=2)),
+                           ("evisay_import_bbbbbbbbbbbb", now),
+                           ("evisay_import_cccccccccccc", None),
+                           ("evisay_imports_keep", now - timedelta(hours=2))]:
             conn.execute(f'create schema "{name}"')
             if when is not None:
                 conn.execute(f"comment on schema \"{name}\" is '{when.isoformat()}'")
     try:
         with db.connect() as conn:
-            assert staging.drop_stale(conn) == ["assay_import_aaaaaaaaaaaa", "assay_import_cccccccccccc"]
-            assert _import_schemas(conn) == ["assay_import_bbbbbbbbbbbb"]
-            assert staging.drop_stale(conn, older_than=timedelta(0)) == ["assay_import_bbbbbbbbbbbb"]
-            conn.execute('create schema "assay_import_dddddddddddd"')  # stale: no creation time
+            assert staging.drop_stale(conn) == ["evisay_import_aaaaaaaaaaaa", "evisay_import_cccccccccccc"]
+            assert _import_schemas(conn) == ["evisay_import_bbbbbbbbbbbb"]
+            assert staging.drop_stale(conn, older_than=timedelta(0)) == ["evisay_import_bbbbbbbbbbbb"]
+            conn.execute('create schema "evisay_import_dddddddddddd"')  # stale: no creation time
         # every import starts by dropping the stale ones
         out, _, _ = _bundle(svc, db, tmp_path)
         with db.connect() as conn:
             st = staging.stage(conn, out)
             assert _import_schemas(conn) == [st.schema]
-            conn.execute('create schema "assay_import_eeeeeeeeeeee"')
-        # and so does `assay doctor imports`, which never drops a fresh one
-        assert run_cli("doctor", "imports")["dropped"] == ["assay_import_eeeeeeeeeeee"]
+            conn.execute('create schema "evisay_import_eeeeeeeeeeee"')
+        # and so does `evisay doctor imports`, which never drops a fresh one
+        assert run_cli("doctor", "imports")["dropped"] == ["evisay_import_eeeeeeeeeeee"]
         with db.connect() as conn:
             assert _import_schemas(conn) == [st.schema]
-            assert "assay_imports_keep" in {r["nspname"] for r in conn.execute("select nspname from pg_namespace")}
+            assert "evisay_imports_keep" in {r["nspname"] for r in conn.execute("select nspname from pg_namespace")}
     finally:
         with db.connect() as conn:
-            conn.execute('drop schema if exists "assay_imports_keep" cascade')
+            conn.execute('drop schema if exists "evisay_imports_keep" cascade')
 
 
 def test_stage_refuses_what_restore_refuses(svc, db, tmp_path):
     """The shared steps: parts verified against the manifest, then the schema guard. Nothing is staged."""
     out, _, _ = _bundle(svc, db, tmp_path)
-    tampered = tmp_path / "tampered.assay"
+    tampered = tmp_path / "tampered.evisay"
     with zipfile.ZipFile(out) as zin, zipfile.ZipFile(tampered, "w") as zout:
         for info in zin.infolist():
             data = zin.read(info.filename)
             zout.writestr(info.filename, data + b"\n" if info.filename == "tables/questions.jsonl" else data)
     with db.connect() as conn, pytest.raises(Invalid, match="parts do not match"):
         staging.stage(conn, tampered)
-    newer = _rewrite(out, tmp_path / "newer.assay", manifest=lambda m: m.update(schema_version=10_000))
+    newer = _rewrite(out, tmp_path / "newer.evisay", manifest=lambda m: m.update(schema_version=10_000))
     with db.connect() as conn, pytest.raises(Invalid, match="newer"):
         staging.stage(conn, newer)
     with db.connect() as conn:

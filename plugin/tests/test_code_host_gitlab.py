@@ -4,11 +4,11 @@ import subprocess
 import httpx
 import pytest
 
-from assay import code_hosts
-from assay.code_hosts import gitlab as gitlab_host
-from assay.code_hosts import parse_pr_ref
-from assay.code_hosts.gitlab import GitLabHost, GitLabNotes, parse_url
-from assay.errors import Invalid
+from evisay import code_hosts
+from evisay.code_hosts import gitlab as gitlab_host
+from evisay.code_hosts import parse_pr_ref
+from evisay.code_hosts.gitlab import GitLabHost, GitLabNotes, parse_url
+from evisay.errors import Invalid
 
 TOKEN = "glpat-supersecret"
 BASE = "https://gitlab.com"
@@ -67,7 +67,7 @@ def test_gitlab_mr_url_routes_to_gitlab_and_others_stay():
 
 def test_host_type_is_registered_with_its_token_variable():
     t = code_hosts.get("gitlab")
-    assert (t.label, t.ref_sep, t.token_env) == ("GitLab", "!", ("ASSAY_GITLAB_TOKEN",))
+    assert (t.label, t.ref_sep, t.token_env) == ("GitLab", "!", ("EVISAY_GITLAB_TOKEN",))
     assert code_hosts.names()[:3] == ["azure", "gitlab", "github"]
 
 
@@ -176,7 +176,7 @@ def test_search_is_capped_at_100():
 
 
 NOTES = f"{MR}/notes"
-ME = {"id": 5, "username": "assay-bot"}
+ME = {"id": 5, "username": "evisay-bot"}
 
 
 def note(nid, author, body, system=False):
@@ -201,7 +201,7 @@ def notes_routes(notes, posts=None, puts=None):
     return routes
 
 
-MARK = "<!-- assay:pr-check -->"
+MARK = "<!-- evisay:pr-check -->"
 
 
 def test_upsert_creates_then_edits_own_note_only():
@@ -257,8 +257,8 @@ def test_commit_status_sends_pipeline_id_and_403_returns_false():
     path = f"/api/v4/projects/acme/notes/statuses/{HEAD}"
     api = gitlab_host.GitLabAPI(BASE, TOKEN, transport=transport({("POST", path): post}))
     client = GitLabNotes(api, "acme/notes", pipeline_id=88)
-    assert client.commit_status(HEAD, "failure", "Assay verdict", "d", "https://x/y") is True
-    assert posted[0] == (path, {"state": "failed", "name": "Assay verdict", "description": "d",
+    assert client.commit_status(HEAD, "failure", "Evisay verdict", "d", "https://x/y") is True
+    assert posted[0] == (path, {"state": "failed", "name": "Evisay verdict", "description": "d",
                                 "target_url": "https://x/y", "pipeline_id": 88})
     for given, sent in (("success", "success"), ("error", "failed"), ("pending", "pending")):
         client.commit_status(HEAD, given, "c", "d")
@@ -316,7 +316,7 @@ def test_token_never_appears_in_errors():
 # host_connection: a GitLab tracker (or code_hosts.gitlab block) needs no base_url
 
 def test_host_connection_defaults_to_gitlab_com(monkeypatch):
-    from assay import secrets
+    from evisay import secrets
 
     class Provider:
         def get(self, alias):
@@ -335,14 +335,14 @@ def test_host_connection_defaults_to_gitlab_com(monkeypatch):
 
 
 def test_host_connection_gitlab_conn_builds_a_host(monkeypatch):
-    from assay import secrets
+    from evisay import secrets
     monkeypatch.setattr(secrets, "provider", lambda: type("P", (), {"get": lambda self, a: "tok"})())
     conn = code_hosts.host_connection("gitlab", {"tracker": {"type": "gitlab"}})
     assert code_hosts.get("gitlab").make(**conn).name == "gitlab"
 
 
 def test_ci_runner_knows_gitlab():
-    from assay import ci_runner
+    from evisay import ci_runner
     assert ci_runner.HOST_LABELS["gitlab"] == "GitLab" and ci_runner.REF_SEP["gitlab"] == "!"
 
 

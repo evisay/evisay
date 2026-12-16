@@ -3,7 +3,7 @@ import platform
 import sysconfig
 from pathlib import Path
 
-from assay.cli import flow
+from evisay.cli import flow
 
 
 def test_setup_check_reports_platform(run_cli, svc):
@@ -32,7 +32,7 @@ def test_setup_check_windows_x64_python_no_hint(run_cli, svc, monkeypatch):
 def test_setup_skill_covers_windows():
     text = (Path(flow.__file__).parents[2] / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
     section = text.split("## Windows", 1)[1].split("\n## ", 1)[0]
-    for needle in ("Git for Windows", "Node", "/assay:setup", "x64 Python 3.12"):
+    for needle in ("Git for Windows", "Node", "/evisay:setup", "x64 Python 3.12"):
         assert needle in section, needle
 
 

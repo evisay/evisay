@@ -4,7 +4,7 @@ import json
 import pytest
 from conftest import PNG_1X1
 
-from assay.models import Step
+from evisay.models import Step
 
 NO_EVIDENCE = "step 1 cannot pass without evidence seen at this step: attach a screenshot first"
 NO_ACTUAL = "a passed step needs --actual describing what you saw, not the expected text"

@@ -1,0 +1,4 @@
+{
+ "from": "commit fa5a323, plugin policy gates.yml, bash_patterns.glab_write (kept here so the test needs no git history)",
+ "glab_write": "\\bglab\\s+(?!(issue\\s+(view|show|list|ls)|mr\\s+(view|show|list|ls|diff)|repo\\s+view|auth\\s+status|ci\\s+(view|show|list|ls|status))\\b)\\S+"
+}

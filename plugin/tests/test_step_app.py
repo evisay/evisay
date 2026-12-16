@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Step
+from evisay.errors import Invalid
+from evisay.models import Step
 
 
 @pytest.fixture(autouse=True)
@@ -39,13 +39,13 @@ def test_step_app_must_exist(svc):
 
 
 def test_ui_edit_accepts_app():
-    from assay.ui.api import _edit_steps
+    from evisay.ui.api import _edit_steps
     out = _edit_steps({"steps": [{"action": "A", "expected": "B", "app": "client"}, {"action": "C", "expected": "D"}]})
     assert out[0]["app"] == "client" and "app" not in out[1]
 
 
 def test_export_shows_app_prefix(svc):
-    from assay.export_md import _test_text
+    from evisay.export_md import _test_text
     t = svc.draft_test("ACME", "Share", "", [Step("Share it", "Shared", app="client"), Step("Look", "Seen")],
                        story_ref="ACME-1")
     text = _test_text(svc, svc.get_test(t.key), datetime.now(timezone.utc))[1]
@@ -53,13 +53,13 @@ def test_export_shows_app_prefix(svc):
 
 
 def test_unknown_step_keys_are_ignored_on_read():
-    from assay.service.tests import step_from
+    from evisay.service.tests import step_from
     s = step_from({"action": "A", "expected": "B", "basis": "rule", "citation": None, "app": "web", "later": 1})
     assert (s.action, s.app) == ("A", "web")
 
 
 def test_steps_with_app_need_a_newer_client(svc):
-    from assay.bundle import transforms
-    from assay.storage import migrate
+    from evisay.bundle import transforms
+    from evisay.storage import migrate
     latest = max(n for n, _, _ in migrate._migrations())
     assert latest >= 37 and 37 in transforms.NO_TRANSFORM_NEEDED

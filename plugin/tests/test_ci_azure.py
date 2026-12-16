@@ -13,11 +13,11 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from assay import branches, ci, ci_runner, code_hosts, config, connectors, secrets
-from assay.code_hosts import azure as azure_host
-from assay.errors import Unavailable
-from assay.service import Service
-from assay.storage.db import Database
+from evisay import branches, ci, ci_runner, code_hosts, config, connectors, secrets
+from evisay.code_hosts import azure as azure_host
+from evisay.errors import Unavailable
+from evisay.service import Service
+from evisay.storage.db import Database
 
 REPO = "Fabrikam/web"
 ORG = "https://dev.azure.com/acme"
@@ -86,7 +86,7 @@ def test_an_explicit_tracker_token_is_kept_and_not_bearer(local, tmp_path):
 
 
 def test_same_vendor_pat_becomes_tracker_token_with_basic(local, tmp_path):
-    env = {**AZ_OPTS, "ASSAY_AZURE_TOKEN": "pat-xyz"}
+    env = {**AZ_OPTS, "EVISAY_AZURE_TOKEN": "pat-xyz"}
     prepare(env, tmp_path, host="azure", host_url=ORG)
     assert secrets.provider().get("azure") == "pat-xyz"
     project = local.get_project("ACME")
@@ -123,7 +123,7 @@ def test_knowledge_mode_bearer_stays_local(qa_home, remote, tmp_path):
     shared.create_project("ACME", "Acme", {"tracker": {"type": "azure", "access": "api", "token_alias": "team-az",
                                                        "base_url": ORG, "project": "Fabrikam"}})
     before = shared.get_project("ACME")
-    env = {**AZ_OPTS, "SYSTEM_ACCESSTOKEN": TOKEN, "ASSAY_DATABASE_URL": remote}
+    env = {**AZ_OPTS, "SYSTEM_ACCESSTOKEN": TOKEN, "EVISAY_DATABASE_URL": remote}
     state = prepare(env, tmp_path, host="azure", host_url=ORG)
     assert state["mode"] == "knowledge"
     after = shared.get_project("ACME")
@@ -133,13 +133,13 @@ def test_knowledge_mode_bearer_stays_local(qa_home, remote, tmp_path):
 
 
 def test_knowledge_mode_same_vendor_follows_the_shared_tracker_type(qa_home, remote, tmp_path):
-    from assay.trackers import active
+    from evisay.trackers import active
 
     shared = Service.for_local_user(Database.open({"database_url": remote}), "t")
     shared.create_project("ACME", "Acme", {"tracker": {"type": "azure", "access": "api", "token_alias": "team-az",
                                                        "base_url": ORG, "project": "Fabrikam"}})
     # The options name another tracker; the shared project's Azure tracker decides.
-    env = {**GH_OPTS, "ASSAY_DATABASE_URL": remote, "SYSTEM_ACCESSTOKEN": TOKEN}
+    env = {**GH_OPTS, "EVISAY_DATABASE_URL": remote, "SYSTEM_ACCESSTOKEN": TOKEN}
     del env["CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN"]
     prepare(env, tmp_path, host="azure", host_url=ORG)
     assert secrets.provider().get("team-az") == TOKEN
@@ -147,22 +147,22 @@ def test_knowledge_mode_same_vendor_follows_the_shared_tracker_type(qa_home, rem
 
 
 def test_knowledge_mode_other_shared_vendor_gets_no_host_token(qa_home, remote, tmp_path):
-    from assay.trackers import active
+    from evisay.trackers import active
 
     shared = Service.for_local_user(Database.open({"database_url": remote}), "t")
     shared.create_project("ACME", "Acme", {"tracker": {"type": "jira", "access": "api", "token_alias": "team-jira",
                                                        "base_url": "https://acme.atlassian.net"}})
-    env = {**AZ_OPTS, "ASSAY_DATABASE_URL": remote, "SYSTEM_ACCESSTOKEN": TOKEN}
+    env = {**AZ_OPTS, "EVISAY_DATABASE_URL": remote, "SYSTEM_ACCESSTOKEN": TOKEN}
     prepare(env, tmp_path, host="azure", host_url=ORG)
     assert secrets.provider().get("team-jira") is None and secrets.provider().get("azure") is None
     assert "bearer" not in active.with_local("ACME", shared.get_project("ACME").settings)["tracker"]
 
 
 def test_prepare_clears_a_stale_bearer_flag(local, tmp_path):
-    from assay.trackers import active
+    from evisay.trackers import active
 
-    active.remember_local("ACME", bearer=True)  # left by an earlier run in a reused ASSAY_HOME
-    prepare({**AZ_OPTS, "ASSAY_AZURE_TOKEN": "pat-xyz"}, tmp_path, host="azure", host_url=ORG)
+    active.remember_local("ACME", bearer=True)  # left by an earlier run in a reused EVISAY_HOME
+    prepare({**AZ_OPTS, "EVISAY_AZURE_TOKEN": "pat-xyz"}, tmp_path, host="azure", host_url=ORG)
     project = local.get_project("ACME")
     assert "bearer" not in active.with_local("ACME", project.settings)["tracker"]
     assert auth(connectors.for_project(project)) == "Basic"
@@ -192,18 +192,18 @@ def jira_project(local, monkeypatch):
     config.set_value("active_project", "ACME")
     monkeypatch.setitem(code_hosts._REGISTRY, "azure",
                         dataclasses.replace(code_hosts.get("azure"), make=CapturingHost))
-    for var in ("SYSTEM_ACCESSTOKEN", "ASSAY_AZURE_TOKEN"):
+    for var in ("SYSTEM_ACCESSTOKEN", "EVISAY_AZURE_TOKEN"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("ASSAY_CI", "1")  # the runner sets it
+    monkeypatch.setenv("EVISAY_CI", "1")  # the runner sets it
     ci.state_file().parent.mkdir(parents=True, exist_ok=True)
     ci.state_file().write_text(json.dumps(run_state()))
     return local
 
 
 def test_outside_ci_a_leftover_run_state_is_not_used(run_cli, jira_project, monkeypatch):
-    from assay.cli import story
+    from evisay.cli import story
 
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     monkeypatch.setenv("SYSTEM_ACCESSTOKEN", TOKEN)
     CapturingHost.made = {}
     out = run_cli("pr", "view", "--host", "azure", "--repo", REPO, "--number", 5, ok=False)
@@ -223,7 +223,7 @@ def test_pr_view_with_a_jira_tracker_uses_the_runs_host_url_and_bearer(run_cli, 
 
 
 def test_pr_view_run_fallback_with_a_pat_is_basic(run_cli, jira_project, monkeypatch):
-    monkeypatch.setenv("ASSAY_AZURE_TOKEN", "pat-xyz")
+    monkeypatch.setenv("EVISAY_AZURE_TOKEN", "pat-xyz")
     run_cli("pr", "view", "--host", "azure", "--repo", REPO, "--number", 5, ok=False)
     assert CapturingHost.made == {"api": ORG, "token": "pat-xyz", "bearer": False}
 
@@ -239,7 +239,7 @@ def test_pr_view_settings_win_over_the_run(run_cli, jira_project, monkeypatch):
 
 
 def test_branch_search_with_a_jira_tracker_uses_the_runs_host(jira_project, monkeypatch):
-    from assay.cli import story
+    from evisay.cli import story
 
     monkeypatch.setenv("SYSTEM_ACCESSTOKEN", TOKEN)
     settings = jira_project.get_project("ACME").settings
@@ -337,9 +337,9 @@ def test_publish_host_url_option_fills_a_state_without_one(run_cli, qa_home, mon
 
 
 @pytest.mark.parametrize("env,bearer", [({"SYSTEM_ACCESSTOKEN": TOKEN}, True),
-                                        ({"ASSAY_AZURE_TOKEN": "pat-xyz"}, False),
-                                        ({"SYSTEM_ACCESSTOKEN": TOKEN, "ASSAY_AZURE_TOKEN": "pat-xyz"}, True),
-                                        ({"SYSTEM_ACCESSTOKEN": "  ", "ASSAY_AZURE_TOKEN": "pat-xyz"}, False)])
+                                        ({"EVISAY_AZURE_TOKEN": "pat-xyz"}, False),
+                                        ({"SYSTEM_ACCESSTOKEN": TOKEN, "EVISAY_AZURE_TOKEN": "pat-xyz"}, True),
+                                        ({"SYSTEM_ACCESSTOKEN": "  ", "EVISAY_AZURE_TOKEN": "pat-xyz"}, False)])
 def test_publish_uses_bearer_only_for_the_pipeline_token(run_cli, qa_home, monkeypatch, tmp_path, env, bearer):
     seen = []
 
@@ -351,7 +351,7 @@ def test_publish_uses_bearer_only_for_the_pipeline_token(run_cli, qa_home, monke
     patched = dataclasses.replace(code_hosts.get("azure"),
                                   make=lambda **kw: azure_host.AzureReposHost(**{**kw, "transport": transport}))
     monkeypatch.setitem(code_hosts._REGISTRY, "azure", patched)
-    for var in ("SYSTEM_ACCESSTOKEN", "ASSAY_AZURE_TOKEN"):
+    for var in ("SYSTEM_ACCESSTOKEN", "EVISAY_AZURE_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     for var, value in env.items():
         monkeypatch.setenv(var, value)
@@ -377,14 +377,14 @@ def test_runner_all_forwards_host_url(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ci_runner, "_run", fake_run)
     monkeypatch.setattr(ci_runner, "install_claude", lambda dest: tmp_path)
-    monkeypatch.setenv("ASSAY_HOME", str(tmp_path / "home"))
-    code = ci_runner.main(["all", "--assay-src", str(tmp_path), "--workspace", str(tmp_path / "ws"),
+    monkeypatch.setenv("EVISAY_HOME", str(tmp_path / "home"))
+    code = ci_runner.main(["all", "--evisay-src", str(tmp_path), "--workspace", str(tmp_path / "ws"),
                            "--host", "azure", "--host-url", ORG, "--repo", REPO, "--pr", "7",
                            "--head-sha", "abc123", "--prompt-file", str(tmp_path / "p.md"),
                            "--out", str(tmp_path / "out")])
     assert code == 0
-    prepare_cmd = next(c for c in calls if c[1:5] == ["-m", "assay", "ci", "prepare"])
-    publish_cmd = next(c for c in calls if c[1:5] == ["-m", "assay", "ci", "publish"])
+    prepare_cmd = next(c for c in calls if c[1:5] == ["-m", "evisay", "ci", "prepare"])
+    publish_cmd = next(c for c in calls if c[1:5] == ["-m", "evisay", "ci", "publish"])
     assert prepare_cmd[prepare_cmd.index("--host-url") + 1] == ORG
     assert publish_cmd[publish_cmd.index("--host-url") + 1] == ORG
     assert prepare_cmd[0] == sys.executable
@@ -401,9 +401,9 @@ def test_runner_encodes_an_azure_repo_for_every_step(tmp_path, monkeypatch):
     monkeypatch.setattr(ci_runner, "install_claude", lambda dest: tmp_path)
     monkeypatch.setattr(ci_runner, "_review", lambda template, repo, *a, **kw: prompts.append(
         ci_runner.render_prompt(template, repo, 12, None, kw.get("host", "github"))) or 0)
-    monkeypatch.setenv("ASSAY_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("EVISAY_HOME", str(tmp_path / "home"))
     (tmp_path / "p.md").write_text("Review {ref} on {host}.")
-    ci_runner.main(["all", "--assay-src", str(tmp_path), "--workspace", str(tmp_path / "ws"), "--host", "azure",
+    ci_runner.main(["all", "--evisay-src", str(tmp_path), "--workspace", str(tmp_path / "ws"), "--host", "azure",
                     "--host-url", ORG, "--repo", "My Project/Web App", "--pr", "12", "--head-sha", "abc123",
                     "--prompt-file", str(tmp_path / "p.md"), "--out", str(tmp_path / "out")])
     for step in ("prepare", "discussion"):
@@ -446,7 +446,7 @@ def test_find_pr_check_reads_a_title_written_with_the_raw_name(local, tmp_path):
 # ---------- the trackers' `_azure` and the other host callers ----------
 
 def test_azure_connector_uses_bearer_when_the_tracker_says_so():
-    from assay import trackers
+    from evisay import trackers
 
     tracker = {"type": "azure", "base_url": ORG, "project": "Fabrikam", "token_alias": "azure"}
     basic = trackers.get("azure").make_connector(tracker, TOKEN)
@@ -518,8 +518,8 @@ def test_pr_view_refuses_an_azure_url_on_another_host(run_cli, local, monkeypatc
 
 
 def test_story_changes_passes_the_azure_connection_from_the_tracker(qa_home):
-    from assay.cli import story
-    from assay.trackers import active
+    from evisay.cli import story
+    from evisay.trackers import active
 
     secrets.provider().set("azure", TOKEN)
     active.remember_local("ACME", bearer=True)
@@ -532,7 +532,7 @@ def test_story_changes_passes_the_azure_connection_from_the_tracker(qa_home):
 def test_branch_search_uses_the_azure_connection(monkeypatch, qa_home):
     monkeypatch.setattr(branches, "_gh", lambda: None)
     monkeypatch.delenv("SYSTEM_ACCESSTOKEN", raising=False)
-    monkeypatch.delenv("ASSAY_AZURE_TOKEN", raising=False)
+    monkeypatch.delenv("EVISAY_AZURE_TOKEN", raising=False)
     seen = []
     use_azure_transport(monkeypatch, pr_handler(seen))
     repos = {"web": {"remote": REPO, "host": "azure"}}

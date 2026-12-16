@@ -1,4 +1,4 @@
-# Handover: Assay post-dogfooding, Phase 6 (non-destructive merge)
+# Handover: Evisay post-dogfooding, Phase 6 (non-destructive merge)
 
 ## Where things stand (2026-12-09)
 
@@ -24,13 +24,13 @@
   - the worktrees `~/git/qa-helper-phase5` and `~/git/qa-helper-fix-verdict`
     can be removed, along with the remote branches `feature/phase5-db-evidence` and `fix/precondition-verdict`;
   - the old worktrees `qa-helper-phase1` and `qa-helper-phase2` are still registered.
-  - The T90 run (JETPROFILE) still has to be voided from the main session (`assay run void <id> --reason
+  - The T90 run (JETPROFILE) still has to be voided from the main session (`evisay run void <id> --reason
     "precondition: license expired at midnight; data issue, not a failure"`) and then re-run.
 - **Branch:** Phase 6 from `main` (pull first). Migrations start at **0031**: 0029 and 0030 are taken by Phase 5.
 
 ## Phase 6 scope (from spec §11.3 / §4.6 / §12)
 
-- **Command:** `assay import file.assay --into-project KEY [--dry-run] [--decisions file.json]`.
+- **Command:** `evisay import file.evisay --into-project KEY [--dry-run] [--decisions file.json]`.
 - **Identity:**
   - Rows match by UUID first.
   - The same UUID with different content is:
@@ -65,7 +65,7 @@
 
 ## What exists that Phase 6 builds on
 
-- **Bundle** (`plugin/assay/bundle/`):
+- **Bundle** (`plugin/evisay/bundle/`):
   - `format.py`: BundleReader/BundleWriter, confined member names, per-part sha256, a 64 MiB line cap.
   - `backup.py`: registry-driven, referenced users only, `omitted_refs` / `omitted_rows` counted, a secrets pass.
   - `restore.py`:
@@ -78,7 +78,7 @@
       insert order, `_check_manifest`).
   - `transforms.py`: per-version upgrades, plus `NO_TRANSFORM_NEEDED` (dict, number → reason). A guard test requires
     every migration above 30 to be in one of the two.
-- **Table registry:** `plugin/assay/storage/registry.py`.
+- **Table registry:** `plugin/evisay/storage/registry.py`.
   - `TABLES` (scope, `project_sql`, parents, key), `EXCLUDED`, `restore_order()`.
   - Guard tests: every table is classified; `project_sql` is verified row by row on two projects; self-references
     are pinned to the four known ones.
@@ -90,7 +90,7 @@
   - Proposals against a confirmed rule are side revisions (`pending = true`), accepted or rejected only by the main
     session or the user.
   - Accepting a stale proposal raises `Conflict`.
-- **`assay kb check`** (`plugin/assay/service/kbcheck.py`, `KbCheckMixin.kb_check`) is read-only and saves a
+- **`evisay kb check`** (`plugin/evisay/service/kbcheck.py`, `KbCheckMixin.kb_check`) is read-only and saves a
   `kb_check` artifact.
   - **Duplicates:** pairs of current items in the same (type, area) group.
     - The score is pg_trgm `similarity(title + body)` ≥ `DUP_TRGM = 0.6`, falling back to lexeme Jaccard ≥
@@ -102,7 +102,7 @@
     - `_kb_ref_contradictions`: agent-opened `contradicts` refs to a rule that is not disputed.
   - **Outdated:** `_kb_outdated`.
 - **Agents never approve or decide.** Destructive commands are main-session or user only. `restore`, `backup` and
-  `db use` are in the subagent deny list (`plugin/assay/policy/gates.yml`). Add `import` (at least the non-dry-run
+  `db use` are in the subagent deny list (`plugin/evisay/policy/gates.yml`). Add `import` (at least the non-dry-run
   form) there too.
 
 ## Prerequisites flagged by the Phase 5.1 final review
@@ -145,7 +145,7 @@ the main topic, not a confirm-only list.
    - Agents may flag but never decide.
 3. **Conflict decisions.**
    - The format of `--decisions file.json`.
-   - The UI flow for answering conflicts. UI writes need cookie + same Origin + `X-Assay: 1` via `POST_ROUTES`.
+   - The UI flow for answering conflicts. UI writes need cookie + same Origin + `X-Evisay: 1` via `POST_ROUTES`.
    - Can a partial set of decisions be saved and resumed?
 4. **Mutable rows.**
    - What counts as "mutable" (session state, project settings, area revisions?).
@@ -180,8 +180,8 @@ the main topic, not a confirm-only list.
 - **Tests:** `cd plugin && ~/git/qa-helper-public/.venv/bin/python -m pytest <files> -q`.
   - Run `test_ui_page.py` only with `-k`.
   - Subagents use this venv and never create their own.
-- **The installed Assay gate also applies to subagents.**
-  - It blocks heredocs, `python -c`, and `assay backup|restore|db use|evidence attach` in shell commands.
+- **The installed Evisay gate also applies to subagents.**
+  - It blocks heredocs, `python -c`, and `evisay backup|restore|db use|evidence attach` in shell commands.
   - Tell implementers to write files with Write/Edit, and to test gated commands in-process through the `run_cli`
     fixture or the Python API.
 - **Ask before any push or PR.**
@@ -190,8 +190,8 @@ the main topic, not a confirm-only list.
 
 ## Suggested first step for the new session
 
-1. Read this file, spec §11.3, §4.6 and §12 (Phase 6), and `plugin/assay/service/kbcheck.py`.
-2. Skim `plugin/assay/bundle/restore.py` and `plugin/assay/storage/registry.py`.
+1. Read this file, spec §11.3, §4.6 and §12 (Phase 6), and `plugin/evisay/service/kbcheck.py`.
+2. Skim `plugin/evisay/bundle/restore.py` and `plugin/evisay/storage/registry.py`.
 3. Brainstorm with the duplicate and contradiction questions (points 1–2) first, then the rest.
 4. Write the design addendum and then the plan, and suggest a 6 / 6.1 split.
 
@@ -199,7 +199,7 @@ the main topic, not a confirm-only list.
 
 - **Shipped:**
   - 6.0 (0.6.0): per-project keys with `key_aliases`, archive and retire, pair marks, `kb check` marks.
-  - 6.1 (0.6.1): `assay import` (a bundle file or `--from local|previous`, `--map SRC=DST`, `--into-project`,
+  - 6.1 (0.6.1): `evisay import` (a bundle file or `--from local|previous`, `--map SRC=DST`, `--into-project`,
     `--dry-run`, `--decisions`), one transaction per source project, idempotent by UUID, marks for duplicates and
     contradictions, the source archived after its own commit, the `db use` report (projects here and left,
     suggestions, a missing active project), `db status` listing imported archives, UI redirects for old keys

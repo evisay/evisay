@@ -3,7 +3,7 @@ import uuid
 import psycopg.errors
 import pytest
 
-from assay.storage import registry
+from evisay.storage import registry
 from test_registry import _row
 
 TABLES = ["tests", "areas", "executions", "test_sets", "test_plans", "bugs", "trial_rounds"]

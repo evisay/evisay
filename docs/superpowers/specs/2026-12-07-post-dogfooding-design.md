@@ -4,27 +4,27 @@ Date: 2026-12-07 · Status: design, nothing implemented · Grounded in `design/a
 
 ## 0. Summary
 
-Dogfooding Assay on a real project exposed eight gaps: sessions invisible in the UI, one agent at a
+Dogfooding Evisay on a real project exposed eight gaps: sessions invisible in the UI, one agent at a
 time, no per-artifact export, knowledge that does not evolve safely, findings without inline evidence,
 credential handling, failures buried in run text, and no path from a local to a shared database.
 
 Most of the foundations already exist. Sessions, knowledge revisions, questions, runs and evidence are
-in Postgres. Secrets live in `~/.assay/secrets.yml` (0600) and are resolved by alias. A remote database
+in Postgres. Secrets live in `~/.evisay/secrets.yml` (0600) and are resolved by alias. A remote database
 works through `database_url`. The work is mostly **one shared core plus several features on top**, not a
 rewrite.
 
 **Chosen approach (B):**
-1. A versioned `artifacts` store for everything Assay *produces*. `sources` returns to holding only
+1. A versioned `artifacts` store for everything Evisay *produces*. `sources` returns to holding only
    outside material.
 2. One general `refs` table linking any record to any other, optionally pinned to a version.
 3. Sessions become first-class: several per item, a lifecycle status, and links to everything they
    produced. Each agent start is its own `agent_runs` record.
 4. Structured step results on runs, with evidence tied to a step number.
-5. A versioned, project-scoped **Assay bundle** (logical export) drives backup, restore, Markdown export
+5. A versioned, project-scoped **Evisay bundle** (logical export) drives backup, restore, Markdown export
    and later merge. It never contains secrets.
 
 Approaches considered:
-- **A. Extend in place.** Artifacts stay in `sources`, plus per-pair link tables. Rejected: Assay's own
+- **A. Extend in place.** Artifacts stay in `sources`, plus per-pair link tables. Rejected: Evisay's own
   conclusions stay citable as outside evidence, which is the "agent conclusion becomes confirmed rule"
   problem. Link tables also multiply with every new kind of reference.
 - **C. Event-sourced rewrite.** Rejected: it means rewriting most services, and nothing concrete needs it.
@@ -43,18 +43,18 @@ Decided in conversation:
 | Area | Today | Where |
 |---|---|---|
 | Sessions | `sessions` table: one row per `story_key`, **globally `UNIQUE`** (not per project). `state` jsonb with `flow`, `mode`, `status`, `agents`, `artifacts`. Optimistic `version`. Gates in `gate_approvals`. No UI page. | `0001_core.sql`, `service/sessions.py`, `cli/session.py` |
-| Session artifacts | The analyst writes Markdown to `~/.assay/tmp`, saves it as `sources(kind='document')`, and records `artifacts.analysis=<source id>` in session state. PR-check drafts and hand-off specs **stay only in `~/.assay/tmp`**. Review findings and test-design notes are not persisted as documents. | `feature-analyst`, `tech-analyst`, `automation-handoff` skills |
-| Running agents | One file, `~/.assay/state/active-agent.json`. `dispatch.build` **refuses any second dispatch**. Hooks fall back to it to pick a profile and to find the issue key. | `dispatch.py`, `hooks.py` (`resolve_profile`, `pre_tool_use`) |
+| Session artifacts | The analyst writes Markdown to `~/.evisay/tmp`, saves it as `sources(kind='document')`, and records `artifacts.analysis=<source id>` in session state. PR-check drafts and hand-off specs **stay only in `~/.evisay/tmp`**. Review findings and test-design notes are not persisted as documents. | `feature-analyst`, `tech-analyst`, `automation-handoff` skills |
+| Running agents | One file, `~/.evisay/state/active-agent.json`. `dispatch.build` **refuses any second dispatch**. Hooks fall back to it to pick a profile and to find the issue key. | `dispatch.py`, `hooks.py` (`resolve_profile`, `pre_tool_use`) |
 | Knowledge | `knowledge_items` + append-only `knowledge_revisions` (`proposed/confirmed/disputed`), citations to `sources`. **A content change by anyone creates a new latest revision with status `proposed`**. "Current" = latest revision, so an agent's edit displaces a confirmed rule from the current view. Confirming is main-session only (`gates.yml` `approve`). | `service/knowledge.py`, `policy/gates.yml` |
 | Questions | `questions` (project, open/resolved, may resolve into a knowledge revision). `question_links` only to sources and knowledge items. No session, test or run link. The Approvals page lists open questions read-only. | `0001`, `service/questions.py`, `pages-approvals.mjs` |
 | Tests | `test_versions.steps` jsonb; steps carry `basis` (`rule`/`observed`). `test_version_knowledge` pins rule revisions. | `models.py`, `0001` |
 | Runs | One `verdict` plus free-text `actual` and `observations` (list of strings). Kinds `official`/`trial`. Verdicts `pass/fail/blocked` and `runnable/mismatch/not_runnable`. **No per-step results.** | `service/runs.py`, `test-executor` skill |
-| Evidence | Content-addressed files under `~/.assay/data/evidence`. The row stores an **absolute local path**. Step tie is only the label text (`"step 3: share dialog"`). The accessibility snapshot (`.yml`) is captured, the HTML is not. | `runs.add_evidence`, `driver-*.md` |
+| Evidence | Content-addressed files under `~/.evisay/data/evidence`. The row stores an **absolute local path**. Step tie is only the label text (`"step 3: share dialog"`). The accessibility snapshot (`.yml`) is captured, the HTML is not. | `runs.add_evidence`, `driver-*.md` |
 | Redaction | Network captures redacted (headers, body fields, URL params) before attaching. | `network.py` |
-| Secrets | `secrets.yml` 0600, alias → value, env override `ASSAY_SECRET_<ALIAS>`. DB password moved there automatically. Subagents cannot read it (hooks). Saved browser logins in `state/browser`, never in the DB. **No alias metadata in the DB**; app credentials are named only in skill prose. | `config.py`, `browser_state.py`, `hooks.py` |
+| Secrets | `secrets.yml` 0600, alias → value, env override `EVISAY_SECRET_<ALIAS>`. DB password moved there automatically. Subagents cannot read it (hooks). Saved browser logins in `state/browser`, never in the DB. **No alias metadata in the DB**; app credentials are named only in skill prose. | `config.py`, `browser_state.py`, `hooks.py` |
 | Database | Local `pgserver` or any Postgres via `database_url`. Numbered migrations under an advisory lock. UUID primary keys everywhere. Human keys (`tests.key`, `executions.key`, `bugs.key`, `areas.key`) are **globally unique** with a per-project `seq`. | `storage/db.py`, `storage/migrate.py` |
 | Export | Static HTML report per area/story/test/run (escaped, no scripts). No Markdown, no backup. | `report.py` |
-| UI | Local server, cookie session (HttpOnly, SameSite=Strict), writes need same Origin + `X-Assay: 1`. Writes exist only for areas. Runs open in place inside the executions page. | `ui/server.py`, `ui/api.py`, `pages-executions.mjs` |
+| UI | Local server, cookie session (HttpOnly, SameSite=Strict), writes need same Origin + `X-Evisay: 1`. Writes exist only for areas. Runs open in place inside the executions page. | `ui/server.py`, `ui/api.py`, `pages-executions.mjs` |
 
 ## 2. Gaps and conflicts
 
@@ -64,7 +64,7 @@ Decided in conversation:
 2. **The single running-agent file** blocks the PR-check + exploration case that came up in
    dogfooding. It is also a leakage risk: a hook falling back to "whatever is running" can apply the
    wrong agent's rules or issue key.
-3. **Assay's outputs live in `sources`.** They are citable as evidence for knowledge, so an agent's
+3. **Evisay's outputs live in `sources`.** They are citable as evidence for knowledge, so an agent's
    analysis can be the only "source" of a rule.
 4. **Agent edits displace confirmed knowledge** (latest-revision-wins, §1). This violates
    "unverified conclusions must not silently overwrite confirmed rules".
@@ -85,7 +85,7 @@ Every change below respects three scopes:
 |---|---|---|---|
 | Project-shared | Database | tests, knowledge, areas, questions, sessions, artifacts, runs, evidence, credential **aliases** | yes |
 | Session | Database, keyed by `session_id` | agent runs, artifacts, the session's questions/proposals | yes |
-| User-local | `~/.assay` (outside any repo) | `config.yml`, `secrets.yml`, saved browser logins, `tmp/`, local evidence cache | **never** |
+| User-local | `~/.evisay` (outside any repo) | `config.yml`, `secrets.yml`, saved browser logins, `tmp/`, local evidence cache | **never** |
 
 ## 4. Core model (Phase 1)
 
@@ -109,7 +109,7 @@ CREATE INDEX sessions_subject ON sessions (project_id, subject_kind, subject_ref
 ```
 
 - `story_key` is kept (equal to `subject_ref` for stories) so existing skills keep working.
-- **Several sessions per subject.** `assay session init KEY` returns the newest *open* session for
+- **Several sessions per subject.** `evisay session init KEY` returns the newest *open* session for
   that subject in the given project, or creates one (today's behaviour). `--new` always creates one.
 - **Ambiguity:** CLI commands taking a story key resolve to the newest open session. They also accept
   `S-n` to pick a specific one. The dispatch prompt always carries the session key, so agents never
@@ -143,10 +143,10 @@ CREATE TABLE agent_runs (
 CREATE UNIQUE INDEX agent_runs_claude ON agent_runs (claude_agent_id) WHERE claude_agent_id IS NOT NULL;
 ```
 
-- `assay dispatch start` inserts a row, never refuses for concurrency, and returns `agent_run_id`. The
+- `evisay dispatch start` inserts a row, never refuses for concurrency, and returns `agent_run_id`. The
   prompt template gets a line `- agent run: <id>`.
 - **Binding (explicit, never guessed).** Each dispatch prompt starts with the instruction "First run
-  `assay dispatch bind <agent_run_id>`". The hook sees that Bash call with Claude's `agent_id` and
+  `evisay dispatch bind <agent_run_id>`". The hook sees that Bash call with Claude's `agent_id` and
   binds the row, refusing a row that is already bound or not `running`. Until a subagent is bound,
   the hook denies every tool except that one command, with a message naming it.
   - Explicit binding is needed because today's fallback attempt dispatches as `general-purpose`
@@ -155,11 +155,11 @@ CREATE UNIQUE INDEX agent_runs_claude ON agent_runs (claude_agent_id) WHERE clau
   - Registered agent types are still checked against the row's `agent` at bind time, as a
     consistency check.
 - Hooks read profile and issue key from **the bound row only**. `subagent-unknown` stays the fallback.
-- `assay dispatch done|abort <agent_run_id>` closes that one row. The old `done <agent> <key>` form
+- `evisay dispatch done|abort <agent_run_id>` closes that one row. The old `done <agent> <key>` form
   resolves to the single matching running row and errors if there are several.
 - **Stale.** A `running` row older than 6 h (configurable) shows as `Stale` in the UI with a Close
   action. Nothing is auto-deleted.
-- **Browser.** Each browser-using agent run gets the CLI session name `assay-<agent_run_id[:8]>`. With
+- **Browser.** Each browser-using agent run gets the CLI session name `evisay-<agent_run_id[:8]>`. With
   the MCP driver, dispatch refuses a second concurrent browser agent in the same Claude session (same
   `session_id` from the hook payload) and says to switch to the CLI driver.
 - Migration removes `active-agent.json` on first start. A marker younger than 6 h becomes a `running`
@@ -193,7 +193,7 @@ CREATE TABLE artifact_versions (
 );
 ```
 
-- CLI: `assay artifact save --session S-n --kind analysis --title … --file x.md [--data x.json]` returns
+- CLI: `evisay artifact save --session S-n --kind analysis --title … --file x.md [--data x.json]` returns
   the id and version. Then `artifact show|history|approve|export`. `approve` is main-only, added to the
   `approve` pattern in `gates.yml`.
 - Skills switch from `source add --kind document` + `session set artifacts.analysis=` to
@@ -228,7 +228,7 @@ CREATE INDEX refs_to   ON refs (to_kind, to_id);
   - Ids are the entity's stable id (`knowledge_items.id`, `tests.id`, `artifacts.id`).
   - `*_version` pins the revision, test version or artifact version.
 - No FK on polymorphic columns. The service validates that the target exists in the same project on
-  insert. A nightly-free `assay doctor refs` lists dangling rows.
+  insert. A nightly-free `evisay doctor refs` lists dangling rows.
 - Existing link tables (`question_links`, `bug_runs`, `bug_tests`, `test_version_knowledge`,
   `citations`) **stay as they are**. They are read through a `refs_all` view that unions them, so the
   UI and export have one place to read from. No data is moved.
@@ -286,7 +286,7 @@ UI labels, derived:
   artifact. Citations must quote outside sources, user answers (`interview_answer`) or run evidence.
 - The Knowledge tab gets "From sessions": proposals grouped by session, so a reviewer can batch-confirm.
 
-**Detection** (`assay kb check`, also run by the analyst at the end of a session):
+**Detection** (`evisay kb check`, also run by the analyst at the end of a session):
 - **Duplicates.** Same type and area, Postgres full-text similarity above a threshold on title + body
   (`ts_rank` on the existing `tsv`; trigram if `pg_trgm` is available). These are suggestions, never
   merges.
@@ -329,7 +329,7 @@ Category meanings:
 | `missing_prerequisite` | Test data, role, credential or environment flag missing. Names what. |
 | `skipped` / `not_run` | Skipped on purpose (policy exclusion) vs never reached. |
 
-- `assay run step <run_id> <n> --status … --expected … --actual … [--reason …]` is recorded as the
+- `evisay run step <run_id> <n> --status … --expected … --actual … [--reason …]` is recorded as the
   executor goes. `run finish` takes the run verdict and refuses `pass` if any step is not `passed`.
   This is the existing "no pass with observations" rule, made structural. `--observation` remains for
   non-step remarks.
@@ -338,7 +338,7 @@ Category meanings:
 - Evidence gets `--step n --kind …`. Old evidence: `step` is parsed from labels matching `^step (\d+)`,
   otherwise null.
 - **Page HTML per step.** The executor captures `document.documentElement.outerHTML` after each step
-  (CLI `eval`, MCP `browser_evaluate`) to `step-n.html`. `assay run evidence --kind page_html` redacts it
+  (CLI `eval`, MCP `browser_evaluate`) to `step-n.html`. `evisay run evidence --kind page_html` redacts it
   before storing:
   - strips `<script>` contents
   - clears `value` attributes of inputs and textareas
@@ -347,7 +347,7 @@ Category meanings:
   - masks `content` of meta tags named csrf/token
   - removes inline event handler attributes
 
-  The redaction runs in Assay, not in the agent.
+  The redaction runs in Evisay, not in the agent.
 
 **UI.**
 - **Run page** `#/runs/<id>[/step/<n>]`. Every run link in the UI opens it in a new tab
@@ -402,16 +402,16 @@ pinned version.
   - artifacts with **Export .md**
   - Close / Cancel session
 - **Writes from the UI** go through new POST routes using the existing protections (same-origin,
-  `X-Assay: 1`, cookie). They call the same service methods as the CLI, as the logged-in local user.
-  Answering a question resolves it exactly as `assay question resolve` and may create the
+  `X-Evisay: 1`, cookie). They call the same service methods as the CLI, as the logged-in local user.
+  Answering a question resolves it exactly as `evisay question resolve` and may create the
   `interview_answer` source and the knowledge revision.
-- "Someone else answers" works for anyone using the same database (remote mode) under their own Assay
+- "Someone else answers" works for anyone using the same database (remote mode) under their own Evisay
   user name. Before Phase 5 that means a remote `database_url`, which works today; Phase 5 adds the
   move of existing local data. Real per-person authentication remains Stage 2 (team server) and is out of scope here.
 
 ## 9. Markdown export (Phase 3)
 
-`assay export md <kind> <key|id> [--version n] [--out dir]`, plus an "Export .md" button on artifact,
+`evisay export md <kind> <key|id> [--version n] [--out dir]`, plus an "Export .md" button on artifact,
 run, execution, question set and session pages. Kinds:
 - one artifact (analysis, grooming, test design, coverage, review, PR check, hand-off)
 - a run or execution report
@@ -419,7 +419,7 @@ run, execution, question set and session pages. Kinds:
 - a whole session (a folder: `index.md` + one file per artifact)
 
 Rules:
-- Front matter: project, key, version, session, author, exported_at, Assay version.
+- Front matter: project, key, version, session, author, exported_at, Evisay version.
 - References are rendered inline by key (`[NOTES-T12 v3]`) and resolved in a "References" section
   listing kind, key, version, title and a short excerpt, so the document stands alone offline.
   Clickable links are added only when `ui.base_url` is configured. The local UI's port changes
@@ -429,7 +429,7 @@ Rules:
 - **Secrets pass:** before writing, every exported text is scanned for the values of all secrets in
   the local provider (exact and URL-encoded) and for the redaction patterns from `network.py`. A hit is
   masked and listed in the CLI output.
-- Exports go to `~/.assay/exports/` by default (outside any repo).
+- Exports go to `~/.evisay/exports/` by default (outside any repo).
 
 ## 10. Secrets (Phase 2)
 
@@ -453,14 +453,14 @@ Rules:
 
   A multi-field credential stores its local values as `alias.field` in the provider. A check on insert
   refuses any `description`/`purpose` text that equals a locally known secret value.
-- CLI: `assay credential add|list|remove` (metadata), `assay secret set|forget|status <alias>` (local
+- CLI: `evisay credential add|list|remove` (metadata), `evisay secret set|forget|status <alias>` (local
   value, run by the user via `!`, as today). `secret status` reports present or missing, never the
   value. The UI shows aliases with a "set on this machine: yes/no" flag (read through the provider's
   `aliases()`) and the exact `!` command to set one. **The UI never accepts a secret value.**
 - **Runtime injection without the LLM:**
-  - `assay secret fill <alias> --field password --target <ref>` (CLI driver: types into the element
-    via `playwright-cli` in Assay's own process, so the value never enters the transcript)
-  - `assay secret env <alias> -- <cmd>` for API tools
+  - `evisay secret fill <alias> --field password --target <ref>` (CLI driver: types into the element
+    via `playwright-cli` in Evisay's own process, so the value never enters the transcript)
+  - `evisay secret env <alias> -- <cmd>` for API tools
   - With the MCP driver there is no out-of-band typing. The executor asks the user to log in (today's
     rule), then saves the browser login state for reuse.
 - **Missing credential:** the executor records the step as `missing_prerequisite` with
@@ -472,19 +472,19 @@ Rules:
   - Bundles and exports are run through the secrets pass.
   - Evidence text kinds (page HTML, network, console, actual) are redacted against known values on
     attach.
-  - Logs: `assay` never prints values. The existing hook rule denying subagents read access to
+  - Logs: `evisay` never prints values. The existing hook rule denying subagents read access to
     `secrets.yml` stays.
 
 ## 11. Databases, backup, restore, merge (Phases 5–6)
 
 ### 11.1 Switching
 
-- `assay db status`: mode (local/remote), redacted URL, server version, schema version, and project
+- `evisay db status`: mode (local/remote), redacted URL, server version, schema version, and project
   count. Shown in the UI top bar and the session-start status line.
-- `assay db use local|remote --url …`:
+- `evisay db use local|remote --url …`:
   - validates (connect, version ≥ supported, migrations applicable, can create a temp table)
   - **does not** move data
-  - remembers the previous setting as `database_previous` for `assay db use previous`
+  - remembers the previous setting as `database_previous` for `evisay db use previous`
 - Connection failures already raise `Unavailable` with a hint. Keep that, and never fall back silently
   to the other database.
 - **Evidence in remote mode.** Evidence files move to a content-addressed `evidence_blobs` table in the
@@ -493,16 +493,16 @@ Rules:
   keeps files on disk and writes the blob row too, so a backup and a later switch need no special
   case. This replaces the absolute-path dependency in §2.7.
 
-### 11.2 Assay bundle (backup / restore)
+### 11.2 Evisay bundle (backup / restore)
 
-- `assay backup [--project KEY|--all] --out file.assay` writes a zip:
+- `evisay backup [--project KEY|--all] --out file.evisay` writes a zip:
   - `manifest.json`: format version, schema version, source DB uid, projects with `uid`, row counts,
     and a sha256 of each part
   - one JSON Lines file per table, rows by UUID
   - `blobs/` for evidence
 - **Never included:** `secrets.yml`, provider values, browser state, `config.yml`. The secrets pass
   (§10) runs over every text field and fails the backup on a hit.
-- `assay restore file.assay [--dry-run]`:
+- `evisay restore file.evisay [--dry-run]`:
   1. Checks schema compatibility. The bundle's schema version must be ≤ the target's after migrating;
      older bundles are upgraded through per-version transforms. A newer bundle is refused.
   2. Checks whether the target is empty for those projects (by `projects.uid` and key).
@@ -514,7 +514,7 @@ Rules:
 
 ### 11.3 Non-destructive merge (Phase 6, later)
 
-`assay import file.assay --into-project KEY [--dry-run]`.
+`evisay import file.evisay --into-project KEY [--dry-run]`.
 
 **Identity.**
 - Rows match by UUID first. The same UUID with different content is a conflict for mutable rows
@@ -567,8 +567,8 @@ suite uses a real `pgserver` today, and stays that way.
   - `session init` compatibility
 
 - Added during implementation (user request): past PR checks become closed `pr` sessions (migration
-  0017, subject `owner/name#n`, also used for new PR checks); `assay evidence sweep` lists files in
-  `~/.assay/tmp/<run_id>/` never attached to their run (read-only; raw network captures flagged).
+  0017, subject `owner/name#n`, also used for new PR checks); `evisay evidence sweep` lists files in
+  `~/.evisay/tmp/<run_id>/` never attached to their run (read-only; raw network captures flagged).
   Session keys are `{PROJECT}-W{n}` (`-S` is taken by test sets); `execution` is a subject kind.
 
 **Phase 2: Step results, evidence by step, secrets.**
@@ -610,17 +610,17 @@ suite uses a real `pgserver` today, and stays that way.
   a list of bugs by hand, by giving a tracker link or key per bug. Typical case: a passed run that
   found a smaller, non-blocking issue.
   - The verdict does not change: a `pass` stays `pass`. The link is a note, not a failure.
-  - Each link resolves to an existing Assay bug (same tracker key) or creates a filed-bug record from
+  - Each link resolves to an existing Evisay bug (same tracker key) or creates a filed-bug record from
     the link (summary optional, fetched from the tracker when reachable). It goes into `bug_runs`,
     optionally with the run step (`#step`).
-  - CLI: `assay run bugs <run> add <link-or-key>... [--step n] [--note …]`, `… remove <key>`, and
+  - CLI: `evisay run bugs <run> add <link-or-key>... [--step n] [--note …]`, `… remove <key>`, and
     `… list`. UI: on the run page, a "Linked bugs" list with add (paste one or several links) and
     remove; the main session or the UI user only, never a subagent.
   - The run page and the execution view show the linked bugs, and so do the bug's runs.
   - Test: link two bugs to a passed run, check the verdict is unchanged and both bugs list the run;
     adding the same link again is a no-op; a malformed link is refused.
 
-- PR comment drafts left in `~/.assay/tmp/pr-check-<owner>-<name>-<n>-*` become `pr_check` artifacts
+- PR comment drafts left in `~/.evisay/tmp/pr-check-<owner>-<name>-<n>-*` become `pr_check` artifacts
   of their backfilled PR session, marked "draft (posting not recorded)"; files whose names don't
   identify the pull request are listed for the user to assign or skip.
 
@@ -672,9 +672,9 @@ suite uses a real `pgserver` today, and stays that way.
 | Hook mis-binding under parallel agents | Bind only by `agent_type` + explicit `--agent-run`. Never fall back to "any running". Unknown → `subagent-unknown` (strictest). |
 | Agents can no longer cite their own analysis | Intended. The analyst cites the story snapshot and answers instead. Existing citations to analysis sources remain valid (the sources are not deleted). |
 | "Current knowledge" changes meaning (latest confirmed beats latest) | One-time note in the Knowledge tab. Tests assert both old and new queries on fixtures. |
-| Evidence blobs grow the DB | Same size limit as today. Content-addressed, so deduplicated. `assay db status` reports the size. |
+| Evidence blobs grow the DB | Same size limit as today. Content-addressed, so deduplicated. `evisay db status` reports the size. |
 | Long migrations on large local DBs | Backfills in batches inside the migration. Tested on a generated DB with 50k runs. |
-| Page HTML leaking data | Redaction in Assay, CSP sandbox on view, never exported, covered by fixture tests. |
+| Page HTML leaking data | Redaction in Evisay, CSP sandbox on view, never exported, covered by fixture tests. |
 
 ## 14. Calls made by the designer (check these)
 

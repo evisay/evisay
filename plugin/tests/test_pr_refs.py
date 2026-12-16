@@ -1,8 +1,8 @@
 """Canonical PR refs in GitHub (owner/name#n) and GitLab-style (group/sub/project!n) forms, and subject-kind lookups."""
 from datetime import datetime, timedelta, timezone
 
-from assay import ci, pr_drafts
-from assay.service.artifacts import PR_REF_RE
+from evisay import ci, pr_drafts
+from evisay.service.artifacts import PR_REF_RE
 
 
 def test_pr_ref_re_accepts_github_and_bang_forms():
@@ -36,12 +36,12 @@ def test_gate_status_filters_by_subject_kind(svc, project):
 def test_connector_tracker_write_gate_ignores_pr_sessions(svc, project):
     import pytest
 
-    from assay import connectors
-    from assay.errors import NotApproved
+    from evisay import connectors
+    from evisay.errors import NotApproved
 
     pr = svc.open_session("ACME", "ACME-12", "pr", "pr", subject_kind="pr")
     svc.approve_gate(pr.key, "tracker_write")  # approved on the PR session: that is not a story approval
-    with pytest.raises(NotApproved, match="assay gate approve ACME-12 tracker_write"):
+    with pytest.raises(NotApproved, match="evisay gate approve ACME-12 tracker_write"):
         connectors._require_gate(svc, "ACME-12", "ACME")
     story = svc.open_session("ACME", "ACME-12", "A", "analysis")
     svc.approve_gate(story.key, "tracker_write")

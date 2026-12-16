@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from assay import apps
+from evisay import apps
 
 
 @pytest.fixture(autouse=True)
@@ -111,7 +111,7 @@ def test_default_app_cannot_be_removed(run_cli, svc):
 
 
 def test_app_named_only_in_an_older_version_is_in_use(run_cli, svc, tmp_path):
-    from assay.models import Step
+    from evisay.models import Step
     run_cli("app", "add", "client", "--kind", "desktop", "--base-version", ver(svc))
     t = svc.draft_test("ACME", "Share", "", [Step("Share", "Shared", app="client")], story_ref="ACME-1")
     svc.approve_test(t.key, 1)

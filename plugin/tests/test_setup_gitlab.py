@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from assay import plugin_config, trackers
+from evisay import plugin_config, trackers
 
 PLUGIN = Path(__file__).resolve().parents[1]
 ROOT = PLUGIN.parent
@@ -51,11 +51,11 @@ def test_tracker_repo_option_applies(svc):
     assert svc.get_project("ACME").settings["tracker"]["default_repo"] == "acme/notes"
 
 
-def test_version_is_bumped_to_0_15_0():
-    import assay
+def test_version_is_bumped_to_0_16_0():
+    import evisay
 
-    assert assay.__version__ == "0.15.0"
-    assert 'version = "0.15.0"' in (PLUGIN / "pyproject.toml").read_text()
+    assert evisay.__version__ == "0.16.0"
+    assert 'version = "0.16.0"' in (PLUGIN / "pyproject.toml").read_text()
 
 
 # --- the action input --------------------------------------------------------------------------------------------------
@@ -72,12 +72,12 @@ def test_action_input_tracker_repo_maps_to_the_plugin_option():
 # --- the setup check ---------------------------------------------------------------------------------------------------
 
 def test_setup_check_reports_missing_gitlab_token_and_default_repo(run_cli):
-    from assay import secrets
+    from evisay import secrets
 
     _gitlab_project(run_cli, "api")
     out = run_cli("setup", "check")
     assert out["tracker"] == "missing_token"
-    assert any("assay secret set gitlab" in h for h in out["hints"])
+    assert any("evisay secret set gitlab" in h for h in out["hints"])
     assert any(DEFAULT_REPO_NOTE in h for h in out["hints"])
     secrets.provider().set("gitlab", "t0ken")
     out = run_cli("setup", "check")
@@ -109,9 +109,9 @@ def test_setup_check_mcp_reports_the_gitlab_server(run_cli, monkeypatch):
 
 def test_setup_skill_has_the_gitlab_block():
     text = _skill("setup")
-    for needle in ("assay secret set gitlab", "/api/v4/mcp", "tracker.default_repo", "https://gitlab.com",
+    for needle in ("evisay secret set gitlab", "/api/v4/mcp", "tracker.default_repo", "https://gitlab.com",
                    "read_api", "tracker.repos", "tracker.group", "bugs.project", "bugs.labels",
-                   "assay integrations compare", "code.repos", "host: gitlab"):
+                   "evisay integrations compare", "code.repos", "host: gitlab"):
         assert needle in text, needle
     assert "or `gitlab` for GitLab, in their own terminal" in text
 

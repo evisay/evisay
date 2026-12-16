@@ -4,8 +4,8 @@ import json
 import httpx
 import pytest
 
-from assay import ci
-from assay.errors import Invalid
+from evisay import ci
+from evisay.errors import Invalid
 
 from test_ci_publish import MARKER, REPO, TOKEN, Fake, comment, pr_session, state  # noqa: F401
 from test_pr_post import DATA, HEAD, PostFake
@@ -16,7 +16,7 @@ PREVIOUS_TEXT = "✅ Ready with concerns — ACME-1\n\n1 finding · 0 open quest
 
 
 def previous_review(text=PREVIOUS_TEXT, sha=OLD_SHA, findings=FINDINGS):
-    return f"{text}\n{ci.encode_findings(sha, findings)}\n{MARKER}\n<sub>Assay reviewed {sha[:7]}</sub>"
+    return f"{text}\n{ci.encode_findings(sha, findings)}\n{MARKER}\n<sub>Evisay reviewed {sha[:7]}</sub>"
 
 
 def posted_body(fake):
@@ -31,10 +31,10 @@ def test_failed_rereview_keeps_the_previous_block_and_reviewed_line(svc, project
     body = posted_body(fake)
     assert ci.decode_findings(body) == {"v": 1, "sha": OLD_SHA, "findings": FINDINGS}
     assert ci.encode_findings(OLD_SHA, FINDINGS) in body  # re-embedded unchanged
-    assert body.endswith(f"\n{MARKER}\n<sub>Assay reviewed aaaaaaa</sub>")  # the previous reviewed line
-    failure = body.index("**Assay PR check could not complete:** Claude timed out")
+    assert body.endswith(f"\n{MARKER}\n<sub>Evisay reviewed aaaaaaa</sub>")  # the previous reviewed line
+    failure = body.index("**Evisay PR check could not complete:** Claude timed out")
     details = body.index("<details><summary>Previous review</summary>")
-    assert failure < details < body.index(PREVIOUS_TEXT) < body.index("</details>") < body.index("assay:findings")
+    assert failure < details < body.index(PREVIOUS_TEXT) < body.index("</details>") < body.index("evisay:findings")
 
 
 def test_failed_rereview_twice_does_not_nest_previous_reviews(svc, project, tmp_path):
@@ -58,7 +58,7 @@ def test_outdated_still_works_after_a_failed_rereview(svc, project, tmp_path):
     result = api.run()
     assert result["reviewed_sha"] == OLD_SHA and result["commits_since"] == 2
     assert api.writes("/comments/5")[0]["body"].endswith(
-        "<sub>Assay reviewed aaaaaaa · 2 new commits since — comment <code>/assay review</code> "
+        "<sub>Evisay reviewed aaaaaaa · 2 new commits since — comment <code>/evisay review</code> "
         "for a fresh review</sub>")
 
 
@@ -67,7 +67,7 @@ def test_failure_without_a_previous_review_is_unchanged(svc, project, tmp_path):
     ci.publish(svc, state(), TOKEN, tmp_path, failure="timed out", transport=httpx.MockTransport(fake))
     body = posted_body(fake)
     assert "Previous review" not in body and ci.decode_findings(body) is None
-    assert body.endswith(f"\n{MARKER}\n<sub>Assay reviewed abcdef1</sub>")
+    assert body.endswith(f"\n{MARKER}\n<sub>Evisay reviewed abcdef1</sub>")
 
 
 # I2: tolerant findings and questions.
@@ -103,8 +103,8 @@ def test_pr_post_refuses_when_another_identity_posted_the_review(svc, pr_session
     fake = IdentityFake([[comment(5, previous_review())]], login="alice")
     with pytest.raises(Invalid) as err:
         ci.post_pr(svc, TOKEN, REPO, 7, art.key, transport=httpx.MockTransport(fake))
-    assert err.value.message == ("This pull request's Assay review is posted by github-actions[bot]; comment "
-                                 "/assay review to re-review it there.")
+    assert err.value.message == ("This pull request's Evisay review is posted by github-actions[bot]; comment "
+                                 "/evisay review to re-review it there.")
     assert not fake.writes
 
 
@@ -140,7 +140,7 @@ def test_pr_post_uses_the_reviewed_head_sha_from_data(svc, pr_session):
     fake = PostFake()
     ci.post_pr(svc, TOKEN, REPO, 7, art.key, transport=httpx.MockTransport(fake))
     body = posted_body(fake)
-    assert ci.decode_findings(body)["sha"] == reviewed and body.endswith("<sub>Assay reviewed 1234567</sub>")
+    assert ci.decode_findings(body)["sha"] == reviewed and body.endswith("<sub>Evisay reviewed 1234567</sub>")
     status_writes = [w for w in fake.writes if "/statuses/" in w[1]]
     assert [w[1] for w in status_writes] == [f"/repos/{REPO}/statuses/{reviewed}"]
     assert not any(p.endswith("/pulls/7") for _, p, _ in fake.calls)
@@ -159,10 +159,10 @@ def test_pr_post_without_data_head_sha_uses_the_pull_head(svc, pr_session):
 def test_pr_post_on_a_laptop_explains_the_status_403(svc, pr_session, monkeypatch):
     art, _ = svc.save_artifact("ACME", session=pr_session.key, kind="pr_check", title="PR check o/app#7",
                                body_md="V.\n", data=DATA)
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     result = ci.post_pr(svc, TOKEN, REPO, 7, art.key, transport=httpx.MockTransport(PostFake(check_status=403)))
     assert result["verdict_check"] == "skipped: this token may not set commit statuses on the repository"
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     result = ci.post_pr(svc, TOKEN, REPO, 7, art.key, transport=httpx.MockTransport(PostFake(check_status=403)))
     assert result["verdict_check"] == "skipped: the workflow token lacks the statuses: write permission"
 
@@ -170,6 +170,6 @@ def test_pr_post_on_a_laptop_explains_the_status_403(svc, pr_session, monkeypatc
 def test_version_matches_pyproject():
     from pathlib import Path
 
-    import assay
+    import evisay
 
-    assert f'version = "{assay.__version__}"' in (Path(__file__).parents[1] / "pyproject.toml").read_text()
+    assert f'version = "{evisay.__version__}"' in (Path(__file__).parents[1] / "pyproject.toml").read_text()

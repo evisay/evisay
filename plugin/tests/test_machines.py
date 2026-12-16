@@ -1,6 +1,6 @@
 import pytest
 
-from assay import config
+from evisay import config
 
 
 @pytest.fixture(autouse=True)

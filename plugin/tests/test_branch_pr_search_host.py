@@ -4,8 +4,8 @@ import functools
 import httpx
 import pytest
 
-from assay import branches, code_hosts
-from assay.code_hosts import github as github_host
+from evisay import branches, code_hosts
+from evisay.code_hosts import github as github_host
 
 REPOS = {"web": {"remote": "acme/web"}}
 

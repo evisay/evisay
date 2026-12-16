@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "assay-qa"
-version = "0.15.0"
+name = "evisay"
+version = "0.16.0"
 description = "AI QA assistant: local-first knowledge, versioned tests and runs."
 requires-python = ">=3.11,<3.13"
 license = "FSL-1.1-ALv2"
@@ -20,13 +20,13 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [project.scripts]
-assay = "assay.cli:main"
+evisay = "evisay.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["assay*"]
+include = ["evisay*"]
 
 [tool.setuptools.package-data]
-assay = ["storage/migrations/*.sql", "templates/**/*.md", "templates/**/*.js", "policy/*.yml", "integrations/*.yml","_vendor/**/*", "ui/static/**/*"]
+evisay = ["storage/migrations/*.sql", "templates/**/*.md", "templates/**/*.js", "policy/*.yml", "integrations/*.yml","_vendor/**/*", "ui/static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

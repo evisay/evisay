@@ -57,7 +57,7 @@ def test_template_headline_and_tally():
     assert "3 of 7 criteria met · 5 defects (4 criteria not met, 1 other) · 7 tests missing" in tally
     assert "only the non-zero parts" in tally and "tested or not" in tally and "recomputes this line" in tally
     assert "all {N} criteria met · no findings" in _template()
-    assert "## Assay PR check:" not in _template()
+    assert "## Evisay PR check:" not in _template()
 
 
 def test_template_has_no_tables():
@@ -121,7 +121,7 @@ def test_template_full_review_holds_the_rest():
     for heading in DETAILS_LISTS:
         assert heading in details and heading not in visible, heading
     assert "met ones too" in details and "low ones too" in details
-    assert details.index("</details>") < details.index("<sub>Assay PR check · base {sha} · head {sha} · {date}</sub>")
+    assert details.index("</details>") < details.index("<sub>Evisay PR check · base {sha} · head {sha} · {date}</sub>")
 
 
 def test_template_questions_go_to_their_own_comment():
@@ -134,7 +134,7 @@ def test_skill_uses_the_template_and_has_no_inline_copy():
     tech = _skill("tech-analyst")
     assert "templates/pr-check.md" in tech
     assert "### Tests in this PR" not in tech
-    assert "## Assay PR check: {" not in tech
+    assert "## Evisay PR check: {" not in tech
 
 
 def test_pr_mode_defines_id_prefixes():
@@ -156,7 +156,7 @@ def test_pr_mode_statuses():
 def test_pr_mode_trust_rule():
     pr = _pr_mode()
     assert "`, trusted)`" in pr and "`untrusted)` is not trusted" in pr
-    assert "assay pr discussion --repo <owner/name> --pr <n> --out" in pr
+    assert "evisay pr discussion --repo <owner/name> --pr <n> --out" in pr
     assert "--param discussion=" in pr
     assert "fenced" in pr
     assert "contradicts the code or the story" in pr
@@ -166,7 +166,7 @@ def test_pr_mode_ac_out_of_scope_needs_cited_decision():
     pr = _pr_mode()
     rule = pr.split("`moved out of scope by discussion`", 1)[1][:600]
     assert "AC" in rule and "cited decision" in rule
-    assert "assay story fetch" in rule
+    assert "evisay story fetch" in rule
 
 
 def test_pr_mode_data_has_findings_and_open_questions():
@@ -179,7 +179,7 @@ def test_pr_mode_data_has_findings_and_open_questions():
 
 
 def test_pr_mode_data_saves_the_reviewed_head_sha():
-    # `assay pr post` posts against the commit the review analysed, not a head that moved since
+    # `evisay pr post` posts against the commit the review analysed, not a head that moved since
     pr = _pr_mode()
     assert '"head_sha": "<the head SHA you reviewed>"' in pr
     assert "`head_sha`: the full head SHA" in pr
@@ -208,8 +208,8 @@ def test_previous_review_is_data_and_fixed_covers_removed_criteria():
 
 def test_orchestrator_posts_with_pr_post():
     orch = _skill("orchestrator")
-    assert "assay pr post --repo <owner/name> --pr <n> --artifact <KEY>" in orch
+    assert "evisay pr post --repo <owner/name> --pr <n> --artifact <KEY>" in orch
     assert "gh pr comment" not in orch
     assert "explicit yes" in orch
     assert "data.questions" in orch
-    assert "assay artifact save --artifact <KEY> --file <new> --data '<version v's data, unchanged>'" in orch
+    assert "evisay artifact save --artifact <KEY> --file <new> --data '<version v's data, unchanged>'" in orch

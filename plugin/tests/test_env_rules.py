@@ -1,7 +1,7 @@
 import pytest
 
-from assay import env_rules
-from assay.errors import Invalid
+from evisay import env_rules
+from evisay.errors import Invalid
 
 
 def r(id, when="before", **kw):

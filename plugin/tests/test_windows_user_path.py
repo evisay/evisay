@@ -1,10 +1,10 @@
-"""Windows: the folder of assay.cmd goes on the user's Path by itself (HKCU\\Environment, as installers do), so `assay`
+"""Windows: the folder of evisay.cmd goes on the user's Path by itself (HKCU\\Environment, as installers do), so `evisay`
 works in a new PowerShell or cmd window with nothing to set by hand."""
 import sys
 
 import pytest
 
-from assay import launcher
+from evisay import launcher
 
 REG_SZ, REG_EXPAND_SZ = 1, 2
 
@@ -76,12 +76,12 @@ def test_a_failed_write_never_raises(registry):
 
 @pytest.fixture
 def win_plugin(tmp_path, monkeypatch):
-    root = tmp_path / "cache" / "assay" / "assay" / "abc"
+    root = tmp_path / "cache" / "evisay" / "evisay" / "abc"
     (root / "bin").mkdir(parents=True)
-    (root / "bin" / "assay.cmd").write_bytes(b"@echo off\r\n")
-    (root / "bin" / "assay").write_text("#!/bin/sh\n")
-    monkeypatch.setenv("ASSAY_LAUNCHER_DIR", str(tmp_path / "local-bin"))
-    monkeypatch.delenv("ASSAY_CI", raising=False)
+    (root / "bin" / "evisay.cmd").write_bytes(b"@echo off\r\n")
+    (root / "bin" / "evisay").write_text("#!/bin/sh\n")
+    monkeypatch.setenv("EVISAY_LAUNCHER_DIR", str(tmp_path / "local-bin"))
+    monkeypatch.delenv("EVISAY_CI", raising=False)
     return root
 
 
@@ -99,10 +99,10 @@ def test_refresh_elsewhere_never_touches_it(registry, win_plugin):
     assert registry["writes"] == []
 
 
-def test_a_foreign_assay_cmd_is_not_put_on_the_path(registry, win_plugin, tmp_path):
+def test_a_foreign_evisay_cmd_is_not_put_on_the_path(registry, win_plugin, tmp_path):
     registry["value"] = ("C:\\Tools", REG_EXPAND_SZ)
     (tmp_path / "local-bin").mkdir()
-    (tmp_path / "local-bin" / "assay.cmd").write_text("@echo off\r\necho mine\r\n")
+    (tmp_path / "local-bin" / "evisay.cmd").write_text("@echo off\r\necho mine\r\n")
     assert "user_path" not in launcher.refresh(win_plugin, platform="win32")
 
 

@@ -1,4 +1,4 @@
-"""assay restore: verify the bundle, guard the schema and the target, restore in one transaction, verify, roll back."""
+"""evisay restore: verify the bundle, guard the schema and the target, restore in one transaction, verify, roll back."""
 from __future__ import annotations
 
 import hashlib
@@ -9,15 +9,15 @@ import zipfile
 import psycopg
 import pytest
 
-from assay import paths
-from assay.bundle.backup import backup
-from assay.bundle.restore import restore
-from assay.errors import QAError
-from assay.storage import blobs, registry
-from assay.storage.db import Database
+from evisay import paths
+from evisay.bundle.backup import backup
+from evisay.bundle.restore import restore
+from evisay.errors import QAError
+from evisay.storage import blobs, registry
+from evisay.storage.db import Database
 from test_phase5_e2e import PNG_A, _other_database
 
-_B = "assay_restore_b"
+_B = "evisay_restore_b"
 
 
 @pytest.fixture(scope="module")
@@ -33,7 +33,7 @@ def db_b_uri(pg_uri):
 
 @pytest.fixture
 def svc_b(db_b_uri):
-    from assay.service import Service
+    from evisay.service import Service
 
     database = Database.open({"database_url": db_b_uri})
     with database.connect() as conn:
@@ -91,7 +91,7 @@ def _seed_acme(svc, db, tmp_path):
 
 def _bundle(svc, db, tmp_path):
     ev = _seed_acme(svc, db, tmp_path)
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     manifest = backup(svc, out, ["ACME"], False)
     return out, manifest, ev
 
@@ -188,16 +188,16 @@ def test_replace_project_leaves_other_projects(svc, db, svc_b, tmp_path):
 
 def test_restore_refuses_newer_bundle(svc, db, svc_b, tmp_path):
     out, manifest, _ = _bundle(svc, db, tmp_path)
-    newer = _rewrite(out, tmp_path / "newer.assay",
+    newer = _rewrite(out, tmp_path / "newer.evisay",
                      manifest=lambda d: d.update(schema_version=manifest["schema_version"] + 1))
-    with pytest.raises(QAError, match="newer Assay"):
+    with pytest.raises(QAError, match="newer Evisay"):
         restore(svc_b, newer)
     assert _counts(svc_b.db, "ACME")["projects"] == 0
 
 
 def test_restore_refuses_tampered_parts(svc, db, svc_b, tmp_path):
     out, _, _ = _bundle(svc, db, tmp_path)
-    bad = tmp_path / "bad.assay"
+    bad = tmp_path / "bad.evisay"
     with zipfile.ZipFile(out) as zin, zipfile.ZipFile(bad, "w") as zout:
         for info in zin.infolist():
             data = zin.read(info.filename)
@@ -214,7 +214,7 @@ def test_restore_rolls_back_on_hash_mismatch(svc, db, svc_b, tmp_path):
     def tamper(name, data):
         return data[:-1] + bytes([data[-1] ^ 1]) if name.startswith("blobs/") else data
 
-    bad = _rewrite(out, tmp_path / "bad.assay", member=tamper)
+    bad = _rewrite(out, tmp_path / "bad.evisay", member=tamper)
     with pytest.raises(QAError):
         restore(svc_b, bad)
     assert _counts(svc_b.db, "ACME")["projects"] == 0
@@ -232,7 +232,7 @@ def test_restore_refuses_bad_evidence_sha(svc, db, svc_b, tmp_path):
         rows[0]["sha256"] = "../../etc/passwd"
         return b"".join(json.dumps(r).encode() + b"\n" for r in rows)
 
-    bad = _rewrite(out, tmp_path / "bad.assay", member=bad_sha)
+    bad = _rewrite(out, tmp_path / "bad.evisay", member=bad_sha)
     with pytest.raises(QAError, match="sha256"):
         restore(svc_b, bad)
     assert _counts(svc_b.db, "ACME")["projects"] == 0
@@ -249,7 +249,7 @@ def test_restore_refuses_unknown_column(svc, db, svc_b, tmp_path):
         return b"".join(json.dumps(r).encode() + b"\n" for r in rows)
 
     with pytest.raises(QAError, match="evil"):
-        restore(svc_b, _rewrite(out, tmp_path / "bad.assay", member=extra))
+        restore(svc_b, _rewrite(out, tmp_path / "bad.evisay", member=extra))
     assert _counts(svc_b.db, "ACME")["projects"] == 0
 
 
@@ -268,7 +268,7 @@ def test_restore_never_writes_into_another_project(svc, db, svc_b, tmp_path):
         return b"".join(json.dumps(r).encode() + b"\n" for r in rows)
 
     with pytest.raises(QAError):
-        restore(svc_b, _rewrite(out, tmp_path / "bad.assay", member=move))
+        restore(svc_b, _rewrite(out, tmp_path / "bad.evisay", member=move))
     assert _counts(svc_b.db, "OTHER") == other_before
     assert _counts(svc_b.db, "ACME")["projects"] == 0
 
@@ -282,7 +282,7 @@ def test_users_matched_by_name_or_created(svc, db, svc_b, tmp_path):
     with db.connect() as conn:
         conn.execute("update questions set author_id = %s where id = %s", (alice, q.id))
     svc.open_question("ACME", "and this?")  # by tester
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     backup(svc, out, ["ACME"], False)
     tester_b = svc_b.actor.id
     assert tester_b != svc.actor.id
@@ -331,7 +331,7 @@ def test_restore_cli(svc, db, run_cli, tmp_path):
 
 def test_final_verification_catches_corrupt_stored_blob(svc, db, svc_b, tmp_path, monkeypatch):
     """Bytes that went in wrong (whatever the cause) are caught by the recomputed hash, and nothing stays."""
-    from assay.bundle import restore as restore_mod
+    from evisay.bundle import restore as restore_mod
 
     out, _, _ = _bundle(svc, db, tmp_path)
     before = _all_counts(svc_b.db)
@@ -349,7 +349,7 @@ def test_final_verification_catches_corrupt_stored_blob(svc, db, svc_b, tmp_path
 def test_count_mismatch_rolls_back(svc, db, svc_b, tmp_path):
     out, manifest, _ = _bundle(svc, db, tmp_path)
     before = _all_counts(svc_b.db)
-    bad = _rewrite(out, tmp_path / "bad.assay",
+    bad = _rewrite(out, tmp_path / "bad.evisay",
                    manifest=lambda d: d["counts"].update(questions=d["counts"]["questions"] + 1))
     with pytest.raises(QAError, match="verification failed.*questions"):
         restore(svc_b, bad)
@@ -358,7 +358,7 @@ def test_count_mismatch_rolls_back(svc, db, svc_b, tmp_path):
 
 def test_self_references_inserted_parents_first(svc, db, svc_b, tmp_path, monkeypatch):
     """One row per statement: an execution whose id sorts first but points at a later one still goes in."""
-    from assay.bundle import restore as restore_mod
+    from evisay.bundle import restore as restore_mod
 
     svc.create_project("ACME", "Acme", {})
     pid = _pids(db, "ACME")[0]
@@ -368,7 +368,7 @@ def test_self_references_inserted_parents_first(svc, db, svc_b, tmp_path, monkey
         conn.execute("insert into executions (id, project_id, key, seq, title, environment, created_by, "
                      "parent_execution_id) values ('00000000-0000-0000-0000-000000000001', %s, 'ACME-E1', 1, 'c', "
                      "'qa', %s, 'ffffffff-0000-0000-0000-000000000000')", (pid, svc.actor.id))
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     backup(svc, out, ["ACME"], False)
     monkeypatch.setattr(restore_mod, "BATCH", 1)
     restore(svc_b, out)
@@ -376,7 +376,7 @@ def test_self_references_inserted_parents_first(svc, db, svc_b, tmp_path, monkey
 
 
 def test_transform_applied_in_order(monkeypatch):
-    from assay.bundle import transforms
+    from evisay.bundle import transforms
 
     monkeypatch.setitem(transforms.TRANSFORMS, 30, lambda t, r: {("renamed" if k == "old" else k): v
                                                                  for k, v in r.items()})
@@ -389,8 +389,8 @@ def test_transform_applied_in_order(monkeypatch):
 
 
 def test_every_new_migration_has_a_transform_decision():
-    from assay.bundle import transforms
-    from assay.storage import migrate
+    from evisay.bundle import transforms
+    from evisay.storage import migrate
 
     undecided = [n for n, _, _ in migrate._migrations() if n > transforms.MIN_BUNDLE_SCHEMA
                  and n not in transforms.TRANSFORMS and n not in transforms.NO_TRANSFORM_NEEDED]
@@ -405,17 +405,17 @@ def test_restore_refuses_bad_blob_part_name(svc, db, svc_b, tmp_path):
         sha = next(n for n in doc["parts"] if n.startswith("blobs/"))
         doc["parts"]["blobs/../x"] = doc["parts"].pop(sha)
 
-    bad = _rewrite(out, tmp_path / "bad.assay", manifest=rename)
+    bad = _rewrite(out, tmp_path / "bad.evisay", manifest=rename)
     with pytest.raises(QAError):
         restore(svc_b, bad)
     assert _counts(svc_b.db, "ACME")["projects"] == 0
 
 
 def test_restore_uses_transforms(svc, db, svc_b, tmp_path, monkeypatch):
-    from assay.bundle import restore as restore_mod, transforms
+    from evisay.bundle import restore as restore_mod, transforms
 
     out, _, _ = _bundle(svc, db, tmp_path)
-    old = _rewrite(out, tmp_path / "old.assay", manifest=lambda d: d.update(schema_version=30))
+    old = _rewrite(out, tmp_path / "old.evisay", manifest=lambda d: d.update(schema_version=30))
     monkeypatch.setattr(restore_mod, "_schema_version", lambda conn: 31)
     monkeypatch.setitem(transforms.TRANSFORMS, 30,
                         lambda t, r: {**r, "probe": "filled"} if t == "questions" else r)
@@ -434,8 +434,8 @@ def test_restore_uses_transforms(svc, db, svc_b, tmp_path, monkeypatch):
 
 def test_pre_bundle_schema_refused(svc, db, svc_b, tmp_path):
     out, _, _ = _bundle(svc, db, tmp_path)
-    old = _rewrite(out, tmp_path / "old.assay", manifest=lambda d: d.update(schema_version=29))
-    with pytest.raises(QAError, match=r"schema \(29\) predates bundles; back it up again with this Assay"):
+    old = _rewrite(out, tmp_path / "old.evisay", manifest=lambda d: d.update(schema_version=29))
+    with pytest.raises(QAError, match=r"schema \(29\) predates bundles; back it up again with this Evisay"):
         restore(svc_b, old)
     assert _counts(svc_b.db, "ACME")["projects"] == 0
 
@@ -448,7 +448,7 @@ def _cross_project_ref(svc, db):
     svc.create_project("ACME", "Acme", {})
     svc.create_project("OTHER", "Other", {})
     q = svc.open_question("ACME", "what is shared?")
-    from assay.models import Step
+    from evisay.models import Step
     t = svc.draft_test("OTHER", "Other test", "", [Step("a", "b")])
     with db.connect() as conn:
         conn.execute("insert into refs (project_id, from_kind, from_id, rel, to_kind, to_id, created_by) "
@@ -459,7 +459,7 @@ def _cross_project_ref(svc, db):
 
 def test_restore_reports_what_the_bundle_left_out(svc, db, svc_b, tmp_path):
     _cross_project_ref(svc, db)
-    out = tmp_path / "acme.assay"
+    out = tmp_path / "acme.evisay"
     manifest = backup(svc, out, ["ACME"], False)
     assert manifest["omitted_refs"] == {"relates_to": 1}
     dry = restore(svc_b, out, dry_run=True)
@@ -470,11 +470,11 @@ def test_restore_reports_what_the_bundle_left_out(svc, db, svc_b, tmp_path):
 
 def test_restore_reports_missing_blobs_and_omitted_rows(svc, db, svc_b, tmp_path):
     out, _, _ = _bundle(svc, db, tmp_path)
-    bad = _rewrite(out, tmp_path / "m.assay", manifest=lambda d: (d["blobs"].update(missing=2),
+    bad = _rewrite(out, tmp_path / "m.evisay", manifest=lambda d: (d["blobs"].update(missing=2),
                                                                   d.update(omitted_rows={"test_set_members": 3})))
     result = restore(svc_b, bad, dry_run=True)
     assert result["blobs_missing"] == 2 and result["omitted_rows"] == {"test_set_members": 3}
-    worse = _rewrite(out, tmp_path / "w.assay", manifest=lambda d: d.update(omitted_refs=["nope"]))
+    worse = _rewrite(out, tmp_path / "w.evisay", manifest=lambda d: d.update(omitted_refs=["nope"]))
     with pytest.raises(QAError, match="omitted_refs"):
         restore(svc_b, worse, dry_run=True)
 
@@ -498,7 +498,7 @@ def test_replace_confirm_names_the_target_key(svc, db, svc_b, tmp_path):
 
 def test_restore_ignores_concurrent_commits_in_other_projects(svc, db, svc_b, tmp_path, monkeypatch):
     """REPEATABLE READ: a commit in another project while the restore runs does not trip the unchanged check."""
-    from assay.bundle import restore as restore_mod
+    from evisay.bundle import restore as restore_mod
 
     out, _, _ = _bundle(svc, db, tmp_path)
     svc_b.create_project("OTHER", "Other", {})
@@ -520,7 +520,7 @@ def test_restore_ignores_concurrent_commits_in_other_projects(svc, db, svc_b, tm
 
 
 def test_other_projects_refusal_mentions_concurrent_activity(svc, db, svc_b, tmp_path, monkeypatch):
-    from assay.bundle import restore as restore_mod
+    from evisay.bundle import restore as restore_mod
 
     out, _, _ = _bundle(svc, db, tmp_path)
     svc_b.create_project("OTHER", "Other", {})
@@ -543,7 +543,7 @@ def test_malformed_bundles_are_invalid_and_rolled_back(svc, db, svc_b, tmp_path)
     out, _, _ = _bundle(svc, db, tmp_path)
     before = _all_counts(svc_b.db)
     # a non-dict parts entry
-    bad = _rewrite(out, tmp_path / "p.assay", manifest=lambda d: d["parts"].update({"tables/questions.jsonl": 5}))
+    bad = _rewrite(out, tmp_path / "p.evisay", manifest=lambda d: d["parts"].update({"tables/questions.jsonl": 5}))
     with pytest.raises(QAError, match="bundle is malformed"):
         restore(svc_b, bad)
     # a self-reference value that is not hashable
@@ -554,11 +554,11 @@ def test_malformed_bundles_are_invalid_and_rolled_back(svc, db, svc_b, tmp_path)
         rows[0]["parent_execution_id"] = ["x"]
         return b"".join(json.dumps(r).encode() + b"\n" for r in rows)
 
-    bad = _rewrite(out, tmp_path / "s.assay", member=corrupt)
+    bad = _rewrite(out, tmp_path / "s.evisay", member=corrupt)
     with pytest.raises(QAError, match="bundle is malformed"):
         restore(svc_b, bad)
     # a JSON line that does not decode, found mid-restore
-    bad = _rewrite(out, tmp_path / "j.assay",
+    bad = _rewrite(out, tmp_path / "j.evisay",
                    member=lambda n, d: d + b"{not json\n" if n == "tables/questions.jsonl" else d,
                    manifest=lambda d: d["counts"].update(questions=d["counts"]["questions"] + 1))
     with pytest.raises(QAError, match="bundle is malformed"):
@@ -599,11 +599,11 @@ def test_row_content_round_trip(svc, db, svc_b, tmp_path):
 
 
 def test_transform_can_rename_table(svc, db, svc_b, tmp_path, monkeypatch):
-    """A transform may rename a table: the manifest's names are mapped before they are compared with this Assay's."""
-    from assay.bundle import transforms
+    """A transform may rename a table: the manifest's names are mapped before they are compared with this Evisay's."""
+    from evisay.bundle import transforms
 
     out, _, _ = _bundle(svc, db, tmp_path)
-    old = tmp_path / "old.assay"
+    old = tmp_path / "old.evisay"
     with zipfile.ZipFile(out) as zin, zipfile.ZipFile(old, "w", zipfile.ZIP_DEFLATED) as zout:
         doc = json.loads(zin.read("manifest.json"))
         for info in zin.infolist():
@@ -623,8 +623,8 @@ def test_transform_can_rename_table(svc, db, svc_b, tmp_path, monkeypatch):
 
 
 def test_rename_onto_a_name_already_in_the_manifest_is_refused():
-    from assay.bundle.restore import _renamed_manifest
-    from assay.errors import Invalid
+    from evisay.bundle.restore import _renamed_manifest
+    from evisay.errors import Invalid
 
     m = {"counts": {"old_name": 1, "tests": 2}, "parts": {"tables/old_name.jsonl": "x", "tables/tests.jsonl": "y"}}
     with pytest.raises(Invalid, match="old_name.*tests"):

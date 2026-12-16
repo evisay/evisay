@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from assay import agent_bindings, config, hooks, integrations, plugin_config
-from assay.errors import Unavailable
-from assay.trackers import active
+from evisay import agent_bindings, config, hooks, integrations, plugin_config
+from evisay.errors import Unavailable
+from evisay.trackers import active
 
 REAL_MCP_SERVERS = plugin_config._mcp_servers  # conftest hides this machine's servers from every test
 POLICY = hooks.load_policy()
@@ -40,7 +40,7 @@ def test_azure_mcp_update_needs_gate(azure, svc, project):
     svc.open_session("ACME", "4521", "A", "analysis")
     call = mcp("wit_work_item_write", action="update", id=4521, updates=[{"path": "/fields/System.State"}])
     d = decide(call, svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     svc.approve_gate("4521", "tracker_write")
     assert decide(call, svc).allow
 
@@ -60,7 +60,7 @@ def test_azure_mcp_create_main_ok_subagent_denied(azure, svc, project):
 def test_every_key_in_a_call_is_gated(azure, svc, project):
     svc.open_session("ACME", "4521", "A", "analysis")
     d = decide(mcp("wit_work_item_link_write", updates=[{"id": 1, "linkToId": 4521, "type": "related"}]), svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     d = decide(mcp("wit_work_item_write", action="update", batchUpdates=[{"id": "#1"}, {"id": "4521"}]), svc)
     assert not d.allow and "4521" in d.message
 
@@ -71,7 +71,7 @@ def test_reads_pass_including_read_actions(azure, svc, project):
     assert decide(mcp("wit_backlog", action="list", team="T")).allow
     assert decide({**mcp("wit_work_item", id=4521), **SUB}).allow
     d = decide(mcp("wit_backlog", action="reorder", ids=[4521]), svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     d = decide({**mcp("wit_backlog", action="reorder", ids=[4521]), **SUB})
     assert not d.allow and LABEL_DENY in d.message
 
@@ -87,7 +87,7 @@ def test_pr_create_with_work_items_is_gated(azure, svc, project):
     svc.open_session("ACME", "4521", "A", "analysis")
     call = mcp("repo_pull_request_write", action="create", repositoryId="r", workItems="4521 77")
     d = decide(call, svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     svc.approve_gate("4521", "tracker_write")
     assert decide(call, svc).allow
 
@@ -97,7 +97,7 @@ def test_a_float_id_is_gated_like_an_int(azure, svc, project):
     for call in (mcp("wit_work_item_write", action="update", id=4521.0),
                  mcp("wit_backlog", action="reorder", ids=[4521.0])):
         d = decide(call, svc)
-        assert not d.allow and "assay gate approve 4521 tracker_write" in d.message, call
+        assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message, call
 
 
 @pytest.mark.parametrize("value", [4521.5, "abc", {"x": 1}, True, [[4521]]])
@@ -105,14 +105,14 @@ def test_an_unreadable_id_is_denied_in_main(azure, value):
     d = decide(mcp("wit_work_item_write", action="update", id=value), unavailable=True)
     assert not d.allow
     assert ("could not read the work item id in mcp__azure-devops__wit_work_item_write; ask the user to approve "
-            "with assay gate approve <KEY> tracker_write after naming the work item") in d.message
+            "with evisay gate approve <KEY> tracker_write after naming the work item") in d.message
 
 
 def test_add_child_is_a_gated_write_on_the_parent(azure, svc, project):
     svc.open_session("ACME", "4521", "A", "analysis")
     call = mcp("wit_work_item_write", action="add_child", parentId=4521, title="child")
     d = decide(call, svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     d = decide({**call, **SUB})
     assert not d.allow and LABEL_DENY in d.message
     svc.approve_gate("4521", "tracker_write")
@@ -166,7 +166,7 @@ def test_a_renamed_id_argument_on_a_mapped_tool_is_still_gated(azure, svc, proje
     assert found["keys"] == ["4521"]
     svc.open_session("ACME", "4521", "A", "analysis")
     d = decide(mcp("wit_work_item_comment_write", workItemIdentifier=4521, comment="hi"), svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     # a value at the key_args path that is not a key still fails closed
     bad = integrations.tracker_classify(SERVER + "wit_work_item_comment_write", {"workItemId": "abc"}, "azure")
     assert bad.get("unreadable") is True
@@ -186,7 +186,7 @@ def test_a_create_that_names_a_work_item_is_a_write_on_it(azure, svc, project):
     svc.open_session("ACME", "4521", "A", "analysis")
     call = mcp("wit_work_item_write", action="create", project="P", workItemType="Task", parentId=4521)
     d = decide(call, svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
 
 
 def test_microsofts_server_under_any_name_is_recognised_by_its_args(azure, svc, project, tmp_path, monkeypatch):
@@ -204,7 +204,7 @@ def test_microsofts_server_under_any_name_is_recognised_by_its_args(azure, svc, 
     assert found == {"kind": "write", "keys": ["4521"], "server": "azure-devops-mcp"}
     svc.open_session("ACME", "4521", "A", "analysis")
     d = decide(call, svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     d = decide({**call, **SUB})
     assert not d.allow and LABEL_DENY in d.message
     assert decide({"tool_name": "mcp__ado__wit_work_item", "tool_input": {"id": 4521}}, svc).allow
@@ -254,7 +254,7 @@ def test_unreadable_catalog_makes_a_tracker_named_server_a_write(azure, monkeypa
 
 def test_database_down_blocks_azure_writes(azure):
     d = decide(mcp("wit_work_item_write", action="update", id=4521), unavailable=True)
-    assert not d.allow and "Run /assay:setup" in d.message
+    assert not d.allow and "Run /evisay:setup" in d.message
     assert decide(mcp("wit_work_item", id=4521), unavailable=True).allow
     assert decide(mcp("wit_work_item_write", action="create"), unavailable=True).allow
     assert decide({"tool_name": "mcp__playwright__browser_click", "tool_input": {}}, unavailable=True).allow
@@ -263,7 +263,7 @@ def test_database_down_blocks_azure_writes(azure):
 def test_without_a_cache_a_database_down_refuses_azure_servers_only(azure):
     active._cache_file().unlink()
     d = decide(mcp("wit_work_item", id=4521), unavailable=True)
-    assert not d.allow and "Run /assay:setup" in d.message
+    assert not d.allow and "Run /evisay:setup" in d.message
     assert decide({"tool_name": "mcp__playwright__browser_click", "tool_input": {}}, unavailable=True).allow
     assert decide({"tool_name": "mcp__atlassian__getJiraIssue", "tool_input": {}}, unavailable=True).allow
 
@@ -275,7 +275,7 @@ def test_without_a_cache_the_tracker_is_read_from_the_database(qa_home, svc, pro
     assert active.entry("ACME") is None
     svc.open_session("ACME", "4521", "A", "analysis")
     d = decide(mcp("wit_work_item_write", action="update", id=4521), svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     assert active.tracker_type("ACME") == "azure"
 
 
@@ -355,7 +355,7 @@ def test_jira_project_unchanged(qa_home, svc, project, monkeypatch, tracker):
     monkeypatch.setattr(integrations, "mapped_tracker_types", lambda: [])
     without = [decide(p, svc) for p in payloads]
     assert with_gate == without
-    assert not with_gate[1].allow and "assay gate approve ACME-12 tracker_write" in with_gate[1].message
+    assert not with_gate[1].allow and "evisay gate approve ACME-12 tracker_write" in with_gate[1].message
     assert azure_sub and all(not d.allow and "main session" in d.message for d in azure_sub)
 
 
@@ -400,7 +400,7 @@ def test_an_older_server_under_the_recommended_name_keeps_its_approved_reads(azu
     assert decide(mcp("wit_get_work_item", id=4521), svc).allow
     assert decide({**mcp("wit_get_work_item", id=4521), **SUB}).allow
     d = decide(mcp("wit_update_work_item", id=4521), svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
 
 
 def test_an_unnamed_tool_with_no_custom_entry_is_a_write(azure):
@@ -462,7 +462,7 @@ def test_az_cli_rules(azure, svc, project):
     update = bash("az boards work-item update --id 4521 --state Active")
     create = bash("az boards work-item create --title x --type Bug")
     d = decide(update, svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message
     d = decide(create, unavailable=True)
     assert not d.allow and "Create work items through bug triage" in d.message
     assert decide(bash("az boards work-item show --id 4521"), svc).allow
@@ -486,7 +486,7 @@ def test_az_cli_rules(azure, svc, project):
 def test_az_cli_deletes_relations_and_padded_ids_are_gated_in_main(azure, svc, project, command):
     svc.open_session("ACME", "4521", "A", "analysis")
     d = decide(bash(command), svc)
-    assert not d.allow and "assay gate approve 4521 tracker_write" in d.message, command
+    assert not d.allow and "evisay gate approve 4521 tracker_write" in d.message, command
     svc.approve_gate("4521", "tracker_write")
     assert decide(bash(command), svc).allow, command
 
@@ -510,7 +510,7 @@ def test_az_cli_subagent_and_tech_analyst(azure):
 
 
 def test_az_write_denied_in_ci(azure, monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     d = decide(bash("az repos pr update --id 3 --status completed"))
     assert not d.allow and "reserved for the main session" in d.message
     assert decide(bash("az repos pr show --id 3")).allow

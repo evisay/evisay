@@ -4,7 +4,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def no_tracker_mcp(monkeypatch):
     """Tests never see this machine's Claude Code configuration (its MCP servers and plugins)."""
-    from assay import plugin_config
+    from evisay import plugin_config
 
     monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [])
 
@@ -19,7 +19,7 @@ def no_ambient_github_token(monkeypatch):
 @pytest.fixture(autouse=True)
 def never_the_real_user_path(monkeypatch):
     """Windows: tests may read the user's Path in the registry, never change it."""
-    from assay import launcher
+    from evisay import launcher
 
     def refuse(*a, **k):
         raise AssertionError("a test tried to change the real user Path")
@@ -30,12 +30,12 @@ def never_the_real_user_path(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def qa_home(tmp_path, monkeypatch):
-    """Every test runs against its own ASSAY_HOME."""
+    """Every test runs against its own EVISAY_HOME."""
     home = tmp_path / "qa-home"
-    monkeypatch.setenv("ASSAY_HOME", str(home))
-    monkeypatch.setenv("ASSAY_LAUNCHER_DIR", str(tmp_path / "launcher-bin"))  # never the real ~/.local/bin
+    monkeypatch.setenv("EVISAY_HOME", str(home))
+    monkeypatch.setenv("EVISAY_LAUNCHER_DIR", str(tmp_path / "launcher-bin"))  # never the real ~/.local/bin
     for k in list(__import__("os").environ):
-        if k.startswith("ASSAY_SECRET_"):
+        if k.startswith("EVISAY_SECRET_"):
             monkeypatch.delenv(k)
     return home
 
@@ -69,7 +69,7 @@ def pg_uri_b(tmp_path_factory):
 @pytest.fixture
 def db_b(pg_uri_b):
     """Server B's database, emptied before and after the test (server A's `db` fixture never touches it)."""
-    from assay.storage.db import Database
+    from evisay.storage.db import Database
 
     def wipe():
         with Database.open({"database_url": pg_uri_b}).connect() as conn:
@@ -87,7 +87,7 @@ def db_b(pg_uri_b):
 
 @pytest.fixture
 def db(pg_uri):
-    from assay.storage.db import Database
+    from evisay.storage.db import Database
 
     database = Database.open({"database_url": pg_uri})
     with database.connect() as conn:
@@ -100,7 +100,7 @@ def db(pg_uri):
 
 @pytest.fixture
 def svc(db):
-    from assay.service import Service
+    from evisay.service import Service
 
     return Service.for_local_user(db, "tester")
 
@@ -112,10 +112,10 @@ def project(svc):
 
 @pytest.fixture
 def run_cli(db, capsys):
-    """Run `assay ...` in-process against the test database; returns the parsed JSON."""
+    """Run `evisay ...` in-process against the test database; returns the parsed JSON."""
     import json
 
-    from assay import cli, config
+    from evisay import cli, config
 
     config.set_value("database_url", db.uri)
     config.set_value("user.name", "tester")
@@ -172,7 +172,7 @@ def fake_tracker_hash_keys_format():
     """A KeyFormat for '#<n>' references, normalised to 'o/r#<n>' (no registration)."""
     import re
 
-    from assay.trackers.keys import KeyMatch
+    from evisay.trackers.keys import KeyMatch
 
     class HashKeys:
         _find = re.compile(r"(?<![\w/])#(\d+)\b")
@@ -216,8 +216,8 @@ def fake_tracker_hash_keys_format():
 @pytest.fixture
 def fake_tracker_hash_keys(qa_home, fake_tracker_hash_keys_format):
     """Registers tracker type 'faketr' with '#<n>' keys and makes it the active tracker of project ACME."""
-    from assay import config, trackers
-    from assay.trackers import active
+    from evisay import config, trackers
+    from evisay.trackers import active
 
     trackers.register(trackers.TrackerType(
         name="faketr", label="Fake", default_token_alias="faketr", default_base_url=None, needs_email=False,

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import ci_runner
-from assay.ci_runner import (CLAUDE_CODE_VERSION, claude_command, install_claude, notice, render_prompt,
+from evisay import ci_runner
+from evisay.ci_runner import (CLAUDE_CODE_VERSION, claude_command, install_claude, notice, render_prompt,
                              run_with_timeout)
 
 ROOT = Path(__file__).parents[2]
@@ -357,9 +357,9 @@ class FakeRun:
         code, out = 0, None
         if cmd[1:3] == ["-m", "pip"]:
             code = self.pip
-        elif cmd[1:4] == ["-m", "assay", "ci"] and cmd[4] == "prepare":
+        elif cmd[1:4] == ["-m", "evisay", "ci"] and cmd[4] == "prepare":
             code = self.prepare
-        elif cmd[1:4] == ["-m", "assay", "ci"] and cmd[4] == "publish":
+        elif cmd[1:4] == ["-m", "evisay", "ci"] and cmd[4] == "publish":
             out = self.publish_out
         elif "-p" in cmd:
             code = self.claude
@@ -369,20 +369,20 @@ class FakeRun:
         return next(c for c in self.calls if name in c["cmd"])
 
 
-def run_all(tmp_path, monkeypatch, fake, ci="plain", assay_home=None, prompt_file=None):
+def run_all(tmp_path, monkeypatch, fake, ci="plain", evisay_home=None, prompt_file=None):
     fake_tool(tmp_path / "bin", "claude", "")
     fake_tool(tmp_path / "bin", "npm", "")
     on_path(monkeypatch, tmp_path / "bin")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     (tmp_path / "tmp").mkdir(exist_ok=True)
-    if assay_home:
-        monkeypatch.setenv("ASSAY_HOME", assay_home)
+    if evisay_home:
+        monkeypatch.setenv("EVISAY_HOME", evisay_home)
     else:
-        monkeypatch.delenv("ASSAY_HOME", raising=False)
+        monkeypatch.delenv("EVISAY_HOME", raising=False)
     monkeypatch.setattr(ci_runner, "_run", fake)
     prompt = tmp_path / "prompt.md"
     prompt.write_text("Review {repo}#{pr} on {host}.\n", encoding="utf-8")
-    return ci_runner.main(["all", "--assay-src", str(tmp_path / "src"), "--workspace", str(tmp_path / "ws"),
+    return ci_runner.main(["all", "--evisay-src", str(tmp_path / "src"), "--workspace", str(tmp_path / "ws"),
                            "--host", "github", "--repo", "acme/web", "--pr", "42", "--head-sha", "abc123",
                            "--prompt-file", str(prompt_file or prompt), "--out", str(tmp_path / "out"), "--ci", ci])
 
@@ -393,7 +393,7 @@ def test_all_never_fails_and_publishes_the_failure(tmp_path, monkeypatch):
     assert not [c for c in fake.calls if "-p" in c["cmd"]]          # no review after a failed prepare
     publish = fake.step("publish")["cmd"]
     assert publish[publish.index("--failure") + 1] == "Prepare step failure"
-    assert fake.calls[-1]["cmd"] == [sys.executable, "-m", "assay", "ci", "cleanup"]
+    assert fake.calls[-1]["cmd"] == [sys.executable, "-m", "evisay", "ci", "cleanup"]
 
 
 def test_all_runs_the_steps_in_order(tmp_path, monkeypatch):
@@ -406,7 +406,7 @@ def test_all_runs_the_steps_in_order(tmp_path, monkeypatch):
     assert prefix.name == "claude-code" and prefix.parent.parent == tmp_path / "tmp"
     assert cmds[1][1:] == ["i", "--prefix", str(prefix), "--no-fund", "--no-audit",
                            f"@anthropic-ai/claude-code@{CLAUDE_CODE_VERSION}"]
-    assert cmds[2] == [sys.executable, "-m", "assay", "ci", "prepare", "--workspace", str(tmp_path / "ws"),
+    assert cmds[2] == [sys.executable, "-m", "evisay", "ci", "prepare", "--workspace", str(tmp_path / "ws"),
                        "--repo", "acme/web", "--pr", "42", "--head-sha", "abc123", "--host", "github"]
     review = fake.calls[3]
     rendered = "Review acme/web#42 on GitHub."
@@ -417,11 +417,11 @@ def test_all_runs_the_steps_in_order(tmp_path, monkeypatch):
     assert review["cmd"][review["cmd"].index("--plugin-dir") + 1] == str(tmp_path / "src")
     assert review["cmd"][review["cmd"].index("--max-turns") + 1] == "80"
     assert review["cwd"] == str(tmp_path / "ws") and review["timeout_s"] == 1200
-    assert cmds[4] == [sys.executable, "-m", "assay", "ci", "publish", "--out", str(tmp_path / "out")]
-    assert cmds[5] == [sys.executable, "-m", "assay", "ci", "cleanup"]
+    assert cmds[4] == [sys.executable, "-m", "evisay", "ci", "publish", "--out", str(tmp_path / "out")]
+    assert cmds[5] == [sys.executable, "-m", "evisay", "ci", "cleanup"]
     for call in fake.calls[2:]:
-        assert call["env"]["ASSAY_CI"] == "1"
-        assert Path(call["env"]["ASSAY_HOME"]).name == "assay-home"
+        assert call["env"]["EVISAY_CI"] == "1"
+        assert Path(call["env"]["EVISAY_HOME"]).name == "evisay-home"
         bin_dir = call["env"]["PATH"].split(os.pathsep)[0]
         assert Path(bin_dir).parts[-3:] == ("claude-code", "node_modules", ".bin")
 
@@ -449,39 +449,39 @@ def test_all_survives_publish_and_cleanup_that_cannot_start(tmp_path, monkeypatc
     assert run_all(tmp_path, monkeypatch, fake) == 0
     out = capsys.readouterr().out
     assert "WARNING: Publish failed: OSError: boom" in out
-    assert "WARNING: Assay could not post the PR check comment" in out
+    assert "WARNING: Evisay could not post the PR check comment" in out
     assert "WARNING: Cleanup failed: OSError: bang" in out
 
 
 def test_all_warns_when_pip_install_fails(tmp_path, monkeypatch, capsys):
     assert run_all(tmp_path, monkeypatch, FakeRun(pip=1)) == 0
-    assert "WARNING: Assay could not be installed with pip" in capsys.readouterr().out
+    assert "WARNING: Evisay could not be installed with pip" in capsys.readouterr().out
 
 
 def test_all_scopes_claudes_environment_like_the_action(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN", "tracker-secret")
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_PROJECT_KEY", "WEB")
-    monkeypatch.setenv("ASSAY_DATABASE_URL", "postgresql://db")
+    monkeypatch.setenv("EVISAY_DATABASE_URL", "postgresql://db")
     monkeypatch.setenv("GITHUB_TOKEN", "gh-token")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     fake = FakeRun()
     run_all(tmp_path, monkeypatch, fake)
     review = next(c for c in fake.calls if "-p" in c["cmd"])["env"]
     assert not [k for k in review if k.startswith("CLAUDE_PLUGIN_OPTION_")]
-    assert "ASSAY_DATABASE_URL" not in review
+    assert "EVISAY_DATABASE_URL" not in review
     assert review["GITHUB_TOKEN"] == "gh-token" and review["ANTHROPIC_API_KEY"] == "sk-test"
-    assert review["ASSAY_CI"] == "1" and Path(review["ASSAY_HOME"]).name == "assay-home"
+    assert review["EVISAY_CI"] == "1" and Path(review["EVISAY_HOME"]).name == "evisay-home"
     assert review["PATH"].split(os.pathsep)[0].endswith(".bin")
     for step in ("prepare", "publish"):                  # the other steps keep them
         env = fake.step(step)["env"]
         assert env["CLAUDE_PLUGIN_OPTION_TRACKER_TOKEN"] == "tracker-secret"
-        assert env["ASSAY_DATABASE_URL"] == "postgresql://db"
+        assert env["EVISAY_DATABASE_URL"] == "postgresql://db"
 
 
-def test_all_keeps_a_given_assay_home(tmp_path, monkeypatch):
+def test_all_keeps_a_given_evisay_home(tmp_path, monkeypatch):
     fake = FakeRun()
-    run_all(tmp_path, monkeypatch, fake, assay_home=str(tmp_path / "home"))
-    assert fake.step("prepare")["env"]["ASSAY_HOME"] == str(tmp_path / "home")
+    run_all(tmp_path, monkeypatch, fake, evisay_home=str(tmp_path / "home"))
+    assert fake.step("prepare")["env"]["EVISAY_HOME"] == str(tmp_path / "home")
 
 
 def test_all_publishes_a_claude_failure(tmp_path, monkeypatch, capsys):
@@ -503,14 +503,14 @@ def test_all_without_claude_publishes_a_claude_failure(tmp_path, monkeypatch):
 @pytest.mark.parametrize("ci,warn", [("plain", "WARNING: "), ("github", "::warning::")])
 @pytest.mark.parametrize("out,expected", [
     ('{"ok": true, "completed": true, "verdict_check": "pending"}', []),
-    ('{"ok": false, "error": {"code": "invalid"}}', ["Assay could not post the PR check comment"]),
-    ("not json", ["Assay could not post the PR check comment"]),
-    ('{"ok": true, "completed": false}', ["Assay PR check could not complete"]),
+    ('{"ok": false, "error": {"code": "invalid"}}', ["Evisay could not post the PR check comment"]),
+    ("not json", ["Evisay could not post the PR check comment"]),
+    ('{"ok": true, "completed": false}', ["Evisay PR check could not complete"]),
     ('{"ok": true, "completed": true, "verdict_check": "skipped (no statuses: write)"}',
-     ["Assay verdict status skipped: add `statuses: write` to the workflow permissions"]),
+     ["Evisay verdict status skipped: add `statuses: write` to the workflow permissions"]),
     ('{"ok": true, "completed": false, "verdict_check": "skipped"}',
-     ["Assay PR check could not complete",
-      "Assay verdict status skipped: add `statuses: write` to the workflow permissions"]),
+     ["Evisay PR check could not complete",
+      "Evisay verdict status skipped: add `statuses: write` to the workflow permissions"]),
 ])
 def test_all_prints_the_publish_warnings(tmp_path, monkeypatch, capsys, ci, warn, out, expected):
     assert run_all(tmp_path, monkeypatch, FakeRun(publish_out=out), ci=ci) == 0
@@ -531,10 +531,10 @@ def test_all_survives_a_failing_install(tmp_path, monkeypatch):
 
 # main's rendered GitHub prompt for ("o/r", 3, no discussion), copied as a literal
 MAIN_GITHUB_PROMPT = (
-    "Run Assay's PR check on o/r#3. The pull request's code is checked out in the current folder. This is an "
-    "autonomous CI run: Assay is already set up by `assay ci prepare` (database, project, tracker, code repo) — do not "
+    "Run Evisay's PR check on o/r#3. The pull request's code is checked out in the current folder. This is an "
+    "autonomous CI run: Evisay is already set up by `evisay ci prepare` (database, project, tracker, code repo) — do not "
     "create or change projects or settings. Do not ask questions and do not post anything to GitHub or the tracker; "
-    "the workflow posts the comment itself. If an `assay` command reports a setup, database or tracker problem, do not "
+    "the workflow posts the comment itself. If an `evisay` command reports a setup, database or tracker problem, do not "
     "work around it: continue the check with what you have where the skill allows it, otherwise stop and print the "
     "problem. Stop after the pr_check artifact is saved and print its key and version.")
 AZ_ORG = "https://dev.azure.com/acme"
@@ -551,19 +551,19 @@ def test_azure_prompt_uses_bang_ref():
     assert render_prompt("Check {ref}.", "g/r", 5, None, host="gitlab") == "Check g/r!5."    # default separator
     tpl = (ACTION_DIR / "prompt.md").read_text(encoding="utf-8")
     out = render_prompt(tpl, "P/r", 12, None, host="azure")
-    assert out.startswith("Run Assay's PR check on P/r!12. ") and "P/r#12" not in out
+    assert out.startswith("Run Evisay's PR check on P/r!12. ") and "P/r#12" not in out
     assert "do not post anything to Azure Repos or the tracker" in out
 
 
 class DiscussionRun(FakeRun):
-    """FakeRun that also answers `assay pr discussion`, writing its --out file."""
+    """FakeRun that also answers `evisay pr discussion`, writing its --out file."""
 
     def __init__(self, discussion=0, **kw):
         super().__init__(**kw)
         self.discussion = discussion
 
     def __call__(self, cmd, env=None, cwd=None, timeout_s=None, capture=False, input_text=None):
-        if cmd[1:5] == ["-m", "assay", "pr", "discussion"]:
+        if cmd[1:5] == ["-m", "evisay", "pr", "discussion"]:
             self.calls.append({"cmd": list(cmd), "env": dict(env or {}), "cwd": cwd, "timeout_s": timeout_s,
                                "input_text": input_text})
             if self.discussion == 0:
@@ -578,11 +578,11 @@ def run_azure(tmp_path, monkeypatch, fake, host_url=AZ_ORG):
     on_path(monkeypatch, tmp_path / "bin")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     (tmp_path / "tmp").mkdir(exist_ok=True)
-    monkeypatch.delenv("ASSAY_HOME", raising=False)
+    monkeypatch.delenv("EVISAY_HOME", raising=False)
     monkeypatch.setattr(ci_runner, "_run", fake)
     prompt = tmp_path / "prompt.md"
     prompt.write_text("Review {ref} on {host}.\nRead the PR discussion in {discussion}.\n", encoding="utf-8")
-    return ci_runner.main(["all", "--assay-src", str(tmp_path / "src"), "--workspace", str(tmp_path / "ws"),
+    return ci_runner.main(["all", "--evisay-src", str(tmp_path / "src"), "--workspace", str(tmp_path / "ws"),
                            "--host", "azure", *(["--host-url", host_url] if host_url else []), "--repo", "P/r",
                            "--pr", "12", "--head-sha", "abc123", "--prompt-file", str(prompt),
                            "--out", str(tmp_path / "out")])
@@ -594,26 +594,26 @@ def review_prompt(fake):
 
 
 def test_runner_collects_discussion_for_azure(tmp_path, monkeypatch):
-    monkeypatch.setenv("ASSAY_ON_REPLY", "accept")
-    monkeypatch.setenv("ASSAY_ACCEPT_FROM", "dev@acme.com")
-    monkeypatch.setenv("ASSAY_DISCUSSION_AUTHORS", "all")
+    monkeypatch.setenv("EVISAY_ON_REPLY", "accept")
+    monkeypatch.setenv("EVISAY_ACCEPT_FROM", "dev@acme.com")
+    monkeypatch.setenv("EVISAY_DISCUSSION_AUTHORS", "all")
     fake = DiscussionRun()
     assert run_azure(tmp_path, monkeypatch, fake) == 0
-    names = [c["cmd"][4] if c["cmd"][1:3] == ["-m", "assay"] else "?" for c in fake.calls]
+    names = [c["cmd"][4] if c["cmd"][1:3] == ["-m", "evisay"] else "?" for c in fake.calls]
     assert names.index("prepare") < names.index("discussion") < [i for i, c in enumerate(fake.calls)
                                                                  if "-p" in c["cmd"]][0]
     cmd = fake.step("discussion")["cmd"]
     out = cmd[cmd.index("--out") + 1]
     assert Path(out).name == "discussion.md" and Path(out).parent.parent == tmp_path / "tmp"
-    assert cmd == [sys.executable, "-m", "assay", "pr", "discussion", "--host", "azure", "--host-url", AZ_ORG,
+    assert cmd == [sys.executable, "-m", "evisay", "pr", "discussion", "--host", "azure", "--host-url", AZ_ORG,
                    "--repo", "P/r", "--pr", "12", "--out", out, "--on-reply", "accept",
                    "--accept-from", "dev@acme.com", "--authors", "all"]
-    assert fake.step("discussion")["env"]["ASSAY_CI"] == "1"
+    assert fake.step("discussion")["env"]["EVISAY_CI"] == "1"
     assert review_prompt(fake) == f"Review P/r!12 on Azure Repos.\nRead the PR discussion in {out}."
 
 
 def test_runner_discussion_defaults_and_no_host_url(tmp_path, monkeypatch):
-    for name in ("ASSAY_ON_REPLY", "ASSAY_ACCEPT_FROM", "ASSAY_DISCUSSION_AUTHORS"):
+    for name in ("EVISAY_ON_REPLY", "EVISAY_ACCEPT_FROM", "EVISAY_DISCUSSION_AUTHORS"):
         monkeypatch.delenv(name, raising=False)
     fake = DiscussionRun()
     assert run_azure(tmp_path, monkeypatch, fake, host_url=None) == 0
@@ -649,15 +649,15 @@ def test_notice_formats(capsys):
     assert capsys.readouterr().out.splitlines() == ["::warning::w1", "::notice::n1", "WARNING: w2", "NOTE: n2"]
 
 
-def test_runner_imports_nothing_from_assay_at_module_level():
+def test_runner_imports_nothing_from_evisay_at_module_level():
     src = Path(ci_runner.__file__).read_text(encoding="utf-8")
     top = [line for line in src.splitlines() if line.startswith(("import ", "from "))]
-    assert not [line for line in top if "assay" in line]
+    assert not [line for line in top if "evisay" in line]
 
 
 @pytest.mark.parametrize("how", ["module", "script"])
 def test_runner_runs_as_module_and_as_script(how):
-    target = ["-m", "assay.ci_runner"] if how == "module" else [str(ROOT / "plugin/assay/ci_runner.py")]
+    target = ["-m", "evisay.ci_runner"] if how == "module" else [str(ROOT / "plugin/evisay/ci_runner.py")]
     env = {**os.environ, "PYTHONPATH": str(ROOT / "plugin")} if how == "module" else None
     out = subprocess.run([sys.executable, *target, "--help"], capture_output=True, text=True, env=env, cwd=ROOT)
     assert out.returncode == 0, out.stderr

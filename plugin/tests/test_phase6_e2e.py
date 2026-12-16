@@ -1,5 +1,5 @@
-"""Phase 6.1 acceptance: two people each ran Assay on their own local database; a shared database now exists and each
-imports their own project into it with `assay import --from previous --map SRC=DST`.
+"""Phase 6.1 acceptance: two people each ran Evisay on their own local database; a shared database now exists and each
+imports their own project into it with `evisay import --from previous --map SRC=DST`.
 
 Three independent databases, no shared UUIDs: the shared one is server A (the `db` fixture, the target); the two
 people's own databases are created inside server B (`CREATE DATABASE`) and dropped afterwards. Every step goes through
@@ -13,13 +13,13 @@ import re
 import psycopg
 import pytest
 
-from assay import config, dbswitch
-from assay.bundle.backup import backup
-from assay.errors import Invalid
-from assay.models import Step
-from assay.service import Service
-from assay.storage.db import Database
-from assay.ui import api
+from evisay import config, dbswitch
+from evisay.bundle.backup import backup
+from evisay.errors import Invalid
+from evisay.models import Step
+from evisay.service import Service
+from evisay.storage.db import Database
+from evisay.ui import api
 from tests.test_hooks import SUB, bash, decide
 
 def _today() -> str:
@@ -106,7 +106,7 @@ def _uri(server_uri: str, name: str) -> str:
 @pytest.fixture
 def people(pg_uri_b):
     """The two people's own databases, created inside server B and dropped afterwards."""
-    names = ("assay_accept_one", "assay_accept_two")
+    names = ("evisay_accept_one", "evisay_accept_two")
     with psycopg.connect(pg_uri_b, autocommit=True) as admin:
         for n in names:
             admin.execute(f"drop database if exists {n} with (force)")
@@ -129,7 +129,7 @@ def world(people, db, svc, run_cli):
 
 
 def _switch(world, own_db, tmp_path=None):
-    """A person with their own database as the current one runs `assay db use remote --url <shared>`."""
+    """A person with their own database as the current one runs `evisay db use remote --url <shared>`."""
     config.set_value("database_url", own_db.uri)
     return dbswitch.use("remote", url=world["a"].uri)
 
@@ -151,7 +151,7 @@ def test_two_people_import_into_a_shared_database(world, tmp_path):
     ids1, ids2 = world["ids1"], world["ids2"]
 
     # each person keeps a bundle of their project from before the cut-over
-    file1, file2 = tmp_path / "one.assay", tmp_path / "two.assay"
+    file1, file2 = tmp_path / "one.evisay", tmp_path / "two.evisay"
     backup(alice, file1, ["SHOP"], False)
     backup(bob, file2, ["WEB"], False)
 
@@ -161,12 +161,12 @@ def test_two_people_import_into_a_shared_database(world, tmp_path):
     assert report["projects"]["here"] == [] and [p["key"] for p in report["projects"]["left"]] == ["SHOP"]
     assert report["projects"]["left"][0]["tests"] == 2 and report["projects"]["left"][0]["knowledge"] == 6
     assert report["active_project_missing"] is True
-    assert report["suggestions"] == ["assay import --from previous --map SHOP=new --dry-run"]
+    assert report["suggestions"] == ["evisay import --from previous --map SHOP=new --dry-run"]
     assert svc.list_projects(include_archived=True) == []
     # a project-scoped command in the empty shared database says what to do
     refused = run("test", "list", ok=False)
     assert refused["error"]["message"] == ("active project SHOP does not exist in this database; "
-                                           "choose one with: assay project use KEY")
+                                           "choose one with: evisay project use KEY")
 
     # ---- Alice: preview, then import into a new project --------------------------------------------------------------
     preview = run("import", "--from", "previous", "--map", "SHOP=new", "--dry-run")
@@ -174,8 +174,8 @@ def test_two_people_import_into_a_shared_database(world, tmp_path):
     assert p["status"] == "preview" and p["counts"]["create"] > 0 and p["marks"] == 0 and p["conflicts"] == []
     assert svc.list_projects(include_archived=True) == [] and _archived(one, "SHOP") is None
     # an agent may preview but never import
-    assert decide(bash("assay import --from previous --map SHOP=new --dry-run", **SUB)).allow
-    assert not decide(bash("assay import --from previous --map SHOP=new", **SUB)).allow
+    assert decide(bash("evisay import --from previous --map SHOP=new --dry-run", **SUB)).allow
+    assert not decide(bash("evisay import --from previous --map SHOP=new", **SUB)).allow
 
     out = run("import", "--from", "previous", "--map", "SHOP=new")
     assert out["projects"][0]["status"] == "applied" and out["projects"][0]["dst"] == "SHOP"
@@ -192,7 +192,7 @@ def test_two_people_import_into_a_shared_database(world, tmp_path):
     assert [p["key"] for p in report["projects"]["left"]] == ["WEB"]
     assert report["active_project_missing"] is True
     # same name, other key: the report suggests the project with the same name
-    assert report["suggestions"] == ["assay import --from previous --map WEB=SHOP --dry-run"]
+    assert report["suggestions"] == ["evisay import --from previous --map WEB=SHOP --dry-run"]
 
     preview = run("import", "--from", "previous", "--map", "WEB=SHOP", "--dry-run")
     p = preview["projects"][0]
@@ -255,7 +255,7 @@ def test_two_people_import_into_a_shared_database(world, tmp_path):
     assert shown["notices"] == ["WEB-T2 is now SHOP-T4"] and shown["test"]["title"] == "Reset a password"
     assert api.handle(lambda: svc, "GET", "/api/tests/WEB-T2", "", None) == {"redirect": "SHOP-T4", "project": "SHOP"}
     assert api.handle(lambda: svc, "GET", "/api/areas/WEB-A2", "", None) == {"redirect": "SHOP-A2", "project": "SHOP"}
-    from assay import export_md
+    from evisay import export_md
     files = export_md.render(svc, "test", "WEB-T3")  # a link in a document that names the old key
     assert any("SHOP-T5" in text and "View order history" in text for text in files.values())
     assert [t.key for t in svc.list_tests("SHOP", area="WEB-A2")] == ["SHOP-T4", "SHOP-T5"]  # filters follow aliases
@@ -298,7 +298,7 @@ def test_two_people_import_into_a_shared_database(world, tmp_path):
     body.write_text("Some new rule about parcels")
     out = run("kb", "propose", "--project", "WEB", "--type", "domain_rule", "--title", "New rule",
               "--body-file", str(body), ok=False)
-    assert "project WEB is archived" in out["error"]["message"] and "assay project unarchive WEB" in out["error"]["message"]
+    assert "project WEB is archived" in out["error"]["message"] and "evisay project unarchive WEB" in out["error"]["message"]
     with pytest.raises(Invalid, match="is archived"):
         _test(bob, "WEB", "Another", [("a", "b")])
     config.set_value("database_url", one.uri)
@@ -377,7 +377,7 @@ def test_later_bundle_appends_and_a_conflict_is_decided(world, tmp_path):
     assert len(svc.list_tests("SHOP")) == 5 and _archived(two, "WEB") is None
 
     # the file route: export from the source, preview, refuse without a decision, decide, apply, apply again
-    file = tmp_path / "later.assay"
+    file = tmp_path / "later.evisay"
     backup(bob, file, ["WEB"], False)
     config.set_value("database_url", world["a"].uri)
     dry = run("import", str(file), "--map", "WEB=SHOP", "--dry-run")
@@ -409,7 +409,7 @@ def test_same_prefix_import_writes_no_shadowed_alias(world, tmp_path):
     alice.unarchive_project("SHOP")
     _test(alice, "SHOP", "Track a parcel", [("Open the tracking link", "The parcel position is shown")],
           world["ids1"]["area"])  # Alice's SHOP-T3; the shared SHOP has its own SHOP-T3
-    file = tmp_path / "same.assay"
+    file = tmp_path / "same.evisay"
     backup(alice, file, ["SHOP"], False)
     config.set_value("database_url", world["a"].uri)
 
@@ -448,7 +448,7 @@ def test_project_merged_inside_the_shared_database(world, tmp_path):
     _test(svc, "LOCAL", "Download an invoice", [("Open an order", "An invoice link is shown")], area)
     _rule(svc, "LOCAL", ("Invoices", "An invoice is available as soon as an order is paid"), area)
     before = len(_marks(svc))
-    file = tmp_path / "local.assay"
+    file = tmp_path / "local.evisay"
     backup(svc, file, ["LOCAL"], False)
 
     out = run("import", str(file), "--into-project", "SHOP")

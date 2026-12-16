@@ -6,8 +6,8 @@ import urllib.parse
 
 import pytest
 
-from assay import cli, config, paths, secrets
-from assay.errors import Invalid
+from evisay import cli, config, paths, secrets
+from evisay.errors import Invalid
 from conftest import pass_step, start_video
 
 providers = [secrets.FileProvider]
@@ -42,7 +42,7 @@ def test_provider_missing_is_none(prov):
 def test_file_provider_env_override(monkeypatch):
     p = secrets.FileProvider()
     p.set("x", "from-file")
-    monkeypatch.setenv("ASSAY_SECRET_X", "from-env")
+    monkeypatch.setenv("EVISAY_SECRET_X", "from-env")
     assert p.get("x") == "from-env"
 
 
@@ -64,7 +64,7 @@ def test_scrub_replaces_known_values():
 
 
 def test_scrub_covers_env_values(monkeypatch):
-    monkeypatch.setenv("ASSAY_SECRET_ENVONLY", "env-secret-1")
+    monkeypatch.setenv("EVISAY_SECRET_ENVONLY", "env-secret-1")
     assert secrets.scrub("x env-secret-1 y") == "x [redacted secret] y"
 
 
@@ -142,7 +142,7 @@ SECRET = "tok-abcdef-123"
 
 @pytest.fixture
 def srun(svc, project):
-    from assay.models import Step
+    from evisay.models import Step
     svc.add_source("ACME", "document", "Spec", "Owners can share.", "user")
     t = svc.draft_test("ACME", "Scrub", "", [Step("Open", "Page", basis="observed"),
                                              Step("Share", "Shared", basis="observed")])
@@ -226,11 +226,11 @@ def test_scrub_covers_json_escaped_and_text_node_html_forms():
 
 
 def test_secret_status_works_without_database(capsys, monkeypatch):
-    from assay.cli import config as cli_config
-    from assay.errors import Unavailable
+    from evisay.cli import config as cli_config
+    from evisay.errors import Unavailable
 
     def _down():
-        raise Unavailable("database unreachable: connection refused; run /assay:setup")
+        raise Unavailable("database unreachable: connection refused; run /evisay:setup")
 
     config.set_value("active_project", "ACME")
     monkeypatch.setattr(cli_config, "backend", _down)

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from assay import ci, ci_runner, secrets
-from assay.errors import Unavailable
-from assay.service import Service
+from evisay import ci, ci_runner, secrets
+from evisay.errors import Unavailable
+from evisay.service import Service
 
 REPO = "acme/notes"
 GL = "https://gitlab.example.test"
@@ -18,9 +18,9 @@ GH_OPTS = {"CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME", "CLAUDE_PLUGIN_OPTION_TRA
 GL_OPTS = {"CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME", "CLAUDE_PLUGIN_OPTION_TRACKER": "gitlab"}
 AZ_OPTS = {"CLAUDE_PLUGIN_OPTION_PROJECT_KEY": "ACME", "CLAUDE_PLUGIN_OPTION_TRACKER": "azure",
            "CLAUDE_PLUGIN_OPTION_TRACKER_PROJECT": "Fabrikam"}
-ROLE = "ASSAY_GITLAB_TOKEN needs the api scope and at least the Reporter role on the project"
-STATUS_ROLE = "skipped: ASSAY_GITLAB_TOKEN needs at least the Developer role to set a commit status"
-OFF = 'off: set the CI variable ASSAY_VERDICT_STATUS to "on" to post it'
+ROLE = "EVISAY_GITLAB_TOKEN needs the api scope and at least the Reporter role on the project"
+STATUS_ROLE = "skipped: EVISAY_GITLAB_TOKEN needs at least the Developer role to set a commit status"
+OFF = 'off: set the CI variable EVISAY_VERDICT_STATUS to "on" to post it'
 
 
 @pytest.fixture
@@ -41,34 +41,34 @@ def stable(state: dict) -> dict:
 # ---------- prepare ----------
 
 def test_prepare_gitlab_state_and_other_hosts_unchanged(local, tmp_path):
-    extra = {"ASSAY_VERDICT_STATUS": "on", "CI_PIPELINE_ID": "321"}
+    extra = {"EVISAY_VERDICT_STATUS": "on", "CI_PIPELINE_ID": "321"}
     github = prepare({**GH_OPTS, **extra}, tmp_path, host="github", host_url=None)
-    assert stable(github) == {"mode": "throwaway", "reason": "no ASSAY_DATABASE_URL", "project": "ACME",
+    assert stable(github) == {"mode": "throwaway", "reason": "no EVISAY_DATABASE_URL", "project": "ACME",
                               "repo": REPO, "pr": 7, "head_sha": "abc1234"}
     azure = prepare({**GH_OPTS, **extra}, tmp_path, host="azure", host_url="https://dev.azure.com/acme/")
-    assert stable(azure) == {"mode": "throwaway", "reason": "no ASSAY_DATABASE_URL", "project": "ACME",
+    assert stable(azure) == {"mode": "throwaway", "reason": "no EVISAY_DATABASE_URL", "project": "ACME",
                              "repo": REPO, "pr": 7, "head_sha": "abc1234", "host": "azure",
                              "host_url": "https://dev.azure.com/acme"}
     gitlab = prepare({**GL_OPTS, **extra}, tmp_path)
-    assert stable(gitlab) == {"mode": "throwaway", "reason": "no ASSAY_DATABASE_URL", "project": "ACME",
+    assert stable(gitlab) == {"mode": "throwaway", "reason": "no EVISAY_DATABASE_URL", "project": "ACME",
                               "repo": REPO, "pr": 7, "head_sha": "abc1234", "host": "gitlab", "host_url": GL,
                               "verdict_status": "on", "pipeline_id": 321}
     assert json.loads(ci.state_file().read_text())["pipeline_id"] == 321
 
 
 def test_gitlab_state_without_the_variables_has_neither_key(local, tmp_path):
-    state = prepare({**GL_OPTS, "ASSAY_VERDICT_STATUS": "yes", "CI_PIPELINE_ID": "12ab"}, tmp_path)
+    state = prepare({**GL_OPTS, "EVISAY_VERDICT_STATUS": "yes", "CI_PIPELINE_ID": "12ab"}, tmp_path)
     assert "verdict_status" not in state and "pipeline_id" not in state
 
 
 def test_tracker_repo_option_sets_default_repo(local, tmp_path):
-    env = {**GL_OPTS, "CLAUDE_PLUGIN_OPTION_TRACKER_REPO": "acme/other", "ASSAY_GITLAB_TOKEN": TOKEN}
+    env = {**GL_OPTS, "CLAUDE_PLUGIN_OPTION_TRACKER_REPO": "acme/other", "EVISAY_GITLAB_TOKEN": TOKEN}
     prepare(env, tmp_path)
     assert local.get_project("ACME").settings["tracker"]["default_repo"] == "acme/other"
 
 
 def test_same_vendor_defaults_repo_and_token(local, tmp_path):
-    state = prepare({**GL_OPTS, "ASSAY_GITLAB_TOKEN": TOKEN}, tmp_path, repo="acme/sub%20x/notes")
+    state = prepare({**GL_OPTS, "EVISAY_GITLAB_TOKEN": TOKEN}, tmp_path, repo="acme/sub%20x/notes")
     assert state["mode"] == "throwaway"
     tracker = local.get_project("ACME").settings["tracker"]
     assert tracker["default_repo"] == "acme/sub x/notes"
@@ -78,13 +78,13 @@ def test_same_vendor_defaults_repo_and_token(local, tmp_path):
 
 
 def test_the_repo_default_does_not_override_the_option(local, tmp_path):
-    env = {**GL_OPTS, "CLAUDE_PLUGIN_OPTION_TRACKER_REPO": "acme/other", "ASSAY_GITLAB_TOKEN": TOKEN}
+    env = {**GL_OPTS, "CLAUDE_PLUGIN_OPTION_TRACKER_REPO": "acme/other", "EVISAY_GITLAB_TOKEN": TOKEN}
     prepare(env, tmp_path)
     assert local.get_project("ACME").settings["tracker"]["default_repo"] == "acme/other"
 
 
 def test_no_default_repo_for_other_hosts(local, tmp_path):
-    prepare({**AZ_OPTS, "ASSAY_AZURE_TOKEN": "pat-xyz"}, tmp_path, host="azure", host_url="https://dev.azure.com/a")
+    prepare({**AZ_OPTS, "EVISAY_AZURE_TOKEN": "pat-xyz"}, tmp_path, host="azure", host_url="https://dev.azure.com/a")
     assert "default_repo" not in local.get_project("ACME").settings["tracker"]
 
 
@@ -139,7 +139,7 @@ def test_verdict_status_is_opt_in(local, tmp_path, monkeypatch):
     assert off.posts("/notes") and result["verdict_check"].startswith("off:")
     assert result["verdict_check"] == OFF
 
-    state = prepare({**GL_OPTS, "ASSAY_GITLAB_TOKEN": TOKEN, "ASSAY_VERDICT_STATUS": "On ",
+    state = prepare({**GL_OPTS, "EVISAY_GITLAB_TOKEN": TOKEN, "EVISAY_VERDICT_STATUS": "On ",
                      "CI_PIPELINE_ID": "321"}, tmp_path)
     on = Api()
     result = publish(state, tmp_path, on, monkeypatch)

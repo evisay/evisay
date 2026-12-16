@@ -1,0 +1,92 @@
+#!/bin/sh
+# Create Evisay's venv with Python 3.11 or 3.12 (pgserver ships no wheels for newer
+# versions yet), install the plugin's package into it, and apply the install settings.
+# Runs in the background on the first Claude Code start after install or update, and on
+# demand from /evisay:setup. A failure is recorded in $QA_HOME/state/setup.failed.
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+# The home folder, as paths.home() finds it: EVISAY_HOME, else ASSAY_HOME, else ~/.evisay when it holds data, else
+# ~/.assay when it exists (formerly Assay: used in place, never copied), else ~/.evisay.
+if [ -n "${EVISAY_HOME:-}" ]; then QA_HOME="$EVISAY_HOME"
+elif [ -n "${ASSAY_HOME:-}" ]; then QA_HOME="$ASSAY_HOME"
+elif [ -e "$HOME/.evisay/config.yml" ] || [ -e "$HOME/.evisay/data" ]; then QA_HOME="$HOME/.evisay"
+elif [ -e "$HOME/.assay" ]; then QA_HOME="$HOME/.assay"
+else QA_HOME="$HOME/.evisay"; fi
+STATE="$QA_HOME/state"
+mkdir -p "$STATE"
+echo "$$" > "$STATE/setup.lock"
+rm -f "$STATE/setup.failed"
+trap 'rm -f "$STATE/setup.lock"' EXIT
+
+fail() {
+  printf '%s\n' "$1" > "$STATE/setup.failed"
+  printf '{"ok": false, "error": {"code": "unavailable", "message": "%s"}}\n' "$1"
+  exit 1
+}
+step() { echo "[evisay-setup $(date '+%H:%M:%S')] $1"; }
+PYTHONUTF8=1; export PYTHONUTF8
+
+# Git Bash on Windows: venvs keep programs in Scripts/*.exe, and the local database (pgserver) has wheels only for
+# x64 CPython 3.12, so Evisay gets that Python (Windows on ARM runs it under emulation).
+case "${EVISAY_UNAME:-$(uname -s 2>/dev/null)}" in
+  MINGW*|MSYS*|CYGWIN*) WIN=1; VBIN="Scripts"; EXE=".exe"; UVPY="cpython-3.12-windows-x86_64-none" ;;
+  *) WIN=""; VBIN="bin"; EXE=""; UVPY="" ;;
+esac
+
+# On Windows also x64: the local database (pgserver) has no ARM64 wheel. The interpreter's own build (sysconfig), not
+# platform.machine(), which names the hardware (ARM64) when an x64 Python runs under emulation.
+ok() {
+  if [ -n "$WIN" ]; then
+    "$1" -c 'import sys, sysconfig; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 12) and sysconfig.get_platform() == "win-amd64" else 1)' 2>/dev/null
+  else
+    "$1" -c 'import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 12) else 1)' 2>/dev/null
+  fi
+}
+step "finding Python 3.11 or 3.12"
+PY=""
+# Search from / without VIRTUAL_ENV so a virtualenv of whatever project Claude Code was started in
+# is never picked up; Evisay's venv must not depend on another project's environment.
+UV="$(command -v uv 2>/dev/null || true)"
+if [ -z "$UV" ] && [ -x "$QA_HOME/tools/$VBIN/uv$EXE" ]; then  # the uv Evisay installed for itself earlier
+  UV="$QA_HOME/tools/$VBIN/uv$EXE"; UV_PYTHON_INSTALL_DIR="$QA_HOME/python"; export UV_PYTHON_INSTALL_DIR
+fi
+# tr -d '\r': on Windows programs end lines with \r\n, and Git Bash's $(...) keeps the \r.
+uvfind() { (cd / && env -u VIRTUAL_ENV "$UV" python find --no-project "${UVPY:->=3.11,<3.13}" 2>/dev/null | tr -d '\r') || true; }
+uvget() { "$UV" python install "${UVPY:-3.12}" >/dev/null 2>&1 && PY="$(uvfind)"; }
+if [ -n "$UV" ]; then
+  PY="$(uvfind)"
+  [ -n "$PY" ] || uvget
+fi
+if [ -z "$PY" ]; then
+  for c in python3.12 python3.11 python3 python; do
+    if command -v "$c" >/dev/null 2>&1 && ok "$(command -v "$c")"; then PY="$(command -v "$c")"; break; fi
+  done
+fi
+# Only a newer (or older) Python and no uv: install uv into Evisay's own folder with that Python's pip (no Homebrew,
+# nothing on PATH, nothing else on the machine changes), then let it fetch a Python 3.12 just for Evisay.
+if [ -z "$PY" ]; then
+  ANY="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
+  if [ -n "$ANY" ]; then
+    step "no Python 3.11 or 3.12 here: installing uv for Evisay only, then Python 3.12"
+    rm -rf "$QA_HOME/tools"
+    if "$ANY" -m venv "$QA_HOME/tools" >/dev/null 2>&1 \
+       && "$QA_HOME/tools/$VBIN/python$EXE" -m pip install -q uv >/dev/null 2>&1; then
+      UV="$QA_HOME/tools/$VBIN/uv$EXE"
+      UV_PYTHON_INSTALL_DIR="$QA_HOME/python"; export UV_PYTHON_INSTALL_DIR
+      uvget
+    fi
+  fi
+fi
+[ -n "$PY" ] || [ -z "$WIN" ] || fail "Evisay needs an x64 Python 3.12 on Windows (the local database has no ARM64 build) and could not install one by itself. Install uv (winget install astral-sh.uv) or the x64 Python 3.12 from python.org, and run setup again."
+[ -n "$PY" ] || fail "Evisay needs Python 3.11 or 3.12 and could not install one by itself (no network to PyPI or the Python downloads?). Install Python 3.12, or uv, and run setup again."
+# If what we found is itself inside a virtualenv, use the interpreter that virtualenv was made from.
+PY="$("$PY" -c 'import sys; print(getattr(sys, "_base_executable", None) or sys.executable)' | tr -d '\r')"
+
+step "creating the environment with $PY"
+"$PY" -m venv "$QA_HOME/venv" || fail "Could not create $QA_HOME/venv with $PY."
+step "installing packages"
+"$QA_HOME/venv/$VBIN/python$EXE" -m pip install -q --upgrade pip || fail "pip could not upgrade itself; check the network."
+"$QA_HOME/venv/$VBIN/python$EXE" -m pip install -q "$PLUGIN_ROOT" || fail "Installing Evisay's packages failed; check the network and the log."
+step "starting the database and applying the install settings"
+"$PLUGIN_ROOT/bin/evisay" setup finish || fail "Evisay is installed, but applying the install settings failed; see the log."
+step "done"
+"$PLUGIN_ROOT/bin/evisay" setup check

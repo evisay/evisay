@@ -1,4 +1,4 @@
-"""`assay pr view|diff` and `assay tmp file`: the code-host layer on the command line."""
+"""`evisay pr view|diff` and `evisay tmp file`: the code-host layer on the command line."""
 import dataclasses
 import os
 from pathlib import Path
@@ -6,8 +6,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay import cli, code_hosts, pr_drafts
-from assay.code_hosts.github import GitHubHost
+from evisay import cli, code_hosts, pr_drafts
+from evisay.code_hosts.github import GitHubHost
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 DIFF = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+y\n"
@@ -59,14 +59,14 @@ def test_pr_view_by_url(run_cli, seen):
 
 
 def _configure(svc, base_url):
-    from assay import config
+    from evisay import config
 
     svc.create_project("ACME", "Acme Notes", {"code_hosts": {"github": {"base_url": base_url}}})
     config.set_value("active_project", "ACME")
 
 
 def test_pr_view_refuses_an_unconfigured_host_before_any_request(run_cli, seen, monkeypatch):
-    monkeypatch.setattr("assay.ci.github_token", lambda *a, **k: pytest.fail("token fetched"))
+    monkeypatch.setattr("evisay.ci.github_token", lambda *a, **k: pytest.fail("token fetched"))
     for cmd in ("view", "diff"):
         out = run_cli("pr", cmd, "https://evil.example/a/b/pull/1", ok=False)
         assert out["error"]["code"] == "invalid" and "evil.example is not a configured GitHub host" in out["error"]["message"]
@@ -148,13 +148,13 @@ _SKILL_PLACEHOLDERS = {"<url or owner/name#n>": ["https://github.com/acme/web/pu
 
 
 def _documented_pr_commands(text):
-    """Every `assay pr view|diff ...` the skill tells the agent to run, placeholders filled with real values."""
+    """Every `evisay pr view|diff ...` the skill tells the agent to run, placeholders filled with real values."""
     import itertools
     import re
     import shlex
 
     commands = []
-    for documented in re.findall(r"`(assay pr (?:view|diff) [^`]+)`", text):
+    for documented in re.findall(r"`(evisay pr (?:view|diff) [^`]+)`", text):
         used = [p for p in _SKILL_PLACEHOLDERS if p in documented]
         for values in itertools.product(*(_SKILL_PLACEHOLDERS[p] for p in used)):
             filled = documented
@@ -176,7 +176,7 @@ def test_tech_analyst_pr_commands_parse_through_the_cli(capsys, seen):
         assert seen and seen[0].url.path == "/repos/acme/web/pulls/42", documented
 
 
-def test_tech_analyst_skill_uses_assay_pr_not_gh():
+def test_tech_analyst_skill_uses_evisay_pr_not_gh():
     text = (SKILLS / "tech-analyst/SKILL.md").read_text()
     assert "gh pr view" not in text and "gh pr diff" not in text and "mktemp" not in text
-    assert "assay pr view" in text and "assay pr diff" in text and "assay tmp file pr-check-" in text
+    assert "evisay pr view" in text and "evisay pr diff" in text and "evisay tmp file pr-check-" in text

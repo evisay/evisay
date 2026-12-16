@@ -3,8 +3,8 @@ import stat
 
 import pytest
 
-from assay import cli, secrets
-from assay.errors import Invalid
+from evisay import cli, secrets
+from evisay.errors import Invalid
 
 VALUE = "s3cret-Value-42"
 
@@ -164,15 +164,15 @@ def test_env_requires_command(capsys):
     code, out, _ = _run(capsys, "secret", "env", "tok")
     assert code == 1
     with pytest.raises(Invalid):
-        from assay import secret_inject
+        from evisay import secret_inject
         secret_inject.run_with_env("tok", ["token"], [])
 
 
-def test_env_child_gets_no_assay_secret_variables_and_times_out(monkeypatch):
-    from assay import secret_inject
+def test_env_child_gets_no_evisay_secret_variables_and_times_out(monkeypatch):
+    from evisay import secret_inject
     secrets.provider().set("tok.token", VALUE)
-    monkeypatch.setenv("ASSAY_SECRET_OTHER", "other-secret-value")
-    out = secret_inject.run_with_env("tok", ["token"], ["sh", "-c", "env | grep -c '^ASSAY_SECRET_' || true"])
+    monkeypatch.setenv("EVISAY_SECRET_OTHER", "other-secret-value")
+    out = secret_inject.run_with_env("tok", ["token"], ["sh", "-c", "env | grep -c '^EVISAY_SECRET_' || true"])
     assert out["stdout"].strip() == "0"
     monkeypatch.setattr(secret_inject, "TIMEOUT", 1)
     with pytest.raises(Invalid, match="timed out"):
@@ -224,7 +224,7 @@ def test_fill_windows_bypasses_cmd_shim(tmp_path, monkeypatch):
     """cmd.exe re-parses a .cmd shim's arguments (% ^ & | < > "): a secret goes to node and the CLI's js directly."""
     import subprocess as sp
 
-    from assay import procs, secret_inject
+    from evisay import procs, secret_inject
     from tests.test_procs import _shim_dir
 
     d = _shim_dir(tmp_path)
@@ -241,8 +241,8 @@ def test_fill_windows_bypasses_cmd_shim(tmp_path, monkeypatch):
 
 
 def test_fill_windows_unresolvable_cli_refused(tmp_path, monkeypatch):
-    from assay import procs, secret_inject
-    from assay.errors import Invalid
+    from evisay import procs, secret_inject
+    from evisay.errors import Invalid
 
     from tests.test_procs import _shim_dir
 

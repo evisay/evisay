@@ -1,7 +1,7 @@
 import json
 
-from assay import cli, paths
-from assay.errors import NotFound
+from evisay import cli, paths
+from evisay.errors import NotFound
 
 
 @cli.command("dummy", "run", help="a test command")
@@ -36,6 +36,6 @@ def test_help_json_lists_commands(capsys):
 
 
 def test_home_respects_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("ASSAY_HOME", str(tmp_path))
+    monkeypatch.setenv("EVISAY_HOME", str(tmp_path))
     assert paths.pg_dir() == tmp_path / "data" / "pg"
     assert paths.evidence_dir() == tmp_path / "data" / "evidence"

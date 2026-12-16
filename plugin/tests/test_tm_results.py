@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from assay.models import Step
-from assay.tm import results
+from evisay.models import Step
+from evisay.tm import results
 
 ENVS = {"environments": {"staging": "https://staging.app.local"}}
 VERDICTS = ["pass", "fail", "blocked", "data_issue", "not_run"]
@@ -118,10 +118,10 @@ def test_xray_structure_and_statuses(svc, world, tmp_path):
     status = {t["testKey"]: t["status"] for t in doc["tests"]}
     assert [status[_key_for(world, v)] for v in VERDICTS] == ["PASSED", "FAILED", "ABORTED", "ABORTED", "TODO"]
     tests = {t["testKey"]: t for t in doc["tests"]}
-    assert tests["QA-103"]["comment"].splitlines()[0] == "Assay verdict: data_issue"
+    assert tests["QA-103"]["comment"].splitlines()[0] == "Evisay verdict: data_issue"
     assert "data issue: notebook Q3 does not exist" in tests["QA-103"]["comment"]
-    assert tests["QA-102"]["comment"].splitlines()[0] == "Assay verdict: blocked"
-    assert "Assay test " + world["keys"]["pass"] + " v1 · execution " + world["exec"] in tests["QA-100"]["comment"]
+    assert tests["QA-102"]["comment"].splitlines()[0] == "Evisay verdict: blocked"
+    assert "Evisay test " + world["keys"]["pass"] + " v1 · execution " + world["exec"] in tests["QA-100"]["comment"]
     ev = tests["QA-101"]["evidence"]
     assert {e["contentType"] for e in ev} >= {"image/png", "video/webm"}
     assert all(set(e) == {"data", "filename", "contentType"} for e in ev)
@@ -165,7 +165,7 @@ def test_testrail_structure_and_statuses(svc, world, tmp_path):
     doc = json.loads(out.read_text())
     got = {r["case_id"]: r for r in doc["results"]}
     assert [got[100 + n]["status"] for n in range(4)] == ["passed", "failed", "blocked", "blocked"]
-    assert got[103]["comment"].splitlines()[0] == "Assay verdict: data_issue"
+    assert got[103]["comment"].splitlines()[0] == "Evisay verdict: data_issue"
     paths = [Path(a["path"]) for a in doc["attachments"]]
     assert paths and all(p.is_file() for p in paths)
     assert {a["case_id"] for a in doc["attachments"]} <= set(got)
@@ -183,7 +183,7 @@ def test_allure_structure_and_statuses(svc, world, tmp_path):
     assert {got[f"Test {v}"]["status"] for v in VERDICTS} == {"passed", "failed", "skipped"}
     assert got["Test pass"]["status"] == "passed" and got["Test fail"]["status"] == "failed"
     assert all(got[f"Test {v}"]["status"] == "skipped" for v in ("blocked", "data_issue", "not_run"))
-    assert got["Test blocked"]["statusDetails"]["message"].splitlines()[0] == "Assay verdict: blocked"
+    assert got["Test blocked"]["statusDetails"]["message"].splitlines()[0] == "Evisay verdict: blocked"
     assert got["Test fail"]["steps"] and got["Test fail"]["steps"][0]["name"] == "Share"
     atts = got["Test fail"]["attachments"] + [a for s in got["Test fail"]["steps"] for a in s.get("attachments", [])]
     assert atts and all((out / a["source"]).is_file() for a in atts)
@@ -214,7 +214,7 @@ def test_allure_replaces_stale_results_in_its_directory(svc, world, tmp_path):
 
 
 def test_allure_refuses_a_directory_holding_other_files(svc, world, tmp_path):
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     out = tmp_path / "mine"
     out.mkdir()
@@ -226,8 +226,8 @@ def test_allure_refuses_a_directory_holding_other_files(svc, world, tmp_path):
     assert {p.name for p in out.iterdir()} == {"notes.txt", "0000-stale-result.json"}  # nothing touched
 
 
-def test_allure_empties_its_own_directory_under_assay_tmp(svc, world, qa_home):
-    from assay import paths
+def test_allure_empties_its_own_directory_under_evisay_tmp(svc, world, qa_home):
+    from evisay import paths
 
     out = paths.tmp_dir() / "tm" / "allure-out"
     (out / "sub").mkdir(parents=True)
@@ -282,7 +282,7 @@ def test_version_mismatch_comment(svc, world, tmp_path):
     out = tmp_path / "x.json"
     results.write_xray_json(items, out, 25 * 1024 * 1024)
     doc = json.loads(out.read_text())
-    assert "Assay ran version 1 of this test; the tool holds version 3" in doc["tests"][0]["comment"]
+    assert "Evisay ran version 1 of this test; the tool holds version 3" in doc["tests"][0]["comment"]
     # same version: no mismatch line
     assert sum("the tool holds" in t["comment"] for t in doc["tests"]) == 1
 

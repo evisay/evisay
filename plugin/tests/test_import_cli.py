@@ -1,12 +1,12 @@
-"""`assay import`: the command, `--from` another database (and archiving the source), the same-database merge, gates."""
+"""`evisay import`: the command, `--from` another database (and archiving the source), the same-database merge, gates."""
 from __future__ import annotations
 
 import datetime
 
 import pytest
 
-from assay import config, dbswitch
-from assay.bundle.backup import backup
+from evisay import config, dbswitch
+from evisay.bundle.backup import backup
 from tests.test_hooks import SUB, bash, decide
 from tests.test_merge_plan import _mk, _pid, make_bundle, svc_b  # noqa: F401
 
@@ -64,7 +64,7 @@ def test_import_from_previous_dry_run_archives_nothing(run_cli, db, db_b, svc_b,
 
 
 def test_source_archive_failure_keeps_the_import(run_cli, db, db_b, svc_b, tmp_path, monkeypatch):
-    from assay.service import Service
+    from evisay.service import Service
 
     make_bundle(svc_b, tmp_path)
     config.set_value("database_previous", db_b.uri)
@@ -77,7 +77,7 @@ def test_source_archive_failure_keeps_the_import(run_cli, db, db_b, svc_b, tmp_p
     assert out["projects"][0]["status"] == "applied"
     [sa] = out["source_archive"]
     assert sa["project"] == "ACME" and "source went away" in sa["failed"]
-    assert sa["hint"].startswith("assay db use previous && assay project archive ACME --note")
+    assert sa["hint"].startswith("evisay db use previous && evisay project archive ACME --note")
     assert _pid(db, "ACME")
 
 
@@ -87,7 +87,7 @@ def _two_sources(svc_b):
 
 
 def test_archive_failure_does_not_stop_the_next_project(run_cli, db, db_b, svc_b, monkeypatch):
-    from assay.service import Service
+    from evisay.service import Service
 
     _two_sources(svc_b)
     config.set_value("database_previous", db_b.uri)
@@ -107,7 +107,7 @@ def test_archive_failure_does_not_stop_the_next_project(run_cli, db, db_b, svc_b
 
 
 def test_source_archived_right_after_its_own_project_commits(run_cli, db, db_b, svc_b, monkeypatch):
-    from assay.bundle import importer
+    from evisay.bundle import importer
 
     _two_sources(svc_b)
     config.set_value("database_previous", db_b.uri)
@@ -129,7 +129,7 @@ def test_source_archived_right_after_its_own_project_commits(run_cli, db, db_b, 
 
 
 def _second_fails(monkeypatch):
-    from assay.bundle import importer
+    from evisay.bundle import importer
 
     real, calls = importer.merge_apply.apply_plan, []
 
@@ -174,7 +174,7 @@ def test_retry_still_refuses_a_source_archived_for_another_reason(run_cli, db, d
 
 
 def test_failure_after_a_partial_from_import_carries_the_source_archive(svc, db, db_b, svc_b, monkeypatch):
-    from assay.bundle import importer
+    from evisay.bundle import importer
 
     _two_sources(svc_b)
     config.set_value("database_previous", db_b.uri)
@@ -194,9 +194,9 @@ def test_from_with_conflicts_points_at_the_file_route(run_cli, db, db_b, svc, sv
     out = run_cli("import", "--from", "previous", "--map", "ACME=ACME", ok=False)
     msg = out["error"]["message"]
     assert "conflicts need decisions, which --from cannot carry" in msg
-    dry, real = (msg.index("assay import ACME.assay --map ACME=ACME --dry-run"),
-                 msg.index("assay import ACME.assay --map ACME=ACME --decisions decisions.json"))
-    assert msg.index("assay backup --project ACME") < dry < msg.index("decisions.json from") < real
+    dry, real = (msg.index("evisay import ACME.evisay --map ACME=ACME --dry-run"),
+                 msg.index("evisay import ACME.evisay --map ACME=ACME --decisions decisions.json"))
+    assert msg.index("evisay backup --project ACME") < dry < msg.index("decisions.json from") < real
     assert "conflict ids" in msg and "bundle sha" in msg
     assert _archive(db_b, "ACME")["archived_at"] is None
     # a dry run still shows the conflicts
@@ -208,13 +208,13 @@ def test_from_with_decisions_refused_up_front(run_cli, db, db_b, tmp_path):
     d = tmp_path / "d.json"
     d.write_text("{}")
     out = run_cli("import", "--from", "previous", "--map", "ACME=new", "--decisions", str(d), ok=False)
-    assert "--from cannot carry" in out["error"]["message"] and "assay backup" in out["error"]["message"]
+    assert "--from cannot carry" in out["error"]["message"] and "evisay backup" in out["error"]["message"]
 
 
 def test_same_db_merge_archives_old_project(run_cli, db, svc, tmp_path):
     _mk(svc, "OLD")
     _mk(svc, "DST")
-    file = tmp_path / "old.assay"
+    file = tmp_path / "old.evisay"
     backup(svc, file, ["OLD"], False)
     out = run_cli("import", str(file), "--map", "OLD=DST")
     assert out["projects"][0]["status"] == "applied"
@@ -239,14 +239,14 @@ def test_into_project_with_multi_project_bundle_refused(run_cli, db, svc, svc_b,
     _mk(svc_b, "ONE")
     _mk(svc_b, "TWO")
     _mk(svc, "TARGET")
-    file = tmp_path / "two.assay"
+    file = tmp_path / "two.evisay"
     backup(svc_b, file, ["ONE", "TWO"], False)
     out = run_cli("import", str(file), "--into-project", "TARGET", "--dry-run", ok=False)
     assert "one project" in out["error"]["message"]
 
 
 def test_argument_rules(run_cli, db, tmp_path):
-    f = str(tmp_path / "x.assay")
+    f = str(tmp_path / "x.evisay")
     for argv in (["import"], ["import", f, "--from", "previous", "--map", "A=new"],
                  ["import", f], ["import", f, "--map", "A=new", "--into-project", "B"],
                  ["import", f, "--map", "nodst"], ["import", "--from", "previous", "--into-project", "B"]):
@@ -254,28 +254,28 @@ def test_argument_rules(run_cli, db, tmp_path):
 
 
 def test_gates_allow_dry_run_deny_real_import():
-    real = "assay import b.assay --map A=new"
+    real = "evisay import b.evisay --map A=new"
     assert not decide(bash(real, **SUB)).allow
-    assert not decide(bash("assay import --from previous --map A=new", **SUB)).allow
+    assert not decide(bash("evisay import --from previous --map A=new", **SUB)).allow
     assert decide(bash(real + " --dry-run", **SUB)).allow
-    assert decide(bash("assay import b.assay --dry-run --map A=new", **SUB)).allow
+    assert decide(bash("evisay import b.evisay --dry-run --map A=new", **SUB)).allow
     assert not decide(bash(real + "\necho --dry-run", **SUB)).allow
     assert decide(bash(real)).allow  # the main session
 
 
 def test_gates_dry_run_must_be_a_real_token():
-    for cmd in ["assay import b.assay --map A=new # --dry-run",
-                "assay import 'x --dry-run.assay' --map A=new",
-                'assay import "x --dry-run.assay" --map A=new',
-                "assay import b.assay --map A=new -- --dry-run",
-                "assay import b.assay --map A=new --dry-run=false",
-                "assay import b.assay --map A=new $(echo --dry-run)",
-                "assay import b.assay --map A=new `echo --dry-run`",
-                "assay import b.assay --dry-run --map A=new # real\nassay import b.assay --map A=new",
-                "assay import b.assay --dry-run; assay import b.assay --map A=new"]:
+    for cmd in ["evisay import b.evisay --map A=new # --dry-run",
+                "evisay import 'x --dry-run.evisay' --map A=new",
+                'evisay import "x --dry-run.evisay" --map A=new',
+                "evisay import b.evisay --map A=new -- --dry-run",
+                "evisay import b.evisay --map A=new --dry-run=false",
+                "evisay import b.evisay --map A=new $(echo --dry-run)",
+                "evisay import b.evisay --map A=new `echo --dry-run`",
+                "evisay import b.evisay --dry-run --map A=new # real\nevisay import b.evisay --map A=new",
+                "evisay import b.evisay --dry-run; evisay import b.evisay --map A=new"]:
         assert not decide(bash(cmd, **SUB)).allow, cmd
-    for cmd in ["assay import x.assay --map A=B --dry-run", "assay import --dry-run --from previous --map A=B",
-                "assay import x.assay --map A=B --dry-run && echo done"]:
+    for cmd in ["evisay import x.evisay --map A=B --dry-run", "evisay import --dry-run --from previous --map A=B",
+                "evisay import x.evisay --map A=B --dry-run && echo done"]:
         assert decide(bash(cmd, **SUB)).allow, cmd
 
 
@@ -285,7 +285,7 @@ def test_gates_dry_run_must_be_a_real_token():
 def _refused(which="previous", match="current database"):
     import pytest
 
-    from assay.errors import Invalid
+    from evisay.errors import Invalid
 
     with pytest.raises(Invalid, match=match):
         dbswitch.open_other(which)
@@ -304,7 +304,7 @@ def test_open_other_refuses_the_same_server_spelled_differently(db):
 def test_open_other_refuses_the_same_database_by_its_uid(db, svc):
     import re
 
-    from assay.bundle.backup import _db_uid
+    from evisay.bundle.backup import _db_uid
 
     _db_uid(svc)
     config.set_value("database_url", db.uri)
@@ -330,7 +330,7 @@ def test_same_db_archive_skips_a_project_an_earlier_import_wrote_into(run_cli, d
 def test_same_db_archive_skips_another_bundle_projects_destination(run_cli, db, svc, tmp_path):
     _mk(svc, "AAA")
     _mk(svc, "BBB")
-    file = tmp_path / "ab.assay"
+    file = tmp_path / "ab.evisay"
     backup(svc, file, ["AAA", "BBB"], False)
     out = run_cli("import", str(file), "--map", "AAA=BBB", "--map", "BBB=AAA")
     assert [p["status"] for p in out["projects"]] == ["applied", "applied"]
@@ -343,8 +343,8 @@ def test_same_db_archive_skips_another_bundle_projects_destination(run_cli, db, 
 def test_missing_decisions_raise_the_typed_refusal(db, svc, svc_b, tmp_path):
     import pytest
 
-    from assay.bundle import importer
-    from assay.bundle.merge_apply import NeedsDecision
+    from evisay.bundle import importer
+    from evisay.bundle.merge_apply import NeedsDecision
     from tests.test_import_apply import _conflicted
 
     file, *_ = _conflicted(db, svc, svc_b, tmp_path)
@@ -358,7 +358,7 @@ def test_missing_decisions_raise_the_typed_refusal(db, svc, svc_b, tmp_path):
 
 
 def _down(monkeypatch):
-    from assay.service import Service
+    from evisay.service import Service
 
     def down(self, key, note):
         raise RuntimeError("down")

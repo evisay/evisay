@@ -1,7 +1,7 @@
 import pytest
 
-from assay import config, report
-from assay.errors import Invalid
+from evisay import config, report
+from evisay.errors import Invalid
 
 
 def test_project_for_azure_story_comes_from_its_session(svc, project):

@@ -8,9 +8,9 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from assay.service.knowledge import knowledge_label
-from assay.storage import migrate
-from assay.storage.db import Database
+from evisay.service.knowledge import knowledge_label
+from evisay.storage import migrate
+from evisay.storage.db import Database
 
 MIGRATION = Path(migrate.__file__).parent / "migrations" / "0026_knowledge_evolution.sql"
 
@@ -18,7 +18,7 @@ MIGRATION = Path(migrate.__file__).parent / "migrations" / "0026_knowledge_evolu
 @pytest.fixture
 def old_db(pg_uri, request):
     """A fresh database migrated up to 0025, to seed legacy data before 0026 runs."""
-    name = f"assay_kev_{uuid.uuid4().hex[:12]}"
+    name = f"evisay_kev_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(pg_uri, autocommit=True) as admin:
         admin.execute(f"create database {name}")
 
@@ -188,8 +188,8 @@ def test_revision_carries_new_fields(db, svc, project):
 
 
 # ---------------------------------------------------------------- Task 2: the revision state machine
-from assay.errors import Conflict, Invalid  # noqa: E402
-from assay.models import Citation  # noqa: E402
+from evisay.errors import Conflict, Invalid  # noqa: E402
+from evisay.models import Citation  # noqa: E402
 
 
 def _src(svc, kind="observation", text="Menu shows a New notebook button"):
@@ -397,7 +397,7 @@ def test_activate_unapproved_planned_invalid(svc, project):
 
 
 # ---------------------------------------------------------------- Task 3: current knowledge everywhere
-from assay.ui import queries  # noqa: E402
+from evisay.ui import queries  # noqa: E402
 
 
 def test_pending_proposal_invisible_as_current(svc, project):

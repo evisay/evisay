@@ -8,9 +8,9 @@ import httpx
 import pytest
 from test_ci_runner import DiscussionRun, fake_tool, on_path
 
-from assay import ci_runner, pr_discussion
-from assay.code_hosts.gitlab import GitLabHost
-from assay.errors import Invalid
+from evisay import ci_runner, pr_discussion
+from evisay.code_hosts.gitlab import GitLabHost
+from evisay.errors import Invalid
 
 TOKEN = "glpat-supersecret"
 BASE = "https://gitlab.com"
@@ -40,7 +40,7 @@ def thread(did, *notes, individual=False):
 ANN = author(11, "ann")
 DEV = author(12, "dev")
 GUEST = author(13, "gina")
-ME = author(1, "assay-runner")
+ME = author(1, "evisay-runner")
 
 
 def source(discussions, levels=None, seen=None):
@@ -186,14 +186,14 @@ def test_edited_reply_is_not_accepted():
 
 def test_me_pull_and_commits():
     src = source([])
-    assert src.me() == "assay-runner"
+    assert src.me() == "evisay-runner"
     assert src.pull(7) == {} and src.commits_since("a", "b") == []
     assert src.team_members("acme/qa") is None
     assert src.label == "GitLab" and src.teams_supported is False
 
 
 def test_previous_review_is_found_from_the_token_users_note():
-    from assay import ci
+    from evisay import ci
 
     discussions = [thread("p1", note(31, ME, f"{ci.COMMENT_MARKER}\nreview text")),
                    thread("c1", note(32, ANN, "a reply", when=T1))]
@@ -210,7 +210,7 @@ def discussion_args(tmp_path, **kw):
 
 
 def test_cli_discussion_on_gitlab_uses_the_host_url_and_the_run_token(tmp_path, monkeypatch):
-    from assay.cli import pr as pr_cli
+    from evisay.cli import pr as pr_cli
 
     seen = {}
 
@@ -219,8 +219,8 @@ def test_cli_discussion_on_gitlab_uses_the_host_url_and_the_run_token(tmp_path, 
         return {"previous": None, "questions_asked": [], "commits_since": [], "comments": [], "warnings": []}
 
     monkeypatch.setattr(pr_discussion, "collect", fake_collect)
-    monkeypatch.setenv("ASSAY_CI", "1")
-    monkeypatch.setenv("ASSAY_GITLAB_TOKEN", "run-token-xyz")
+    monkeypatch.setenv("EVISAY_CI", "1")
+    monkeypatch.setenv("EVISAY_GITLAB_TOKEN", "run-token-xyz")
     out = pr_cli.discussion(discussion_args(tmp_path, on_reply="accept", accept_from="dev, team:a/b"))
     src = seen["src"]
     assert isinstance(src, pr_discussion.GitLabDiscussion)
@@ -231,10 +231,10 @@ def test_cli_discussion_on_gitlab_uses_the_host_url_and_the_run_token(tmp_path, 
 
 
 def test_cli_discussion_on_gitlab_without_any_url_is_refused(tmp_path, monkeypatch):
-    from assay.cli import pr as pr_cli
+    from evisay.cli import pr as pr_cli
 
-    monkeypatch.delenv("ASSAY_CI", raising=False)
-    monkeypatch.setattr("assay.config.load", lambda: {})
+    monkeypatch.delenv("EVISAY_CI", raising=False)
+    monkeypatch.setattr("evisay.config.load", lambda: {})
     with pytest.raises(Invalid):
         pr_cli.discussion(discussion_args(tmp_path, host_url=None))
 
@@ -247,21 +247,21 @@ def test_runner_collects_discussion_for_gitlab(tmp_path, monkeypatch):
     import tempfile
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     (tmp_path / "tmp").mkdir(exist_ok=True)
-    monkeypatch.delenv("ASSAY_HOME", raising=False)
-    monkeypatch.setenv("ASSAY_ON_REPLY", "accept")
-    monkeypatch.setenv("ASSAY_ACCEPT_FROM", "dev")
-    monkeypatch.setenv("ASSAY_DISCUSSION_AUTHORS", "all")
+    monkeypatch.delenv("EVISAY_HOME", raising=False)
+    monkeypatch.setenv("EVISAY_ON_REPLY", "accept")
+    monkeypatch.setenv("EVISAY_ACCEPT_FROM", "dev")
+    monkeypatch.setenv("EVISAY_DISCUSSION_AUTHORS", "all")
     fake = DiscussionRun()
     monkeypatch.setattr(ci_runner, "_run", fake)
     prompt = tmp_path / "prompt.md"
     prompt.write_text("Review {ref} on {host}.\nRead the PR discussion in {discussion}.\n", encoding="utf-8")
-    code = ci_runner.main(["all", "--assay-src", str(tmp_path / "src"), "--workspace", str(tmp_path / "ws"),
+    code = ci_runner.main(["all", "--evisay-src", str(tmp_path / "src"), "--workspace", str(tmp_path / "ws"),
                            "--host", "gitlab", "--host-url", host_url, "--repo", "acme/notes", "--pr", "7",
                            "--head-sha", "abc123", "--prompt-file", str(prompt), "--out", str(tmp_path / "out")])
     assert code == 0
     cmd = fake.step("discussion")["cmd"]
     out = cmd[cmd.index("--out") + 1]
-    assert cmd == [sys.executable, "-m", "assay", "pr", "discussion", "--host", "gitlab", "--host-url", host_url,
+    assert cmd == [sys.executable, "-m", "evisay", "pr", "discussion", "--host", "gitlab", "--host-url", host_url,
                    "--repo", "acme/notes", "--pr", "7", "--out", out, "--on-reply", "accept",
                    "--accept-from", "dev", "--authors", "all"]
     assert Path(out).name == "discussion.md"

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from assay import browser_sessions, peekaboo
+from evisay import browser_sessions, peekaboo
 
 GRANTED = ("Source: local runtime\nScreen Recording (Required): Granted\nAccessibility (Required): Granted\n"
            "Event Synthesizing (Optional): Granted\n")
@@ -34,7 +34,7 @@ def pb(tmp_path, monkeypatch):
 
 
 def test_peekaboo_driver_allowed_for_desktop():
-    from assay import apps
+    from evisay import apps
     assert apps.validate_app("notes", {"kind": "desktop", "driver": "peekaboo"})["driver"] == "peekaboo"
     with pytest.raises(Exception):
         apps.validate_app("site", {"kind": "web", "driver": "peekaboo"})
@@ -139,7 +139,7 @@ def test_same_bundle_running_from_elsewhere_is_refused(run_cli, pb, notes, procs
     assert not any(c[:2] == ["app", "launch"] for c in pb["calls"]())
 
 
-def test_close_quits_only_what_assay_launched_by_pid_and_identity(run_cli, pb, notes, procs, monkeypatch):
+def test_close_quits_only_what_evisay_launched_by_pid_and_identity(run_cli, pb, notes, procs, monkeypatch):
     test_open_launches_app_not_running(run_cli, pb, notes, procs, monkeypatch)
     run_cli("browser", "close", "--session", "s-notes")
     assert ["app", "quit", "--pid", "4321", "--expected-process-start-identity", "13321"] in pb["calls"]()
@@ -186,7 +186,7 @@ SECRET = "N0tes-Pa55-word!"
 
 @pytest.fixture
 def cred(svc, notes):
-    from assay import secrets
+    from evisay import secrets
     svc.add_credential("ACME", "editor", "login_totp")
     secrets.provider().set("editor.password", SECRET)
     secrets.provider().set("editor.totp", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
@@ -211,7 +211,7 @@ def test_fill_desktop_types_through_peekaboo_never_prints(run_cli, pb, cred, ope
 
 
 def test_fill_desktop_types_secrets_literally(run_cli, pb, cred, opened):
-    from assay import secrets
+    from evisay import secrets
     secrets.provider().set("editor.password", "-a\\nb\\\\c")  # -a\nb\\c: never Peekaboo escapes
     run_cli("secret", "fill", "editor", "--field", "password", "--session", "s-notes", "--app", "notes",
             "--window", "Sign in")
@@ -278,7 +278,7 @@ def test_setup_check_hint_once_for_several_peekaboo_apps(run_cli, svc, project, 
 
 
 def test_setup_check_warns_when_peekaboo_server_is_named_otherwise(run_cli, svc, project, pb, monkeypatch):
-    from assay import plugin_config
+    from evisay import plugin_config
     monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [("pb", "peekaboo"), ("jira", "npx")])
     run_cli("project", "use", "ACME")
     run_cli("app", "add", "notes", "--kind", "desktop", "--driver", "peekaboo", "--base-version", 1)

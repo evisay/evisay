@@ -4,15 +4,15 @@ command and against a copy with each command word written plainly; a match on ei
 get exactly the decisions they got before."""
 import pytest
 
-from assay import agent_bindings, config, hooks
-from assay.errors import Unavailable
-from assay.shell_forms import normalise
-from assay.trackers import active
+from evisay import agent_bindings, config, hooks
+from evisay.errors import Unavailable
+from evisay.shell_forms import normalise
+from evisay.trackers import active
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
 KEY12 = "acme/notes#12"
-APPROVE12 = "assay gate approve acme/notes#12 tracker_write"
+APPROVE12 = "evisay gate approve acme/notes#12 tracker_write"
 NEED_KEY = "could not read which issue this command writes to"
 
 
@@ -47,7 +47,7 @@ def decide(payload, svc=None):
 def _bind(agent_id, agent):
     agent_bindings.write(agent_id, {"agent_run_id": "r-" + agent_id.ljust(34, "0")[:34], "agent": agent,
                                     "item": "ACME-12", "mode": None, "project": "ACME"})
-    return {"agent_id": agent_id, "agent_type": "assay:" + agent}
+    return {"agent_id": agent_id, "agent_type": "evisay:" + agent}
 
 
 @pytest.fixture
@@ -62,8 +62,8 @@ def test_shell_forms_is_on_the_hook_path_python_39_and_stdlib_only():
     import ast
     from pathlib import Path
 
-    from assay import shell_forms
-    from assay.trackers import keys
+    from evisay import shell_forms
+    from evisay.trackers import keys
 
     for path in (Path(shell_forms.__file__), Path(keys.__file__)):
         tree = ast.parse(path.read_text(encoding="utf-8"), feature_version=(3, 9))
@@ -86,7 +86,7 @@ def test_normalise_writes_each_command_word_plainly_and_leaves_arguments_alone()
         "echo 13 | xargs -n 1 GLAB issue close": "echo 13 | xargs -n 1 glab issue close",
         "echo GLAB issue close 12": "echo GLAB issue close 12",
         'echo "$(GLAB issue close 12)" && `Gh pr create`': 'echo "$(glab issue close 12)" && `gh pr create`',
-        "(cd x; 'Assay' gate approve A-1 tracker_write)": "(cd x; assay gate approve A-1 tracker_write)",
+        "(cd x; 'Evisay' gate approve A-1 tracker_write)": "(cd x; evisay gate approve A-1 tracker_write)",
         "time nohup command exec GLAB mr merge 7": "time nohup command exec glab mr merge 7",
         "if GLAB issue close 1; then echo ok; fi": "if glab issue close 1; then echo ok; fi",
         "glab issue view 12 2>&1 | GLAB mr list": "glab issue view 12 2>&1 | glab mr list",
@@ -106,7 +106,7 @@ def test_normalise_writes_each_command_word_plainly_and_leaves_arguments_alone()
 
 def test_normalise_leaves_plain_commands_unchanged():
     for cmd in ("glab issue view 12", "gh pr view 7 --json title", "az boards work-item show --id 5",
-                "glab issue note 12 -m 'a; GLAB b'", 'git log --grep "glab issue close"', "assay gate approve X-1 t",
+                "glab issue note 12 -m 'a; GLAB b'", 'git log --grep "glab issue close"', "evisay gate approve X-1 t",
                 "glab issue -m \"x\ny\" note 12", "echo 'unbalanced"):
         assert normalise(cmd) == cmd, cmd
 
@@ -120,7 +120,7 @@ def test_obfuscated_glab_writes_are_denied_to_ci_the_tech_analyst_and_a_subagent
             cmd = f"{form} {args}"
             assert not decide(bash(cmd, **ta)).allow, ("tech-analyst", cmd)
             assert not decide(bash(cmd, **SUB)).allow, ("subagent", cmd)
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for form in forms("glab"):
         for args in GLAB_WRITES:
             assert not decide(bash(f"{form} {args}")).allow, ("ci", form, args)
@@ -143,7 +143,7 @@ def test_obfuscated_gh_and_az_writes_are_denied_to_the_tech_analyst_and_ci(gitla
     commands += [f"{form} repos pr create --title x" for form in forms("az")]
     for cmd in commands:
         assert not decide(bash(cmd, **ta)).allow, cmd
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for cmd in commands:
         assert not decide(bash(cmd)).allow, cmd
 
@@ -183,7 +183,7 @@ def test_plain_gh_az_and_glab_commands_keep_their_decisions(gitlab, monkeypatch)
         assert decide(bash(cmd, **ta)).allow is want_ta, ("tech-analyst", cmd)
         assert decide(bash(cmd, **SUB)).allow is want_sub, ("subagent", cmd)
         assert decide(bash(cmd)).allow is want_main, ("main", cmd)
-    monkeypatch.setenv("ASSAY_CI", "1")
+    monkeypatch.setenv("EVISAY_CI", "1")
     for cmd, (_ta, _sub, want_ci, _main) in PLAIN.items():
         assert decide(bash(cmd)).allow is want_ci, ("ci", cmd)
 

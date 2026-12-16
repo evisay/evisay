@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from assay.models import Step
-from assay.ui import queries
+from evisay.models import Step
+from evisay.ui import queries
 from conftest import start_video
 
 DOCS = Path(__file__).resolve().parents[2] / "examples" / "acme-notes" / "docs"

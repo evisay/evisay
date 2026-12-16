@@ -1,9 +1,9 @@
 {
-  "name": "assay",
-  "owner": { "name": "Assay contributors" },
+  "name": "evisay",
+  "owner": { "name": "Evisay contributors" },
   "plugins": [
     {
-      "name": "assay",
+      "name": "evisay",
       "source": "./plugin",
       "description": "AI QA assistant: story analysis, test design, browser execution and a shared, source-linked knowledge base."
     }

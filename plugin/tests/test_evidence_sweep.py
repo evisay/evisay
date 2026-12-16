@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from assay import evidence_sweep, late_attach, paths
-from assay.errors import Invalid
-from assay.models import Step
+from evisay import evidence_sweep, late_attach, paths
+from evisay.errors import Invalid
+from evisay.models import Step
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_sweep_unknown_folder(svc, run):
 
 
 def test_sweep_large_file_not_hashed(svc, run, monkeypatch):
-    from assay.service import runs as runs_mod
+    from evisay.service import runs as runs_mod
     monkeypatch.setattr(runs_mod, "MAX_EVIDENCE_BYTES", 4)
     folder = paths.tmp_dir() / str(run.id)
     folder.mkdir(parents=True)

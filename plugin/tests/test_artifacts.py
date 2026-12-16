@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from assay.errors import Invalid, NotFound
-from assay.models import RefTarget, Step
+from evisay.errors import Invalid, NotFound
+from evisay.models import RefTarget, Step
 
 
 @pytest.fixture
@@ -54,7 +54,7 @@ def test_save_same_content_is_unchanged(svc, session):
 
 
 def test_save_scrubs_known_secret(svc, session, monkeypatch):
-    monkeypatch.setenv("ASSAY_SECRET_X_PASSWORD", "S3cr&t value!")
+    monkeypatch.setenv("EVISAY_SECRET_X_PASSWORD", "S3cr&t value!")
     a, _ = svc.save_artifact("ACME", session="ACME-1", kind="analysis", title="pw S3cr&t value!",
                              body_md="login with S3cr&t value! now",
                              data={"findings": [{"text": "uses S3cr&t value!", "n": 3}]})
@@ -158,7 +158,7 @@ def test_posted_refuses_a_file_that_differs(svc, session, tmp_path):
     f = tmp_path / "c.md"
     f.write_text("# Comment, edited\n")
     with pytest.raises(Invalid, match=r"differs from ACME-D1 v1; save it as a new version first "
-                                      r"\(assay artifact save --artifact ACME-D1 --file "):
+                                      r"\(evisay artifact save --artifact ACME-D1 --file "):
         svc.record_post("ACME-D1", 1, f, "acme/web#4")
     assert svc.get_artifact("ACME-D1")[1].posts == []
     with pytest.raises(NotFound):

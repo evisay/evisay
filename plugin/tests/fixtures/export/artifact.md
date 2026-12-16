@@ -5,7 +5,7 @@ version: 1
 session: "ACME-W1"
 author: "tester"
 exported_at: "<ts>"
-assay_version: "<v>"
+evisay_version: "<v>"
 ---
 
 # Login analysis

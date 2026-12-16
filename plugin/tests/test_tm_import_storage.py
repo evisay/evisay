@@ -2,9 +2,9 @@
 the tool said, the snapshot source kind, and the project's sync configuration."""
 import pytest
 
-from assay.errors import Invalid
-from assay.models import Step
-from assay.tm import settings as tm_settings
+from evisay.errors import Invalid
+from evisay.models import Step
+from evisay.tm import settings as tm_settings
 
 TM = {"tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1"}
 
@@ -70,10 +70,10 @@ def test_imported_link_carries_what_the_tool_said(svc, proj):
     again = svc.tm_link_imported("ACME", "testrail", t.key, "C101", version=1, status="Obsolete", folder="/Old",
                                  url=None, fingerprint="e" * 64, snapshot_source_id=str(src.id))
     assert again["id"] == link["id"] and again["tool_status"] == "Obsolete" and again["tool_url"] is None
-    with pytest.raises(Invalid, match="already linked"):  # one tool key, one Assay test
+    with pytest.raises(Invalid, match="already linked"):  # one tool key, one Evisay test
         svc.tm_link_imported("ACME", "testrail", other.key, "C101", version=1, status=None, folder="/", url=None,
                              fingerprint="d" * 64, snapshot_source_id=str(src.id))
-    assert svc.tm_link_by_tool_key("ACME", "testrail", "C101")["assay_key"] == t.key
+    assert svc.tm_link_by_tool_key("ACME", "testrail", "C101")["evisay_key"] == t.key
     assert svc.tm_link_by_tool_key("ACME", "testrail", "C999") is None
 
 

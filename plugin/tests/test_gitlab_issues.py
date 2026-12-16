@@ -4,8 +4,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from assay.connectors.gitlab import GitLabIssuesConnector
-from assay.errors import Invalid, NotFound
+from evisay.connectors.gitlab import GitLabIssuesConnector
+from evisay.errors import Invalid, NotFound
 
 FIX = Path(__file__).parent / "fixtures" / "gitlab"
 API = "/api/v4"
@@ -200,7 +200,7 @@ def test_create_issue_uses_assignee_id_never_assignee_ids():
 def test_create_issue_falls_back_to_the_bugs_project_then_default_repo():
     calls = []
     tracker(calls, default_repo="acme/other", bugs={"project": "acme/notes"}).create_issue("demo", "T", "D")
-    assert posted_issue(calls)["title"] == "T"  # the Assay key "demo" is no path: bugs.project wins
+    assert posted_issue(calls)["title"] == "T"  # the Evisay key "demo" is no path: bugs.project wins
 
 
 def test_create_issue_uploads_attachments_into_the_description(tmp_path):
@@ -246,7 +246,7 @@ def test_field_changes_is_empty():
 
 
 def test_a_gitlab_project_without_a_url_reads_gitlab_com(svc):
-    from assay import connectors, secrets
+    from evisay import connectors, secrets
 
     p = svc.create_project("ACME", "Acme", {"tracker": {"type": "gitlab", "default_repo": "acme/notes"}})
     secrets.provider().set("gitlab", "tok")
@@ -261,7 +261,7 @@ def test_a_gitlab_project_without_a_url_reads_gitlab_com(svc):
 
 
 def test_a_jira_project_without_a_url_still_needs_one(svc):
-    from assay import connectors, secrets
+    from evisay import connectors, secrets
 
     p = svc.create_project("ACME", "Acme", {"tracker": {"type": "jira"}})
     secrets.provider().set("jira", "tok")
@@ -271,7 +271,7 @@ def test_a_jira_project_without_a_url_still_needs_one(svc):
 
 
 def test_setup_apply_does_not_ask_for_a_gitlab_url(svc):
-    from assay import plugin_config
+    from evisay import plugin_config
 
     opts = plugin_config.read_options({"CLAUDE_PLUGIN_OPTION_TRACKER": "gitlab",
                                        "CLAUDE_PLUGIN_OPTION_TRACKER_ACCESS": "api",

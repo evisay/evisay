@@ -27,32 +27,32 @@ def test_skill_has_front_matter_and_references():
 def test_runs_inline_and_refuses_drafts():
     text = _skill()
     assert "inline" in text and "never a subagent" in text.lower()
-    assert "assay test show" in text and "draft" in text and "approved" in text
+    assert "evisay test show" in text and "draft" in text and "approved" in text
     assert "refuse" in text.lower()
 
 
 def test_preview_lists_create_update_links_and_evidence():
     text = _skill()
-    for needle in ("assay tm links", "will be created", "will be updated", "linked to ", "not linked: ",
-                   "statuses only: this server cannot upload files", "assay integrations detect"):
+    for needle in ("evisay tm links", "will be created", "will be updated", "linked to ", "not linked: ",
+                   "statuses only: this server cannot upload files", "evisay integrations detect"):
         assert needle in text, needle
     assert "no tables" in text.lower()
 
 
 def test_one_approval_then_operation_then_done():
     text = _skill()
-    assert 'assay tm approve --scope "' in text
-    assert text.index("assay tm approve") < text.index("assay tm link --tool") < text.rindex("assay tm done")
+    assert 'evisay tm approve --scope "' in text
+    assert text.index("evisay tm approve") < text.index("evisay tm link --tool") < text.rindex("evisay tm done")
     assert "one question" in text.lower()
 
 
 def test_results_uploaded_by_path_never_inline():
     text = _skill()
-    assert "assay tm results --execution" in text and "--out" in text
+    assert "evisay tm results --execution" in text and "--out" in text
     assert "import_execution_results" in text
     assert "by file path" in text
     assert "base64" in text
-    assert "same Assay execution" in text or "same tool execution" in text
+    assert "same Evisay execution" in text or "same tool execution" in text
 
 
 def test_never_read_rule_is_scoped_to_files_with_evidence_bytes():
@@ -71,7 +71,7 @@ def test_possible_duplicate_is_the_users_choice():
     and link only after the answer."""
     flat = " ".join(_skill().split())
     for phrase in ("possible duplicate", "candidate key", "link to it and update it", "create anyway", "skip",
-                   "Run `assay tm link` only after that answer"):
+                   "Run `evisay tm link` only after that answer"):
         assert phrase in flat, phrase
     ref = " ".join(_ref("xray-cloud-plugin.md").split())
     assert "already exists; find it with" not in ref and "do not pass `allowDuplicates`" not in ref
@@ -82,7 +82,7 @@ def test_possible_duplicate_is_the_users_choice():
 
 def test_link_after_each_create_with_canonical_names_and_version():
     text = _skill()
-    assert "assay tm link --tool" in text and "--version" in text
+    assert "evisay tm link --tool" in text and "--version" in text
     for tool in ("xray-cloud", "testrail", "allure-testops"):
         assert tool in text
     assert "never creates a duplicate" in text.lower() or "never create a duplicate" in text.lower()
@@ -100,9 +100,9 @@ def test_story_link_rules():
 
 def test_tracker_gate_approved_before_jira_link():
     text = _skill()
-    assert "assay gate approve <story key> tracker_write" in text
+    assert "evisay gate approve <story key> tracker_write" in text
     assert "ACME-T12 tests RND-915" in text
-    assert text.index("assay gate approve <story key> tracker_write") < text.index("## 4. Writes")
+    assert text.index("evisay gate approve <story key> tracker_write") < text.index("## 4. Writes")
     assert "tracker_write" in _ref("xray-cloud-plugin.md")
     assert "ACME-T12 tests RND-915" in _ref("xray-cloud-plugin.md")
     assert "after steps 3 and 4" in text
@@ -111,9 +111,9 @@ def test_tracker_gate_approved_before_jira_link():
 def test_expiry_is_handled_without_self_approval():
     text = _skill()
     assert "--minutes N" in text and "240" in text
-    assert "expired" in text and "ask the user before any new `assay tm approve`" in text
+    assert "expired" in text and "ask the user before any new `evisay tm approve`" in text
     assert "without the user's explicit yes" in text
-    assert "ask again with `assay tm approve`" not in text
+    assert "ask again with `evisay tm approve`" not in text
 
 
 def test_verdict_mapping_comes_from_results_command():
@@ -124,7 +124,7 @@ def test_verdict_mapping_comes_from_results_command():
 
 def test_comments_use_plain_keys():
     text = _skill()
-    assert "Assay test ACME-T12 v3 · execution ACME-E3" in text
+    assert "Evisay test ACME-T12 v3 · execution ACME-E3" in text
     assert not re.search(r"#\d", text)
 
 
@@ -153,21 +153,21 @@ def test_testrail_reference_uses_the_verified_server():
     ref = " ".join(_ref("testrail.md").split())
     for phrase in ("@uarlouski/testrail-mcp-server", "add_case", "update_case", "mutate_run", "get_statuses",
                    'add_attachment {entity_type: "result"', "file_path", "`refs`", "Sets and plans: not available",
-                   "assay tm link --tool testrail", "Never read or encode the evidence file"):
+                   "evisay tm link --tool testrail", "Never read or encode the evidence file"):
         assert phrase in ref, phrase
 
 
 def test_orchestrator_routes_publish():
     text = (PLUGIN / "skills" / "orchestrator" / "SKILL.md").read_text(encoding="utf-8")
-    assert "assay:test-publisher" in text
+    assert "evisay:test-publisher" in text
     assert re.search(r"publish[^|\n]*(Xray|TestRail|Allure)", text, re.I)
 
 
 def test_publisher_generic_flow():
     flat = " ".join(_skill().split())
-    for phrase in ("references/other.md", "`assay tm results --execution <KEY> --format generic --out <file>`",
+    for phrase in ("references/other.md", "`evisay tm results --execution <KEY> --format generic --out <file>`",
                    "one status per test with the mapped `report_results` tool",
-                   "`assay tm link --tool <the project's test_management.tool>`",
+                   "`evisay tm link --tool <the project's test_management.tool>`",
                    "sets and plans only when the mapping has their operations"):
         assert phrase in flat, phrase
     assert (Path(__file__).resolve().parent.parent / "skills" / "test-publisher" / "references" / "other.md").is_file()

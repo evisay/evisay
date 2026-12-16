@@ -4,8 +4,8 @@ import uuid
 
 import pytest
 
-from assay.errors import Invalid, NotApproved
-from assay.models import Step
+from evisay.errors import Invalid, NotApproved
+from evisay.models import Step
 
 
 @pytest.fixture
@@ -174,11 +174,11 @@ def test_migration_0009_backfills_membership_and_origin(pg_uri, request):
     import psycopg
     from psycopg.conninfo import make_conninfo
 
-    from assay.service import Service
-    from assay.storage import migrate
-    from assay.storage.db import Database
+    from evisay.service import Service
+    from evisay.storage import migrate
+    from evisay.storage.db import Database
 
-    name = f"assay_migration_{uuid.uuid4().hex[:12]}"
+    name = f"evisay_migration_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(pg_uri, autocommit=True) as admin:
         admin.execute(f"create database {name}")
 

@@ -2,17 +2,17 @@
 dispatch into closed sessions, MCP clash hint, symlinked evidence folders."""
 import pytest
 
-from assay import config, connectors, evidence_sweep, hooks, paths
-from assay.errors import Conflict, NotApproved
-from assay.models import Citation, Step
+from evisay import config, connectors, evidence_sweep, hooks, paths
+from evisay.errors import Conflict, NotApproved
+from evisay.models import Citation, Step
 
 POLICY = hooks.load_policy()
 JIRA_COMMENT = {"tool_name": "mcp__jira__addCommentToJiraIssue", "tool_input": {"issueIdOrKey": "XY-1", "body": "hi"}}
 
 
-def _bind(svc, run_id, agent_id="a1", agent_type="assay:explorer"):
+def _bind(svc, run_id, agent_id="a1", agent_type="evisay:explorer"):
     who = {"agent_id": agent_id, "agent_type": agent_type, "session_id": "s1"}
-    d = hooks.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": f"assay dispatch bind {run_id}"}, **who},
+    d = hooks.pre_tool_use({"tool_name": "Bash", "tool_input": {"command": f"evisay dispatch bind {run_id}"}, **who},
                            POLICY, lambda: svc)
     assert d.allow, d.message
     return who
@@ -57,8 +57,8 @@ def test_ambiguous_tracker_write_without_active_project_is_denied_with_its_own_m
     d = hooks.pre_tool_use(JIRA_COMMENT, POLICY, lambda: svc)
     assert not d.allow
     assert ("XY-1 has QA sessions in several projects (ACME, BETA); set the active project "
-            "(assay project use KEY) so the gate can be checked") in d.message, d.message
-    assert "unavailable" not in d.message and "/assay:setup" not in d.message
+            "(evisay project use KEY) so the gate can be checked") in d.message, d.message
+    assert "unavailable" not in d.message and "/evisay:setup" not in d.message
 
 
 class FakeTracker:
@@ -140,8 +140,8 @@ def test_dispatch_start_refuses_a_finished_session(run_cli, svc, project, verb, 
     run_cli("session", "init", "ACME-12", "--flow", "A", "--mode", "analysis")
     run_cli("session", verb, "ACME-12")
     out = run_cli("dispatch", "start", "explorer", "ACME-12", ok=False)
-    how = ("reopen it with: assay session init ACME-12 --flow" if lifecycle == "closed"
-           else "start a new one with: assay session init ACME-12 --new")  # a story's closed session is reopened
+    how = ("reopen it with: evisay session init ACME-12 --flow" if lifecycle == "closed"
+           else "start a new one with: evisay session init ACME-12 --new")  # a story's closed session is reopened
     assert out["error"]["message"].startswith(f"ACME-12's newest session ACME-W1 is {lifecycle}; {how}")
     assert svc.list_agent_runs("ACME", None) == []
     pr = run_cli("dispatch", "start", "tech-analyst", "PR-7", "--mode", "pr", "--param", "change=7")
@@ -158,8 +158,8 @@ def test_mcp_clash_message_tells_how_to_abort_a_crashed_agent(svc, project):
         svc.bind_agent_run(b.id, "agent-b", "s1")
     assert exc.value.message.startswith("another browser agent uses the MCP browser in this Claude session; "
                                         "use the cli driver")
-    assert exc.value.message.endswith("; if that agent crashed, abort its run: assay dispatch status, "
-                                      "then assay dispatch abort <id>")
+    assert exc.value.message.endswith("; if that agent crashed, abort its run: evisay dispatch status, "
+                                      "then evisay dispatch abort <id>")
 
 
 # 7. The evidence sweep skips a run folder that is a symlink.

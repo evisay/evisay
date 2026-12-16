@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from assay.errors import Invalid, NotFound
-from assay.models import Step
-from assay.ui import api, queries
+from evisay.errors import Invalid, NotFound
+from evisay.models import Step
+from evisay.ui import api, queries
 from test_registry import _row
 
 STEPS = [Step("Open a notebook", "It opens")]
-ASSAY = Path(__file__).resolve().parent.parent / "assay"
+EVISAY = Path(__file__).resolve().parent.parent / "evisay"
 
 
 def _pid(conn, key):
@@ -77,7 +77,7 @@ _KEY_EQ = re.compile(
 def test_no_unscoped_key_sql():
     """Every SQL literal comparing a row key to a parameter names a project, or is a projects/key_aliases lookup."""
     hits = []
-    for path in sorted(ASSAY.rglob("*.py")):
+    for path in sorted(EVISAY.rglob("*.py")):
         if path.name == "base.py" and path.parent.name == "service":
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -93,7 +93,7 @@ def test_no_unscoped_key_sql():
             # scoped: the literal compares a project_id, or the project's key / project_key
             if re.search(r"\bproject_id\s*=|\bproject_key\s*=|\bp\.key\s*=", s, re.IGNORECASE):
                 continue
-            hits.append(f"{path.relative_to(ASSAY.parent)}:{node.lineno}: {' '.join(s.split())[:90]}")
+            hits.append(f"{path.relative_to(EVISAY.parent)}:{node.lineno}: {' '.join(s.split())[:90]}")
     assert hits == [], "unscoped key lookups:\n" + "\n".join(hits)
 
 
@@ -107,8 +107,8 @@ def test_ui_test_page_by_alias_redirects(svc, project, db):
 
 
 def test_plain_output_sends_alias_notice_to_stderr(svc, project, db, run_cli, monkeypatch, capsys):
-    from assay import cli
-    from assay.cli import _common
+    from evisay import cli
+    from evisay.cli import _common
 
     t = svc.draft_test("ACME", "One", "", STEPS)
     with db.connect() as conn:
@@ -143,7 +143,7 @@ def _archived_shop_with_live_alias(svc, db):
 
 
 def test_live_alias_beats_archived_exact(svc, project, db, run_cli):
-    from assay.service.base import resolve_key_row
+    from evisay.service.base import resolve_key_row
     old, new = _archived_shop_with_live_alias(svc, db)
     with db.connect() as conn:
         row, via_alias = resolve_key_row(conn, "test", old.key)
@@ -155,7 +155,7 @@ def test_live_alias_beats_archived_exact(svc, project, db, run_cli):
 
 
 def test_archived_exact_only_still_resolves(svc, project, db):
-    from assay.service.base import resolve_key_row
+    from evisay.service.base import resolve_key_row
     svc.create_project("SHOP", "Shop", {})
     old = svc.draft_test("SHOP", "Stale", "", STEPS)
     svc.archive_project("SHOP", "merged")
@@ -165,7 +165,7 @@ def test_archived_exact_only_still_resolves(svc, project, db):
 
 
 def test_two_live_exacts_ambiguous_even_with_archived_third(svc, project, db):
-    from assay.service.base import resolve_key_row
+    from evisay.service.base import resolve_key_row
     svc.create_project("OTHER", "Other", {})
     svc.create_project("OLDP", "Old", {})
     with db.connect() as conn:

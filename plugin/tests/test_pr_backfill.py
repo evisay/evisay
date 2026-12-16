@@ -1,7 +1,7 @@
 import pytest
 
-from assay.cli.flow import pr_subject
-from assay.storage import migrate
+from evisay.cli.flow import pr_subject
+from evisay.storage import migrate
 
 
 def test_pr_subject_forms():

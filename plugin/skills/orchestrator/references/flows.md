@@ -12,22 +12,22 @@
 
 ## Posting questions to the story
 
-1. `assay question list` → the open questions for the project; keep those linked to this story's
+1. `evisay question list` → the open questions for the project; keep those linked to this story's
    snapshot source.
 2. Write the comment as a numbered list, one question per line, each with the source quote it
    is about.
 3. Show the full text and ask: "Post this comment to KEY? (Y/N)".
-4. Y → `assay gate approve KEY tracker_write --note "questions"`, then post it: tracker access
-   `api` → `assay story comment KEY --body-file <file>`; `mcp` → the tracker's MCP comment tool with
+4. Y → `evisay gate approve KEY tracker_write --note "questions"`, then post it: tracker access
+   `api` → `evisay story comment KEY --body-file <file>`; `mcp` → the tracker's MCP comment tool with
    exactly the approved text. Report the comment id.
 
 ## Test design checkpoints
 
 1. The designer drafts tests and lists which rules each one covers.
 2. The reviewer reports gaps and problems.
-3. The user picks fixes; you apply them with `assay test revise TEST --base-version N --file F`.
+3. The user picks fixes; you apply them with `evisay test revise TEST --base-version N --file F`.
 4. The user approves tests one by one or all at once; record each with
-   `assay test approve TEST --version N`.
+   `evisay test approve TEST --version N`.
 
 ## Execution
 
@@ -35,5 +35,5 @@
   approved; run the approved version or approve the draft first.
 - A run with any observation cannot pass. The runner records `fail` or `blocked` with
   observations. For each one, ask the user whether it is a product bug, a test problem or a
-  knowledge gap. A knowledge gap becomes `assay question open`.
+  knowledge gap. A knowledge gap becomes `evisay question open`.
 - Re-running creates a new run; earlier runs and their evidence never change.

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from assay import hooks, integrations, plugin_config
-from assay.tm import operation
+from evisay import hooks, integrations, plugin_config
+from evisay.tm import operation
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
@@ -32,7 +32,7 @@ def bash(cmd, **extra):
 
 def test_tm_write_denied_without_operation():
     d = decide(call(XRAY_WRITE))
-    assert not d.allow and "assay tm approve" in d.message and XRAY_WRITE in d.message
+    assert not d.allow and "evisay tm approve" in d.message and XRAY_WRITE in d.message
     operation.open("publish ACME-T1")
     operation.close()
     assert not decide(call(XRAY_WRITE)).allow
@@ -244,8 +244,8 @@ def test_far_future_or_forged_expiry_is_closed():
 
 
 def test_subagent_cannot_forge_the_state_file():
-    for cmd in ("echo '{\"scope\":\"x\",\"expires_at\":1e12}' > ~/.assay/state/tm-operation.json",
-                "cat x > $ASSAY_HOME/state/tm-operation.json", "rm ~/.assay/state/tm-operation.json"):
+    for cmd in ("echo '{\"scope\":\"x\",\"expires_at\":1e12}' > ~/.evisay/state/tm-operation.json",
+                "cat x > $EVISAY_HOME/state/tm-operation.json", "rm ~/.evisay/state/tm-operation.json"):
         assert not decide(bash(cmd, **SUB)).allow, cmd
     for tool in ("Write", "Edit"):
         p = {"tool_name": tool, "tool_input": {"file_path": str(operation.state_file()), "content": "x"}, **SUB}
@@ -253,24 +253,24 @@ def test_subagent_cannot_forge_the_state_file():
 
 
 def test_subagent_cannot_open_publish_operation():
-    for cmd in ('assay tm approve --scope "publish all"', '"${CLAUDE_PLUGIN_ROOT}/bin/assay" tm approve --scope x',
-                "python -m assay tm approve --scope x"):
+    for cmd in ('evisay tm approve --scope "publish all"', '"${CLAUDE_PLUGIN_ROOT}/bin/evisay" tm approve --scope x',
+                "python -m evisay tm approve --scope x"):
         assert not decide(bash(cmd, **SUB)).allow, cmd
-    assert decide(bash('assay tm approve --scope "publish"')).allow  # the main session may
-    assert decide(bash("assay tm status", **SUB)).allow
+    assert decide(bash('evisay tm approve --scope "publish"')).allow  # the main session may
+    assert decide(bash("evisay tm status", **SUB)).allow
 
 
 def test_subagent_cannot_link_close_or_save_custom_servers():
     """Like `config set` / `project set`: a subagent cannot record links, close the operation or change which
     servers and read tools the gate trusts."""
-    for cmd in ("assay tm link --project ACME --tool xray-cloud --kind test --assay ACME-T1 --tool-key QA-1",
-                "assay tm unlink --project ACME --tool xray-cloud --kind test --assay ACME-T1",
-                '"${CLAUDE_PLUGIN_ROOT}/bin/assay" tm done', "assay tm done",
-                "assay integrations save-custom --category test_management --tool testrail --server s --mapping '{}'",
-                "python -m assay integrations save-custom --tool testrail --server s"):
+    for cmd in ("evisay tm link --project ACME --tool xray-cloud --kind test --evisay ACME-T1 --tool-key QA-1",
+                "evisay tm unlink --project ACME --tool xray-cloud --kind test --evisay ACME-T1",
+                '"${CLAUDE_PLUGIN_ROOT}/bin/evisay" tm done', "evisay tm done",
+                "evisay integrations save-custom --category test_management --tool testrail --server s --mapping '{}'",
+                "python -m evisay integrations save-custom --tool testrail --server s"):
         assert not decide(bash(cmd, **SUB)).allow, cmd
         assert decide(bash(cmd)).allow, cmd  # the main session may
-    for cmd in ("assay tm links --project ACME", "assay tm status", "assay integrations map-other --help"):
+    for cmd in ("evisay tm links --project ACME", "evisay tm status", "evisay integrations map-other --help"):
         assert decide(bash(cmd, **SUB)).allow, cmd
 
 
@@ -281,8 +281,8 @@ def test_subagent_cannot_write_to_test_management_even_in_an_open_operation():
 
 
 def test_ci_claude_cannot_open_publish_operation(monkeypatch):
-    monkeypatch.setenv("ASSAY_CI", "1")
-    d = decide(bash('assay tm approve --scope "publish"'))
+    monkeypatch.setenv("EVISAY_CI", "1")
+    d = decide(bash('evisay tm approve --scope "publish"'))
     assert not d.allow and "profile=main" in d.message
 
 
@@ -297,7 +297,7 @@ def test_hook_cli_denies_with_exit_2(tmp_path):
     import subprocess
     import sys
 
-    env = {**__import__("os").environ, "ASSAY_HOME": str(tmp_path / "h")}
-    p = subprocess.run([sys.executable, "-m", "assay", "hook", "pre-tool-use"], input=json.dumps(call(XRAY_WRITE)),
+    env = {**__import__("os").environ, "EVISAY_HOME": str(tmp_path / "h")}
+    p = subprocess.run([sys.executable, "-m", "evisay", "hook", "pre-tool-use"], input=json.dumps(call(XRAY_WRITE)),
                        capture_output=True, text=True, env=env, cwd=str(Path(hooks.__file__).parent.parent))
-    assert p.returncode == 2 and "assay tm approve" in p.stderr
+    assert p.returncode == 2 and "evisay tm approve" in p.stderr

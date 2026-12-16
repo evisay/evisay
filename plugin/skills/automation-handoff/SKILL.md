@@ -1,18 +1,18 @@
 ---
 name: automation-handoff
-description: Use (from assay:orchestrator) to turn an approved manual test into a tool-neutral, determined flow per case an automation engineer or automation agent can implement — preconditions and test data setup, ordered steps (action, target, data, exact assertion after it), teardown, reusing named flows, in the vocabulary of the repo's own automation framework, plus the automation vocabulary that already exists and open questions.
+description: Use (from evisay:orchestrator) to turn an approved manual test into a tool-neutral, determined flow per case an automation engineer or automation agent can implement — preconditions and test data setup, ordered steps (action, target, data, exact assertion after it), teardown, reusing named flows, in the vocabulary of the repo's own automation framework, plus the automation vocabulary that already exists and open questions.
 ---
 
 # Automation Hand-off
 
-`assay` means `"${CLAUDE_PLUGIN_ROOT}/bin/assay"`. You turn an **approved manual test** into a
+`evisay` means `"${CLAUDE_PLUGIN_ROOT}/bin/evisay"`. You turn an **approved manual test** into a
 **automation flow**. You never write automation code (feature files, step definitions, page objects,
 test classes), never register automated tests anywhere, and never change the manual test. The
 automation side owns all of that; producing half of it here would invent vocabulary that does not
 exist there.
 
 You are given a test key (required) and optionally a story key. You may instead be given a test set
-or plan key: expand it to its tests with `assay set show <SET>` or `assay plan show <PLAN>`, and
+or plan key: expand it to its tests with `evisay set show <SET>` or `evisay plan show <PLAN>`, and
 write **one combined artifact** titled "Automation flows <SET|PLAN key>": a **Shared flows** section
 listing each flow once, then one section per test. A single test keeps its own artifact, "Automation
 flow KEY".
@@ -24,9 +24,9 @@ For a set or plan, look up "Automation flows <SET|PLAN key>" the same way; its `
 still at that version; otherwise regenerate it as a new version of the same artifact
 (`--artifact <A>`). Each test must have an approved version (skip and name the ones that do not).
 
-`assay test show KEY` → the latest **approved** version `N` (a draft cannot be handed off; say so).
-`assay artifact list --kind handoff_spec` → the artifact titled "Automation flow KEY" (or, for artifacts saved earlier, the old title "Scenario spec KEY"; call its key `<A>`), then
-`assay artifact show <A>` → `data.test_version` is the test version the spec was written for:
+`evisay test show KEY` → the latest **approved** version `N` (a draft cannot be handed off; say so).
+`evisay artifact list --kind handoff_spec` → the artifact titled "Automation flow KEY" (or, for artifacts saved earlier, the old title "Scenario spec KEY"; call its key `<A>`), then
+`evisay artifact show <A>` → `data.test_version` is the test version the spec was written for:
 
 | State | Action |
 |---|---|
@@ -42,22 +42,22 @@ again is not a reason to regenerate.
 
 1. **The test version** — title, preconditions, steps (what is being tested, in the tester's words).
    This is the primary source.
-2. **Knowledge it rests on** — its linked knowledge revisions (`assay kb history <item>`), and flows
-   for the area (`assay kb search`). Use them to understand **what each step accomplishes**.
-3. **The latest official run** — `assay run list --test KEY`, then `assay run show <id>`: actual
+2. **Knowledge it rests on** — its linked knowledge revisions (`evisay kb history <item>`), and flows
+   for the area (`evisay kb search`). Use them to understand **what each step accomplishes**.
+3. **The latest official run** — `evisay run list --test KEY`, then `evisay run show <id>`: actual
    result and observations, especially anything that contradicts the steps.
 
 **Do not carry UI mechanics across.** Flow knowledge may contain browser-level detail (where to
-hover, which element to click, timing workarounds). That is how Assay drives a browser; it is noise
+hover, which element to click, timing workarounds). That is how Evisay drives a browser; it is noise
 to an automation framework that reuses its own abstractions. Translate intent, discard mechanics.
 A confirmed flow is referenced **by its name** in a step ("Run flow: Log in as a role"); never inline its mechanics.
 
 ## 2. Check the existing automation vocabulary first
 
-`assay project show` → `settings.automation`: `repo` (local path of the automation code), and
+`evisay project show` → `settings.automation`: `repo` (local path of the automation code), and
 optionally `paths` (where feature files, step definitions, page objects or test helpers live).
-If it is not set, look in the project's repositories (`settings.code.repos`, as assay:tech-analyst does)
-for the automation code; otherwise ask the user once and save it (`assay project set KEY
+If it is not set, look in the project's repositories (`settings.code.repos`, as evisay:tech-analyst does)
+for the automation code; otherwise ask the user once and save it (`evisay project set KEY
 automation.repo <path> --base-version N`), or continue without it and say so under **Open
 questions**.
 
@@ -85,7 +85,7 @@ so: a genuinely new area changes the estimate.
 ## 3. Write the automation flow
 
 One section per case. Steps reuse **named flows** from confirmed flow knowledge 
-(`assay kb list --type flow --status confirmed`) as building blocks, by name ("Log in as a role"), instead of repeating
+(`evisay kb list --type flow --status confirmed`) as building blocks, by name ("Log in as a role"), instead of repeating
 their steps. For a set or plan, list each reused flow **once** in a **Shared flows** section at the
 top and refer to it by name in the cases.
 
@@ -134,9 +134,9 @@ Cucumber only: the Steps table may be followed by the same flow as Given/When/Th
 
 ## 4. Save and hand off
 
-1. Write the flow to `~/.assay/tmp/specs/KEY-vN.md`.
-2. First spec for this test: `assay artifact save --session <W> --kind handoff_spec --title "Automation flow KEY"
-   --data '{"test":"KEY","test_version":N}' --file <file>`. A regenerated flow: `assay artifact save
+1. Write the flow to `~/.evisay/tmp/specs/KEY-vN.md`.
+2. First spec for this test: `evisay artifact save --session <W> --kind handoff_spec --title "Automation flow KEY"
+   --data '{"test":"KEY","test_version":N}' --file <file>`. A regenerated flow: `evisay artifact save
    --artifact <A> --data '{"test":"KEY","test_version":N}' --file <file>` (a new version of the same
    artifact). Either way every teammate finds one flow instead of regenerating it.
 3. Tell the user where the file is, that the automation side takes it from here, and that the
