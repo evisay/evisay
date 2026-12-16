@@ -57,8 +57,8 @@ def test_tracker_repo_option_applies(svc):
 def test_version_is_bumped_to_0_16_0():
     import evisay
 
-    assert evisay.__version__ == "0.16.0"
-    assert 'version = "0.16.0"' in (PLUGIN / "pyproject.toml").read_text()
+    assert evisay.__version__ == "0.17.0"
+    assert 'version = "0.17.0"' in (PLUGIN / "pyproject.toml").read_text()
 
 
 # --- the action input --------------------------------------------------------------------------------------------------

@@ -41,5 +41,5 @@ def test_ci_uses_only_the_new_names():
 def test_version():
     import evisay
 
-    assert evisay.__version__ == "0.16.0"
-    assert 'version = "0.16.0"' in read("plugin/pyproject.toml")
+    assert evisay.__version__ == "0.17.0"
+    assert 'version = "0.17.0"' in read("plugin/pyproject.toml")

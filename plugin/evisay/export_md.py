@@ -252,6 +252,9 @@ def _run_doc(svc, run_id, now, assets: dict | None) -> tuple[str, str]:
         out += ["## Observations", ""] + [f"- {o}" for o in run["observations"]] + [""]
     recorded = {s["step"]: s for s in run.get("steps") or []}
     evidence = {k: [e for e in v if not _is_page_html(e)] for k, v in d["evidence_by_step"].items()}
+    pre = svc.get_test(run["test_key"], run["test_version"]).preconditions
+    if pre and pre.strip():
+        out += ["## Preconditions", "", pre.strip(), ""]
     out += ["## Steps", ""]
     for s in d["version_steps"]:
         n, rec = s["step"], recorded.get(s["step"])
@@ -320,6 +323,8 @@ def _item_results(svc, item) -> list[str]:
     """One test of an execution: its latest run that is not void (finished before running), step by step."""
     v = svc.get_test(item.test_key, item.version)
     out = [f"### {item.test_key} v{item.version}: {v.title}", ""]
+    if v.preconditions and v.preconditions.strip():
+        out += [f"**Preconditions:** {v.preconditions.strip()}", ""]
     runs = [r for r in (svc.get_run(x) for x in item.run_ids) if not r.voided_at]
     if not runs:
         return out + ["Not run yet.", ""]
