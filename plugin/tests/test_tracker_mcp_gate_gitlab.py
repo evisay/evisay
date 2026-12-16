@@ -65,6 +65,9 @@ def test_project_path_in_any_case_is_gated_on_the_key(gitlab, svc, project):
     assert not d.allow and APPROVE in d.message
 
 
+@pytest.mark.skip(reason="replaced by test_tracker_mcp_gate_repo_writes.py "
+                         "(test_gitlab_project_subagent_may_write_a_merge_request): a subagent's repository writes "
+                         "are no longer tracker writes")
 def test_save_note_on_a_merge_request_is_a_scope_write(gitlab):
     for call in (mcp("save_note", project_id="acme/notes", merge_request_iid=7, body="hi"),
                  mcp("save_note", url=MR_URL, body="hi")):

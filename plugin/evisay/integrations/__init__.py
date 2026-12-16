@@ -1263,6 +1263,19 @@ def tracker_classify(tool_name: str, tool_input: dict, tracker_type: str, by_nam
     return _classified(kind, keys, winner, unreadable, fmt, wrong_project)
 
 
+def tracker_names_tool(tool_name: str, tracker_type: str, by_name: bool = False) -> bool:
+    """Whether a map of the tracker servers the call's server part matches names the tool (not the "a tool no entry
+    names is a write" fallback). False when nothing matches or the catalog cannot be read."""
+    if not tool_name.startswith("mcp__") or "__" not in tool_name[5:]:
+        return False
+    server = tool_name[5:].rsplit("__", 1)[0]
+    bare = _bare(tool_name)
+    try:
+        return any(_entry_names(entry, bare) for _id, entry in _tracker_entries(server, tracker_type, by_name))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _classified(kind: str, keys: list, server, unreadable: bool, fmt, wrong_project: bool = False) -> dict:
     """tracker_classify's result: `unreadable` only when set, with the format's `hint` (how to name the project so
     the issue can be read) only when a composite entry's project was the fault (`wrong_project`)."""

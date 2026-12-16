@@ -617,8 +617,11 @@ def _tracker_write_message(rules: dict) -> str:
 def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, ttype: Callable[[], str | None],
                       ttype_cache: list, svc_box: list, backend_factory: Callable[[], Any]) -> str | None:
     """The tracker MCP gate, for trackers whose catalog entry has a map (azure; Jira and YouTrack have none and keep
-    the glob rules). The call is classified by integrations.tracker_classify: a subagent never writes to a recognised
-    tracker server (create, scope or key write), whatever its project's tracker type (M1); in the main session a key write needs the tracker_write gate of every key's story
+    the glob rules). The call is classified by integrations.tracker_classify. A subagent never writes work items on a
+    recognised tracker server (create or key write, an unreadable one included), whatever its project's tracker type
+    (M1); on another vendor's server only for a tool that vendor's map names. Its repository writes (scope tools:
+    pull and merge requests, branches) pass, except for tech-analyst and in CI (EVISAY_CI=1); an error in the
+    classification is denied. In the main session a key write needs the tracker_write gate of every key's story
     (a key without a QA session passes), creates and scope writes pass. Reads and unrecognised tools pass here, so the
     glob rules still apply after. The project's tracker type is read only for a tool a mapped tracker recognises; a
     failure to decide refuses the call."""
@@ -649,9 +652,12 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
     if ttype_cache and ttype_cache[0][1]:
         return ttype_cache[0][1]
     if profile != "main":
-        # every write of a recognised tracker server is denied to subagents, whatever the project's tracker type.
-        # For a type other than the project's, only real recognition counts (recognise hints, a detected server, a
-        # custom entry), never "the server name contains the tracker type": a general server named `azure` is not one.
+        # A subagent's repository writes (scope tools: pull and merge requests, branches) are not tracker writes. Per
+        # matched tracker type: a key write or create is denied (for a type other than the project's only when its map
+        # names the tool, so a tool the map does not name passes); a scope write passes, except for tech-analyst and in
+        # CI; an error is denied. For a type other than the project's only real recognition counts (recognise hints,
+        # a detected server, a custom entry), never "the server name contains the tracker type".
+        scope_denied = profile == "tech-analyst" or os.environ.get("EVISAY_CI") == "1"
         writes = []
         for kind, c in found.items():
             if kind != current:
@@ -659,7 +665,15 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
                     c = integrations.tracker_classify(tool, tool_input, kind, by_name=False)
                 except Exception as exc:  # noqa: BLE001
                     c = {"kind": "error", "why": str(exc) or type(exc).__name__}
-            if c.get("kind") not in ("read", "unrecognised"):
+            k = c.get("kind")
+            if k in ("write", "create") and kind != current:
+                try:
+                    names = integrations.tracker_names_tool(tool, kind)
+                except Exception:  # noqa: BLE001
+                    names = True  # cannot decide: refuse
+            else:
+                names = True
+            if k == "error" or (k in ("write", "create") and names) or (k == "scope" and scope_denied):
                 writes.append(kind)
         if not writes:
             return None
@@ -683,8 +697,6 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
         return f"writing to {label} needs your approval first (the tracker gate could not be checked: {c['why']})."
     if c["kind"] in ("read", "unrecognised"):
         return None
-    if profile != "main":
-        return f"writing to {label} is reserved for the main session: return the request to it"
     if c["kind"] != "write":
         return None
     if c.get("unreadable"):  # it names work items no one can check: fail closed

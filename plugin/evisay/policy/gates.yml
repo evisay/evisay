@@ -119,8 +119,10 @@ bash_patterns:
 
 # Azure Boards and GitLab MCP servers are not gated by the tool globs above: the hook classifies each call from the
 # catalog's tracker map (integrations.tracker_classify). A key write needs the tracker_write gate of each work item
-# or issue it names (the message is main.require's tracker_write message); subagents never create, scope-write or
-# key-write there.
+# or issue it names (the message is main.require's tracker_write message). A subagent never creates or key-writes
+# work items or issues there (on another vendor's server than its project's tracker: only for a tool that vendor's map
+# names); its repository writes (pull and merge requests, branches, pipelines: the map's scope tools) pass, except for
+# tech-analyst and when EVISAY_CI=1.
 
 profiles:
   main:
