@@ -1,0 +1,14 @@
+{
+  "id": 1001,
+  "number": 5,
+  "title": "Checkout fails on empty cart",
+  "state": "closed",
+  "state_reason": "completed",
+  "body": "Steps are in the screenshot https://github.com/user-attachments/assets/3f2a-aa11 and the log https://github.com/user-attachments/files/123/trace.txt.\n\nSee also ![x](https://user-images.githubusercontent.com/42/shot.png) and https://github.com/acme/notes/assets/9/inline.png and the first one again https://github.com/user-attachments/assets/3f2a-aa11",
+  "html_url": "https://github.com/acme/notes/issues/5",
+  "repository_url": "https://api.github.com/repos/acme/notes",
+  "user": {"login": "tess"},
+  "milestone": {"number": 2, "title": "Sprint 4"},
+  "labels": [{"name": "bug"}],
+  "assignees": []
+}
