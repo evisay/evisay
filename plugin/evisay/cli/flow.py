@@ -353,7 +353,7 @@ def check(args):
                              f"evisay project set {out['project']} tracker.access mcp --base-version N")
             elif out["tracker"] == "missing_token":
                 hints.append(f"tracker token: evisay secret set {alias} (paste the token on stdin)")
-            if tracker["type"] == "gitlab" and not tracker.get("default_repo"):
+            if tracker["type"] in ("gitlab", "github") and not tracker.get("default_repo"):
                 hints.append("tracker: `#12` and bug filing need tracker.default_repo "
                              f"(evisay project set {out['project']} tracker.default_repo group/project --base-version N)")
         else:

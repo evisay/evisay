@@ -19,8 +19,8 @@ _EVISAY_KEY = re.compile(r"[A-Z][A-Z0-9_]*-B\d+")
 
 def parse_bug_link(text: str, keys: KeyFormat = DEFAULT_KEYS, ctx: KeyContext = KeyContext()) -> tuple[str, str]:
     """A pasted bug link or key -> ("tracker", key) or ("evisay", key). A tracker URL or bare key is read with the
-    project's key format and key context (Jira: /browse/KEY, YouTrack: /issue/KEY[/title], a bare KEY-12; GitLab:
-    an issue URL on the tracker's host); PROJECT-B3 is an Evisay bug."""
+    project's key format and key context (Jira: /browse/KEY, YouTrack: /issue/KEY[/title], a bare KEY-12; GitLab,
+    GitHub: an issue URL on the tracker's host); PROJECT-B3 is an Evisay bug."""
     s = text.strip() if isinstance(text, str) else ""
     if _EVISAY_KEY.fullmatch(s):
         return "evisay", s

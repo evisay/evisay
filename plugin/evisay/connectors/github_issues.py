@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 
 from evisay.connectors.base import Issue, IssueSummary
-from evisay.errors import Invalid, NotFound, Unavailable
+from evisay.errors import Invalid, NotFound, PartiallyCreated, QAError, Unavailable
 from evisay.trackers.github_keys import web_host
 from evisay.vendors.github import GitHubAPI, api_base
 
 KEY = re.compile(r"^([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+)#([0-9]{1,9})$")
-_URL_TAIL = r"[^\s)\]\"'<>]+"
+REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+")
+FIELD_NAMES = {"labels": "labels", "label": "labels", "milestone": "milestone", "assignees": "assignees",
+               "assignee": "assignees", "type": "type"}
+LINK_KINDS = {"blocked by": "blocked by", "is blocked by": "blocked by", "blocked_by": "blocked by",
+              "blocks": "blocks", "parent": "parent"}
+_URL_TAIL =r"[^\s)\]\"'<>]+"
 ATTACHMENT = re.compile(
     rf"https://github\.com/user-attachments/(?:assets|files)/{_URL_TAIL}"
     rf"|https://github\.com/[^/\s]+/[^/\s]+/(?:assets|files)/{_URL_TAIL}"
@@ -72,16 +78,22 @@ class GitHubIssuesConnector:
 
     # --- requests ---------------------------------------------------------------------------------
 
-    def _get(self, path: str, allow: tuple[int, ...] = (), **params) -> httpx.Response:
-        """GET a path; statuses in `allow` come back as responses. A rate limit is told apart from other 403s."""
-        response = self.api._send("GET", path, allow=(*allow, 403, 429), params=params or None)
+    def _request(self, method: str, path: str, allow: tuple[int, ...] = (), **kwargs) -> httpx.Response:
+        """Send a request; statuses in `allow` come back as responses. A rate limit is told apart from other 403s."""
+        response = self.api._send(method, path, allow=(*allow, 403, 429), **kwargs)
         code = response.status_code
         if code in (403, 429) and (response.headers.get("x-ratelimit-remaining") == "0"
                                    or "retry-after" in response.headers):
             raise Unavailable(f"GitHub rate limit reached; try again after {_retry_after(response)}")
         if code >= 400 and code not in allow:
-            raise Unavailable(f"GitHub returned HTTP {code} for GET {response.request.url.path}")
+            raise Unavailable(f"GitHub returned HTTP {code} for {method} {response.request.url.path}")
         return response
+
+    def _get(self, path: str, allow: tuple[int, ...] = (), **params) -> httpx.Response:
+        return self._request("GET", path, allow, params=params or None)
+
+    def _post(self, path: str, body: dict, allow: tuple[int, ...] = ()) -> httpx.Response:
+        return self._request("POST", path, allow, json=body)
 
     def _pages(self, path: str, allow: tuple[int, ...] = (404,), **params):
         """Every item of a paged list; a status in `allow` on a page ends the list (an endpoint this host lacks)."""
@@ -238,6 +250,170 @@ class GitHubIssuesConnector:
             repo = (ref.get("repository") or {}).get("nameWithOwner") or ""
             add("branch", repo, ref.get("name"), f"https://{self.host}/{repo}/tree/{ref.get('name')}")
         return out
+
+
+    # --- writing --------------------------------------------------------------------------------
+
+    def add_comment(self, key: str, text: str) -> str:
+        path, n = _split(key)
+        return str(self._post(f"repos/{path}/issues/{n}/comments", {"body": text}).json().get("id"))
+
+    def add_tag(self, key: str, tag: str) -> None:
+        tag = str(tag).strip()
+        if not tag or len(tag) > 50:
+            raise Invalid(f"GitHub labels are 1 to 50 characters: {tag!r}")
+        path, n = _split(key)
+        have = (label.get("name") if isinstance(label, dict) else label for label in self._issue(path, n).get("labels") or [])
+        if tag.lower() in (str(name).lower() for name in have):
+            return
+        add = f"repos/{path}/issues/{n}/labels"
+        if self._post(add, {"labels": [tag]}, allow=(404, 422)).status_code < 400:
+            return
+        # the label may not exist yet: create it (a 422 `already_exists` is fine), then add it once more
+        self._post(f"repos/{path}/labels", {"name": tag, "color": "ededed"}, allow=(403, 404, 422))
+        if self._post(add, {"labels": [tag]}, allow=(403, 404, 422)).status_code >= 400:
+            raise Invalid(f"the label {tag!r} could not be added to {path}#{n}: it does not exist, and creating "
+                          f"labels needs push access to {path}")
+
+    # --- bugs ---------------------------------------------------------------------------------------
+
+    def _bug_repo(self, project: str | None) -> str:
+        """The repository to file in: a `owner/repo` given by the caller, else bugs.project, else
+        tracker.default_repo (the caller's Evisay project key is not a repository)."""
+        if project and "/" in str(project):
+            chosen = str(project).strip().lower()
+        else:
+            chosen = str(self.bugs.get("project") or "").strip().lower() or self.default_repo
+        if not chosen:
+            raise Invalid("set bugs.project or tracker.default_repo")
+        if not REPO.fullmatch(chosen):
+            raise Invalid(f"{chosen!r} is not a GitHub repository (expected owner/repo)")
+        return chosen
+
+    def _issue_types(self, repo: str) -> list[str]:
+        """The organisation's enabled issue types; none when the owner is a user or the token cannot list them."""
+        response = self._get(f"orgs/{repo.split('/')[0]}/issue-types", allow=(403, 404))
+        if response.status_code >= 400:
+            return []
+        return [str(t["name"]) for t in response.json() if t.get("is_enabled", True) and t.get("name")]
+
+    def bug_fields(self, project: str | None = None, issue_type: str | None = None) -> list[dict]:
+        """What an issue can carry: {id, name, required, type, allowed}. `issue_type` is not used: the type is a
+        field of the issue."""
+        repo = self._bug_repo(project)
+        labels = [str(label["name"]) for label in self._pages(f"repos/{repo}/labels", allow=())]
+        milestones = [str(m["title"]) for m in self._pages(f"repos/{repo}/milestones", allow=(), state="open")]
+        fields = [{"id": "title", "name": "Title", "required": True, "type": "string", "allowed": None},
+                  {"id": "description", "name": "Description", "required": False, "type": "string", "allowed": None},
+                  {"id": "labels", "name": "Labels", "required": False, "type": "array of label", "allowed": labels},
+                  {"id": "milestone", "name": "Milestone", "required": False, "type": "milestone",
+                   "allowed": milestones},
+                  {"id": "assignees", "name": "Assignees", "required": False, "type": "array of user",
+                   "allowed": None}]
+        types = self._issue_types(repo)
+        if types:
+            fields.append({"id": "type", "name": "Type", "required": False, "type": "issue type", "allowed": types})
+        return fields
+
+    def _milestone_number(self, repo: str, value) -> int:
+        for m in self._pages(f"repos/{repo}/milestones", allow=(), state="open"):
+            if str(m.get("title")).lower() == str(value).strip().lower():
+                return m["number"]
+        if re.fullmatch(r"[0-9]+", str(value).strip()):
+            return int(value)
+        raise Invalid(f"no open milestone {value!r}; `evisay bug fields` lists them. Nothing was created.")
+
+    def create_issue(self, project: str | None, summary: str, description: str, fields: dict | None = None,
+                     links=(), attachments=()) -> str:
+        """Create an issue, then link it. Returns its key (`owner/repo#n`)."""
+        attachments = [Path(a) for a in attachments or ()]
+        missing = [str(a) for a in attachments if not a.is_file()]
+        if missing:
+            raise Invalid(f"attachment(s) not found: {', '.join(missing)}; nothing was created")
+        repo = self._bug_repo(project)
+        values: dict = {}
+        for name, value in (fields or {}).items():
+            field = FIELD_NAMES.get(str(name).strip().lower())
+            if not field:
+                raise Invalid(f"GitHub issues have no field named {name!r}; fields: labels, milestone, assignees, "
+                              "type. Nothing was created.")
+            values[field] = value
+        labels = list(dict.fromkeys(_names(self.bugs.get("labels")) + _names(values.get("labels"))))
+        assignees = [name.lstrip("@") for name in _names(values.get("assignees"))]
+        issue_type = str(values.get("type") or self.bugs.get("type") or "").strip()
+        body = {"title": summary, "body": description or ""}
+        if attachments:  # nothing here uploads a file: the evidence stays in Evisay
+            line = "Evidence kept in Evisay: " + ", ".join(a.name for a in attachments)
+            body["body"] = f"{body['body']}\n\n{line}".strip()
+        if labels:
+            body["labels"] = labels
+        if values.get("milestone"):
+            body["milestone"] = self._milestone_number(repo, values["milestone"])
+        if assignees:
+            body["assignees"] = assignees
+        if issue_type:
+            body["type"] = issue_type
+        response = self._post(f"repos/{repo}/issues", body, allow=(404, 410, 422))
+        if response.status_code >= 400:
+            raise Invalid(f"GitHub refused to create the issue in {repo} (HTTP {response.status_code}): the "
+                          "repository is not there, has issues turned off, or a label, assignee, milestone or type is "
+                          "not valid. Nothing was created.")
+        created = response.json()
+        key = f"{repo}#{created['number']}"
+        problems = []
+        dropped = _dropped(body, created)
+        if dropped:
+            problems.append(f"GitHub dropped {' / '.join(dropped)}: the token has no push access to {repo}")
+        for link_type, target in links or ():
+            try:
+                self._link(repo, created, str(link_type).strip().lower(), target)
+            except QAError as exc:
+                problems.append(f"linking it to {target} ({link_type}) failed ({exc.message}; use relates, blocks, "
+                                "blocked by or parent, and a key like owner/repo#123)")
+        if problems:
+            raise PartiallyCreated(key, problems)
+        return key
+
+    def _link(self, repo: str, created: dict, kind: str, target: str) -> None:
+        """One link of a new issue. Dependencies and sub-issues need the target's numeric id, so the target is read
+        first (a pull request or an issue the token cannot read is refused)."""
+        target_repo, target_n = _split(target)
+        number = created["number"]
+        if kind not in LINK_KINDS:
+            self._post(f"repos/{repo}/issues/{number}/comments", {"body": f"Related to {target_repo}#{target_n}"})
+            return
+        target_id = self._issue(target_repo, target_n)["id"]
+        base = f"repos/{target_repo}/issues/{target_n}"
+        if LINK_KINDS[kind] == "blocked by":
+            self._post(f"repos/{repo}/issues/{number}/dependencies/blocked_by", {"issue_id": target_id})
+        elif LINK_KINDS[kind] == "blocks":
+            self._post(f"{base}/dependencies/blocked_by", {"issue_id": created["id"]})
+        else:
+            self._post(f"{base}/sub_issues", {"sub_issue_id": created["id"]})
+
+
+def _names(value) -> list[str]:
+    if not value:
+        return []
+    items = value.split(",") if isinstance(value, str) else value
+    return [str(v).strip() for v in items if str(v).strip()]
+
+
+def _dropped(asked: dict, created: dict) -> list[str]:
+    """What the request named that the created issue lacks (GitHub drops these without push access)."""
+    out = []
+    got = {str(l.get("name") if isinstance(l, dict) else l).lower() for l in created.get("labels") or []}
+    labels = [l for l in asked.get("labels") or [] if l.lower() not in got]
+    if labels:
+        out.append("labels " + ", ".join(labels))
+    got = {str((a or {}).get("login")).lower() for a in created.get("assignees") or []}
+    people = [a for a in asked.get("assignees") or [] if a.lower() not in got]
+    if people:
+        out.append(("assignee " if len(people) == 1 else "assignees ") + ", ".join(people))
+    kind = (created.get("type") or {}).get("name") if isinstance(created.get("type"), dict) else None
+    if asked.get("type") and str(kind or "").lower() != asked["type"].lower():
+        out.append(f"type {asked['type']}")
+    return out
 
 
 def _status(raw: dict) -> str | None:
