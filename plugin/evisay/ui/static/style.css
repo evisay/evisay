@@ -1,13 +1,15 @@
-/* Colours follow the static report (evisay/report.py CSS), light and dark. */
+/* Colours follow the static report (evisay/report.py CSS), light and dark. The accent is the logo's: navy buttons
+   and pale-mint selection in light mode, mint in dark mode; links are a darker teal so they stand out from text.
+   Status colours (ok, bad, warn) stay their own, so a pass never looks like the brand. */
 :root{--bg:#fbfbfa;--fg:#1d1d1b;--muted:#6b6b66;--line:#e3e2de;--card:#fff;--ok:#1f7a45;--bad:#b3261e;
---warn:#9a6700;--chip:#efeee9;--code:#f4f3ef;--accent:#1f6feb;--accent-fg:#fff;--sel:#eaf0fd;--red:#d33}
+--warn:#9a6700;--chip:#efeee9;--code:#f4f3ef;--accent:#1B2445;--accent-fg:#fff;--link:#0B7A6E;--sel:#E2F5F2;--red:#d33}
 @media (prefers-color-scheme:dark){:root{--bg:#161615;--fg:#ecebe7;--muted:#a3a29c;--line:#2f2e2b;--card:#1e1e1c;
---ok:#5cc98a;--bad:#f2867d;--warn:#e3b341;--chip:#2a2a27;--code:#232320;--accent:#4c8dff;--accent-fg:#fff;
---sel:#1f2a3d;--red:#e5534b}}
+--ok:#5cc98a;--bad:#f2867d;--warn:#e3b341;--chip:#2a2a27;--code:#232320;--accent:#5ECFC1;--accent-fg:#1B2445;--link:#5ECFC1;
+--sel:#1B3533;--red:#e5534b}}
 
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
 h1{font-size:22px;margin:0 0 4px}h3{font-size:16px;margin:0 0 8px}
 main{max-width:1280px;margin:0 auto;padding:16px 16px 64px}
 .muted{color:var(--muted)}.small{font-size:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
@@ -34,7 +36,8 @@ border-radius:6px;padding:3px 10px;cursor:pointer;white-space:nowrap}
 .banner code{background:rgba(0,0,0,.2);color:#fff}
 .topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid var(--line);
 background:var(--card)}
-.brand{font-weight:700;color:var(--fg)}
+.brand{font-weight:700;color:var(--fg);display:inline-flex;align-items:center;gap:8px}
+.brand img{width:24px;height:24px;display:block}
 .tabs{display:flex;gap:14px;flex-wrap:wrap}
 .tab{color:var(--fg);padding:2px 0;border-bottom:2px solid transparent}
 .tab b{font-weight:500}.tab.active{border-bottom-color:var(--fg)}.tab.active b{font-weight:700}
@@ -57,6 +60,10 @@ background:none;border:0;border-radius:4px;padding:2px 6px;cursor:pointer}
 .matchline{margin:6px 0;font-size:13px}
 .bulkbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--sel);border-radius:6px;padding:5px 8px;
 margin:6px 0}
+.pager{display:flex;gap:8px;align-items:center;margin:8px 0}
+.batch-result{background:var(--sel);border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13px}
+.batch-result ul{margin:4px 0 0;padding-left:18px}
+td.pick,th.pick{width:24px}
 .menu-wrap{position:relative}
 .menu{position:absolute;z-index:10;top:100%;left:0;margin-top:2px;background:var(--card);border:1px solid var(--line);
 border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.15);display:flex;flex-direction:column;min-width:220px;padding:4px}

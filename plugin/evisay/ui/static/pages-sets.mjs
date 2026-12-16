@@ -3,7 +3,7 @@ import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import {
   html, enc, plural, useFetch, useProject, useGuard, useAliasRedirect, Loading, notify, confirmDialog, nameDialog, openDialog,
-  copyRunCommand,
+  copyRunCommand, SearchBox, matches,
 } from "./components.mjs";
 import { TestList, COLUMNS, bulk, pickCollection, addTestsDialog } from "./testlist.mjs";
 
@@ -44,7 +44,10 @@ export function SetsPage({ project }) {
   const state = useFetch(`/api/p/${enc(project)}/sets`);
   const sugg = useFetch(`/api/p/${enc(project)}/sets/suggested`);
   const [busy, guard] = useGuard();
+  const [typed, setTyped] = useState("");
   const suggestions = sugg.data ? sugg.data.suggestions : [];
+  const all = state.data ? state.data.sets : [];
+  const sets = all.filter((s) => matches(typed, s.key, s.name, s.description));
 
   const newSet = guard(async () => {
     const v = await nameDialog({ title: "New set", okLabel: "Create set" });
@@ -68,14 +71,17 @@ export function SetsPage({ project }) {
       <button type="button" class="btn" disabled=${busy || !suggestions.length} onClick=${suggest}>
         Suggest sets from areas (${suggestions.length})</button>
     </div>
-    ${state.data && state.data.sets.length ? html`<table class="tbl">
+    ${all.length ? html`<div class="filters"><${SearchBox} label="Search sets" placeholder="Search key, name and description…"
+      value=${typed} onInput=${setTyped} /></div>` : null}
+    ${sets.length ? html`<table class="tbl">
       <thead><tr><th>Set</th><th>Tests</th><th>Description</th></tr></thead>
-      <tbody>${state.data.sets.map((s) => html`<tr key=${s.key}>
+      <tbody>${sets.map((s) => html`<tr key=${s.key}>
         <td><a href=${`#/p/${enc(project)}/sets/${enc(s.key)}`}><b>${s.key}</b> ${s.name}</a></td>
         <td>${s.test_keys.length}</td>
         <td class=${s.description ? "" : "muted"}>${s.description || "—"}</td>
       </tr>`)}</tbody>
-    </table>` : html`<p class="muted">No sets yet. Create one, or let Evisay suggest one per area.</p>`}
+    </table>` : html`<p class="muted">${all.length ? "No sets match the search."
+      : "No sets yet. Create one, or let Evisay suggest one per area."}</p>`}
   <//>`;
 }
 

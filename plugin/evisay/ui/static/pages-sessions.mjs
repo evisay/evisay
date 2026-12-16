@@ -6,7 +6,7 @@ import { useEffect, useState } from "./vendor/htm-preact-standalone.mjs";
 import { post, query } from "./api.mjs";
 import {
   html, enc, when, plural, useFetch, useGuard, useProject, Loading, notify, confirmDialog, openDialog,
-  ExportButton, verdictClass, EvidenceStrip,
+  ExportButton, verdictClass, EvidenceStrip, SearchBox, matches, pageOf, Pager, BatchResult,
 } from "./components.mjs";
 import { EvidenceBlock } from "./refs.mjs";
 import { TrialCounts } from "./pages-executions.mjs";
@@ -58,6 +58,11 @@ export function SessionsPage({ project }) {
   const [kind, setKind] = useState("");
   const [person, setPerson] = useState("");
   const [people, setPeople] = useState([]);
+  const [typed, setTyped] = useState("");
+  const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState([]);
+  const [result, setResult] = useState(null);
+  const [busy, guard] = useGuard();
   const q = query({ status: on.join(","), kind, person });
   const state = useFetch(`/api/p/${enc(project)}/sessions?${q}`, on.length > 0);
   const rows = state.data ? state.data.sessions : [];
@@ -65,11 +70,35 @@ export function SessionsPage({ project }) {
     const seen = rows.map((r) => r.created_by).filter((n) => n && !people.includes(n));
     if (seen.length) setPeople([...people, ...seen].sort());
   }, [state.data]);
+  useEffect(() => setPage(0), [q, typed]); // a new filter or search starts on the first page
   const toggle = (s) => setOn(on.includes(s) ? on.filter((x) => x !== s) : [...on, s]);
   const names = [...new Set([...(me ? [me] : []), ...people])].sort();
+  const found = rows.filter((s) => matches(typed, s.key, s.subject_kind, s.subject_ref, s.title, s.created_by));
+  const shown = pageOf(found, page);
+  const open = (s) => s.display_status !== "Done" && s.display_status !== "Cancelled";
+  const openShown = shown.rows.filter(open).map((s) => s.key);
+  const keys = picked.filter((k) => found.some((s) => s.key === k)); // a ticked row the search hides is not acted on
+  const allPicked = openShown.length > 0 && openShown.every((k) => keys.includes(k));
+  const pick = (k) => setPicked((now) => (now.includes(k) ? now.filter((x) => x !== k) : [...now, k]));
+  const pickAll = () => setPicked((now) => (allPicked ? now.filter((k) => !openShown.includes(k))
+                                                      : [...new Set([...now, ...openShown])]));
+  const closeMany = (cancel) => guard(async () => {
+    const verb = cancel ? "Cancel" : "Close";
+    const ok = await confirmDialog({
+      title: `${verb} ${plural(keys.length, "session")}`, okLabel: `${verb} ${plural(keys.length, "session")}`,
+      danger: cancel,
+      message: cancel ? "Cancelling also stops their running agents." : "They move to Done.",
+    });
+    if (!ok) return;
+    const out = await post(`/api/p/${enc(project)}/sessions/close-many`, { keys, cancel });
+    setResult(out);
+    setPicked([]);
+    notify(`${cancel ? "Cancelled" : "Closed"} ${plural(out.done.length, "session")}`);
+  });
   return html`<div class="detail">
     <div class="headline"><h1>Sessions</h1></div>
     <div class="filters">
+      <${SearchBox} label="Search sessions" placeholder="Search key, subject and title…" value=${typed} onInput=${setTyped} />
       ${STATUSES.map((s) => html`<button type="button" key=${s} class=${"chip" + (on.includes(s) ? " on" : "")}
         aria-pressed=${on.includes(s)} onClick=${() => toggle(s)}>${s}</button>`)}
       <label>Subject <select aria-label="Subject kind" value=${kind} onChange=${(e) => setKind(e.target.value)}>
@@ -77,10 +106,19 @@ export function SessionsPage({ project }) {
       <label>Person <select aria-label="Person" value=${person} onChange=${(e) => setPerson(e.target.value)}>
         <option value="">Anyone</option>${names.map((n) => html`<option key=${n} value=${n}>${n}</option>`)}</select></label>
     </div>
-    ${on.length ? html`<${Loading} state=${state}>${rows.length ? html`<table class="rows">
-      <thead><tr><th>Session</th><th>Subject</th><th>Title</th><th>Status</th><th>Waiting</th><th>Running</th><th>Now</th>
+    ${keys.length ? html`<div class="bulkbar"><b>${keys.length} selected</b>
+      <button type="button" class="btn" disabled=${busy} onClick=${closeMany(false)}>Close selected (${keys.length})</button>
+      <button type="button" class="btn" disabled=${busy} onClick=${closeMany(true)}>Cancel selected (${keys.length})</button>
+      <button type="button" class="btn small" onClick=${() => setPicked([])}>Clear</button></div>` : null}
+    <${BatchResult} result=${result} label=${(s) => s.key} />
+    ${on.length ? html`<${Loading} state=${state}>${found.length ? html`<table class="rows">
+      <thead><tr><th class="pick">${openShown.length ? html`<input type="checkbox" aria-label="Select all shown"
+          checked=${allPicked} onChange=${pickAll} />` : null}</th>
+        <th>Session</th><th>Subject</th><th>Title</th><th>Status</th><th>Waiting</th><th>Running</th><th>Now</th>
         <th>Last activity</th></tr></thead>
-      <tbody>${rows.map((s) => html`<tr key=${s.key}>
+      <tbody>${shown.rows.map((s) => html`<tr key=${s.key}>
+        <td class="pick">${open(s) ? html`<input type="checkbox" aria-label=${`Select ${s.key}`}
+          checked=${keys.includes(s.key)} onChange=${() => pick(s.key)} />` : null}</td>
         <td><a href=${`#/p/${enc(project)}/sessions/${enc(s.key)}`}>${s.key}</a></td>
         <td>${s.subject_kind} ${s.subject_ref}</td>
         <td>${s.title || html`<span class="muted">—</span>`}</td>
@@ -89,7 +127,8 @@ export function SessionsPage({ project }) {
         <td>${s.running_agents.length ? s.running_agents.map((a) => `${a.agent} on ${a.item}${a.started_by ? ` (started by ${a.started_by})` : ""}`).join(", ")
           : html`<span class="muted">—</span>`}</td>
         <td>${s.now && s.now.length ? s.now.map(nowText).join(" · ") : html`<span class="muted">—</span>`}</td>
-        <td class="muted">${when(s.last_activity)}</td></tr>`)}</tbody></table>`
+        <td class="muted">${when(s.last_activity)}</td></tr>`)}</tbody></table>
+      <${Pager} total=${found.length} page=${shown.page} last=${shown.last} onPage=${setPage} />`
       : html`<p class="muted">No sessions match.</p>`}<//>`
       : html`<p class="muted">Choose at least one status.</p>`}
   </div>`;

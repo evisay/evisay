@@ -551,7 +551,7 @@ export function Shell({ project, tab, children }) {
   return html`<${ProjectCtx.Provider} value=${ctx}>
     <${StoppedBanner} />
     <header class="topbar">
-      <a class="brand" href="#/">Evisay</a>
+      <a class="brand" href="#/"><img src="/static/evisay-icon.svg" alt="" />Evisay</a>
       <select class="switcher" aria-label="Project" value=${project || ""} onChange=${onSwitch}>
         <option value="">All projects</option>
         ${list.map((p) => html`<option key=${p.key} value=${p.key}>${p.key} · ${p.name}</option>`)}
@@ -621,6 +621,45 @@ export function useGuard() {
 }
 
 export const markLabel = (label) => String(label || "").replace(/_/g, " ");
+
+// Search on a list page: every word typed must appear (case-insensitive) in one of the row's fields.
+export function matches(q, ...fields) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = fields.filter((f) => f !== null && f !== undefined).join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+export function SearchBox({ label, value, onInput, placeholder = "Search…" }) {
+  return html`<input type="search" class="search" aria-label=${label} placeholder=${placeholder} value=${value}
+                     onInput=${(e) => onInput(e.target.value)} />`;
+}
+
+// Pages of a list shown in the browser: "1–50 of 230" with Previous / Next. `page` counts from 0.
+export const PAGE_SIZE = 50;
+export function pageOf(rows, page, size = PAGE_SIZE) {
+  const last = Math.max(0, Math.ceil(rows.length / size) - 1);
+  const p = Math.min(page, last);
+  return { rows: rows.slice(p * size, (p + 1) * size), page: p, last };
+}
+export function Pager({ total, page, last, onPage, size = PAGE_SIZE }) {
+  if (total <= size) return null;
+  const from = page * size + 1, to = Math.min(total, (page + 1) * size);
+  return html`<div class="pager">
+    <button type="button" class="btn small" disabled=${page === 0} onClick=${() => onPage(page - 1)}>Previous</button>
+    <span class="muted">${from}–${to} of ${total}</span>
+    <button type="button" class="btn small" disabled=${page >= last} onClick=${() => onPage(page + 1)}>Next</button>
+  </div>`;
+}
+
+// What a batch did: "Done 3 · Skipped 1" and each skipped item with its reason.
+export function BatchResult({ result, label = (x) => x }) {
+  if (!result) return null;
+  return html`<div class="batch-result" role="status">
+    <b>Done ${result.done.length}</b>${result.skipped.length ? html` · <b>Skipped ${result.skipped.length}</b>
+      <ul>${result.skipped.map((s, i) => html`<li key=${i}>${label(s)}: ${s.reason}</li>`)}</ul>` : null}
+  </div>`;
+}
 
 // The open pair marks on an item (a test or a knowledge item): what the other one is, why, and a way to the mark page.
 export function PairMarkBadges({ project, kind, marks }) {

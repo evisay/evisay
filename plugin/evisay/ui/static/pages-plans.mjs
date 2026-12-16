@@ -5,7 +5,7 @@ import { useMemo, useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import {
   html, enc, when, plural, useFetch, useProject, useGuard, useAliasRedirect, Loading, notify, nameDialog, openDialog, pickDialog,
-  copyRunCommand, countLine, verdictClass,
+  copyRunCommand, countLine, verdictClass, SearchBox, matches,
 } from "./components.mjs";
 import { TestList, COLUMNS, bulk, addTestsDialog } from "./testlist.mjs";
 
@@ -19,6 +19,9 @@ function Links({ links }) {
 export function PlansPage({ project }) {
   const state = useFetch(`/api/p/${enc(project)}/plans`);
   const [busy, guard] = useGuard();
+  const [typed, setTyped] = useState("");
+  const all = state.data ? state.data.plans : [];
+  const plans = all.filter((p) => matches(typed, p.key, p.name, p.description, ...(p.links || []).map((l) => l.key)));
   const newPlan = guard(async () => {
     const v = await nameDialog({ title: "New plan", okLabel: "Create plan" });
     if (!v) return;
@@ -32,15 +35,17 @@ export function PlansPage({ project }) {
     <div class="actions">
       <button type="button" class="btn primary" disabled=${busy} onClick=${newPlan}>New plan</button>
     </div>
-    ${state.data && state.data.plans.length ? html`<table class="tbl">
+    ${all.length ? html`<div class="filters"><${SearchBox} label="Search plans" placeholder="Search key, name, description and links…"
+      value=${typed} onInput=${setTyped} /></div>` : null}
+    ${plans.length ? html`<table class="tbl">
       <thead><tr><th>Plan</th><th>Tests</th><th>Linked</th><th>Description</th></tr></thead>
-      <tbody>${state.data.plans.map((p) => html`<tr key=${p.key}>
+      <tbody>${plans.map((p) => html`<tr key=${p.key}>
         <td><a href=${`#/p/${enc(project)}/plans/${enc(p.key)}`}><b>${p.key}</b> ${p.name}</a></td>
         <td>${p.entries.length}</td>
         <td><${Links} links=${p.links} /></td>
         <td class=${p.description ? "" : "muted"}>${p.description || "—"}</td>
       </tr>`)}</tbody>
-    </table>` : html`<p class="muted">No plans yet.</p>`}
+    </table>` : html`<p class="muted">${all.length ? "No plans match the search." : "No plans yet."}</p>`}
   <//>`;
 }
 

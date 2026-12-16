@@ -358,6 +358,68 @@ def _approve_from_runs(svc, b, p):
     return {"approved": approved, "skipped": skipped}
 
 
+DECISIONS = {("test", "approve"), ("knowledge", "confirm"), ("area", "confirm"),
+             ("suggestion", "accept"), ("suggestion", "dismiss")}
+
+
+def _decide_one(svc, it: dict, accept_observed: bool) -> None:
+    kind, verb, ref = it["kind"], it["verb"], it["ref"]
+    if kind == "test":
+        svc.approve_test(ref, it["version"], accept_observed, note=UI_APPROVAL_NOTE)
+    elif kind == "knowledge":
+        svc.revise_knowledge(ref, it["version"], status="confirmed", note=UI_APPROVAL_NOTE)
+    elif kind == "area":
+        svc.confirm_area(ref, it["version"], note=UI_APPROVAL_NOTE)
+    elif verb == "accept":
+        svc.accept_area_suggestion(ref, note=UI_APPROVAL_NOTE)
+    else:
+        svc.dismiss_area_suggestion(ref, note=UI_APPROVAL_NOTE)
+
+
+def _decide_many(svc, b, p):
+    """Bulk decisions from the Approvals page. Each item is decided through the same call as its single button, with
+    via: ui; one that cannot be decided (changed meanwhile, observed steps not accepted) is skipped with its reason and
+    the rest are still decided. Questions are never in a batch: each needs the user's answer."""
+    items = b.get("items")
+    if not isinstance(items, list) or not items:
+        raise Invalid("items must be a non-empty list of {kind, ref, version, verb}")
+    for it in items:
+        if not isinstance(it, dict) or (it.get("kind"), it.get("verb")) not in DECISIONS \
+                or not isinstance(it.get("ref"), str) or not it["ref"]:
+            raise Invalid(f"each item is {{kind, ref, verb}} with kind and verb one of {sorted(DECISIONS)}")
+        needs_version = it["kind"] != "suggestion"
+        if needs_version and (isinstance(it.get("version"), bool) or not isinstance(it.get("version"), int)):
+            raise Invalid(f"{it['kind']} {it['ref']} needs its version")
+    accept_observed = _bool(b, "accept_observed")
+    done, skipped = [], []
+    for it in items:
+        try:
+            _decide_one(svc, it, accept_observed)
+        except QAError as e:
+            skipped.append({"item": it, "reason": str(e)})
+        else:
+            done.append(it)
+    return {"done": done, "skipped": skipped}
+
+
+def _close_many(svc, b, p):
+    """Close (or, with `cancel`, cancel) the listed sessions of the project; one already closed or not found is
+    skipped with its reason."""
+    keys = b.get("keys")
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, str) and k for k in keys):
+        raise Invalid("keys must be a non-empty list of session keys")
+    cancel = _bool(b, "cancel")
+    done, skipped = [], []
+    for key in dict.fromkeys(keys):
+        try:
+            svc.close_session(key, p, cancel=cancel)
+        except QAError as e:
+            skipped.append({"key": key, "reason": str(e)})
+        else:
+            done.append(key)
+    return {"done": done, "skipped": skipped}
+
+
 def _mark(svc, b, t):
     mark = b.get("mark")
     if mark not in MARKS:
@@ -582,6 +644,8 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/p/{KEY}/bulk", _bulk),
     (rf"/api/tests/{KEY}/approve", _approve),
     (rf"/api/p/{KEY}/approve-from-runs", _approve_from_runs),
+    (rf"/api/p/{KEY}/approvals/decide", _decide_many),
+    (rf"/api/p/{KEY}/sessions/close-many", _close_many),
     (rf"/api/tests/{KEY}/mark", _mark),
     (rf"/api/p/{KEY}/sets", lambda svc, b, p: {"set": svc.create_set(
         p, _text(b, "name"), _text(b, "description", required=False) or "").to_dict()}),
