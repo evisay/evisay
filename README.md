@@ -1,4 +1,4 @@
-# Evisay
+# <img src="docs/images/brand/evisay-app-icon.svg" alt="" width="44" align="absmiddle"> Evisay
 
 Evisay (formerly Assay). Moving from Assay? See [docs/migrating-to-evisay.md](docs/migrating-to-evisay.md).
 
