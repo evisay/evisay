@@ -420,6 +420,30 @@ def test_execution_export_lists_each_tests_steps_and_results(svc, world):
     assert "- Observations: the error page has no message" in part
 
 
+def test_execution_and_run_exports_carry_the_preconditions(svc, project):
+    """Whoever reads an execution's or a run's export sees each test's preconditions above its steps, run or not."""
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"environments": {"staging": "https://staging.app.local"}})
+    ran = svc.draft_test("ACME", "Share", "Logged in as an editor; a note exists", [Step("Share", "Shared")])
+    idle = svc.draft_test("ACME", "Delete", "A note in the trash", [Step("Delete", "Gone")])
+    for t in (ran, idle):
+        svc.approve_test(t.key, 1)
+    e = svc.start_execution("ACME", [ran.key, idle.key], "staging")["execution"].key
+    svc.approve_gate(e, "execution")
+    run = svc.start_run(ran.key, 1, "staging", execution=e)
+    pass_step(svc, run.id, 1, "the share dialog closed and the note lists the editor")
+    svc.finish_run(run.id, "ok", "pass")
+    [(_, text)] = export_md.render(svc, "execution", e, now=NOW).items()
+    part = text.split("## Results by test", 1)[1]
+    shared, deleted = part.split(f"### {idle.key}", 1)
+    assert "**Preconditions:** Logged in as an editor; a note exists" in shared
+    assert shared.index("**Preconditions:**") < shared.index("| # | Action |")
+    assert "**Preconditions:** A note in the trash" in deleted and "Not run yet." in deleted
+    [(_, run_text)] = export_md.render(svc, "run", str(run.id), now=NOW).items()
+    assert "## Preconditions\n\nLogged in as an editor; a note exists" in run_text
+    assert run_text.index("## Preconditions") < run_text.index("## Steps")
+
+
 def test_execution_export_names_tests_not_run_yet(svc, project):
     p = svc.get_project("ACME")
     svc.update_project_settings("ACME", p.settings_version, {"environments": {"staging": "https://staging.app.local"}})
