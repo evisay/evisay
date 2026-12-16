@@ -24,12 +24,14 @@ The full list is in `driver-contract.md`.
 
 `browser_navigate` with `url`. If a login page appears and the test needs an account, log in yourself:
 
-1. `evisay secret name <alias> --field <field>` for each field (for example `password`, and `username` if it is
-   stored). It returns a `name` such as `EVISAY_SECRET_ACME_PASSWORD`, never the value.
+1. `evisay secret name <alias> --field <field> --env <environment>` for each field (for example `password`, and
+   `username` if it is stored), with the environment of the run. A login can have its own values per environment;
+   `--env` picks them, else the values for all environments. It returns a `name` such as
+   `EVISAY_SECRET_ACME_PASSWORD`, never the value.
 2. Type that **name** as the text, with `browser_type` or `browser_fill_form`. Playwright MCP types the stored
    value instead, and every snapshot and result shows `<secret>NAME</secret>` where the value would be.
-3. With a `login_totp` credential, when the login asks for the authenticator code, run `evisay secret code <alias>`
-   and type the `code` it returns (valid for `valid_for_seconds`; the authenticator key itself is never shown).
+3. With a `login_totp` credential, when the login asks for the authenticator code, run
+   `evisay secret code <alias> --env <environment>` and type the `code` it returns (valid for `valid_for_seconds`; the authenticator key itself is never shown).
 
 If `evisay secret name` returns a `note` (this session's Playwright MCP does not read Evisay's secrets file), typing
 the name would type the name itself: stop and report it; the user runs `/evisay:setup`. If the field still shows the

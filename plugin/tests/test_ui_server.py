@@ -1490,6 +1490,112 @@ def test_manual_run_writes_refuse_agent_runs_and_approve_a_chat_execution(ui, sv
 
 # ---- settings ----
 
+def _settings_post(port, cookie, path, body):
+    resp, payload = post(port, f"/api/p/ACME/settings/{path}", body, cookie)
+    return resp.status, js(payload)
+
+
+def test_settings_apps_addresses_and_rules(ui, svc, project):
+    """Apps (kind, driver, description) are added, changed and removed with the CLI's checks; each environment holds
+    each app's address; before/while rules are added for the team (in the project) or only for me (local)."""
+    from evisay import config
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"environments": {"dev1": "https://dev1.test"}})
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert [a["name"] for a in d["apps"]] == ["web"] and d["apps"][0]["default"]
+    assert d["app_choices"]["drivers"]["desktop"] == ["cdp", "peekaboo", "flaui"]
+    v = d["settings_version"]
+    status, out = _settings_post(port, cookie, "app", {"base_version": v, "name": "admin", "kind": "desktop",
+                                                        "driver": "flaui", "description": "the Windows admin client"})
+    assert status == 200, out
+    v += 1
+    assert svc.get_project("ACME").settings["apps"]["admin"] == {"kind": "desktop", "driver": "flaui",
+                                                                 "description": "the Windows admin client"}
+    assert _settings_post(port, cookie, "app", {"base_version": v, "name": "admin", "kind": "desktop",
+                                                "driver": "mcp"})[0] == 400  # not a desktop driver
+    status, out = _settings_post(port, cookie, "environment/app", {"base_version": v, "env": "dev1", "app": "admin",
+                                                                   "build": "C:/builds/admin.exe"})
+    assert status == 200, out
+    v += 1
+    assert svc.get_project("ACME").settings["environments"]["dev1"]["apps"]["admin"] == {"build": "C:/builds/admin.exe"}
+    assert _settings_post(port, cookie, "environment/app", {"base_version": v, "env": "dev1", "app": "admin",
+                                                            "url": "https://x.test"})[0] == 400  # desktop: a build
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    dev1 = next(e for e in d["environments"] if e["name"] == "dev1")
+    assert dev1["addresses"] == {"web": {"url": "https://dev1.test"}, "admin": {"build": "C:/builds/admin.exe"}}
+    status, out = _settings_post(port, cookie, "environment/rule", {
+        "base_version": v, "env": "dev1", "level": "team", "id": "reserve", "when": "before",
+        "do": "Reserve dev1 in the stand calendar", "undo": "Release the reservation", "kinds": ["run", "explore"]})
+    assert status == 200, out
+    v += 1
+    assert svc.get_project("ACME").settings["environments"]["dev1"]["rules"][0]["id"] == "reserve"
+    status, out = _settings_post(port, cookie, "environment/rule", {
+        "env": "dev1", "level": "personal", "id": "vpn", "when": "while", "do": "Stay on the VPN"})
+    assert status == 200, out
+    assert config.local_env_rules("ACME", "dev1")[0]["id"] == "vpn"
+    assert _settings_post(port, cookie, "environment/rule", {"env": "dev1", "level": "personal", "id": "reserve",
+                                                             "when": "while", "do": "x"})[0] == 400  # a team id
+    assert _settings_post(port, cookie, "environment/rule", {"base_version": v, "env": "dev1", "level": "team",
+                                                             "id": "bad", "when": "while", "do": "x",
+                                                             "undo": "y"})[0] == 400  # undo only before
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    dev1 = next(e for e in d["environments"] if e["name"] == "dev1")
+    assert [(r["id"], r["level"]) for r in dev1["rules"]] == [("reserve", "team"), ("vpn", "personal")]
+    assert _settings_post(port, cookie, "environment/rule/remove", {"env": "dev1", "level": "personal",
+                                                                    "id": "vpn"})[0] == 200
+    assert _settings_post(port, cookie, "environment/rule/remove", {"base_version": v, "env": "dev1",
+                                                                    "level": "team", "id": "reserve"})[0] == 200
+    v += 1
+    svc.draft_test("ACME", "Admin", "", [Step("Open the client", "Shown", app="admin")])
+    status, out = _settings_post(port, cookie, "app/remove", {"base_version": v, "name": "admin"})
+    assert status == 400 and "test steps still act on admin" in out["error"]["message"]
+    assert _settings_post(port, cookie, "app/remove", {"base_version": v, "name": "web"})[0] == 400  # the default
+
+
+def test_settings_login_values_per_environment(ui, svc, project):
+    """Each login shows its shared values and each environment's own, as set or missing; a value is set or forgotten
+    for one environment, and only for an environment the project has."""
+    from evisay import secrets
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"environments": {"dev1": "https://dev1.test",
+                                                                              "staging": "https://staging.test"}})
+    svc.add_credential("ACME", "shop-admin", "login")
+    secrets.provider().set("shop-admin.username", "shared-user")
+    status, out = _settings_post(port, cookie, "secret", {"alias": "shop-admin", "field": "password", "env": "dev1",
+                                                          "value": "dev1-pw"})
+    assert status == 200 and out["alias"] == "shop-admin@dev1.password", out
+    assert secrets.provider().get("shop-admin@dev1.password") == "dev1-pw"
+    assert _settings_post(port, cookie, "secret", {"alias": "shop-admin", "field": "password", "env": "nowhere",
+                                                   "value": "x"})[0] in (400, 404)
+    resp, payload = get(port, "/api/p/ACME/settings", cookie)
+    assert b"dev1-pw" not in payload and b"shared-user" not in payload
+    cred = next(x for x in js(payload)["secrets"] if x["alias"] == "shop-admin")
+    assert cred["envs"] == {"dev1": {"username": False, "password": True}, "staging": {"username": False, "password": False}}
+    assert cred["fields"] == [{"field": "username", "set": True}, {"field": "password", "set": False}]
+    assert _settings_post(port, cookie, "secret/forget", {"alias": "shop-admin", "field": "password",
+                                                          "env": "dev1"})[0] == 200
+    assert secrets.provider().get("shop-admin@dev1.password") is None
+
+
+def test_settings_add_and_remove_a_login(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "login", {"alias": "shop-admin", "type": "login_totp",
+                                                         "description": "Shop admin", "purpose": "admin pages"})
+    assert status == 200, out
+    cred = svc.list_credentials("ACME")[0]
+    assert (cred.alias, cred.type, cred.fields) == ("shop-admin", "login_totp", ["username", "password", "totp"])
+    assert _settings_post(port, cookie, "login", {"alias": "shop-admin", "type": "login"})[0] in (400, 409)
+    assert _settings_post(port, cookie, "login", {"alias": "bad alias", "type": "login"})[0] == 400
+    assert _settings_post(port, cookie, "login", {"alias": "x", "type": "nope"})[0] == 400
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert "login_totp" in d["login_types"]
+    assert _settings_post(port, cookie, "login/remove", {"alias": "shop-admin"})[0] == 200
+    assert svc.list_credentials("ACME") == []
 def test_settings_tracker_fields_follow_the_tracker_type(ui, svc, project):
     """The tracker form names only the fields its type uses (Azure: team project; GitLab: default repository; Jira:
     account email); saving drops fields the type does not use, so a YouTrack project carries no stray repo or email."""

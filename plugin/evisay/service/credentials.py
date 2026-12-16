@@ -79,20 +79,27 @@ class CredentialsMixin(ServiceBase):
         prov = secrets.provider()
         with self.db.connect() as conn:
             s = self._session_row(conn, session_ref, project)
-            aliases = [r["credential_alias"] for r in conn.execute(
-                """select distinct rs.credential_alias from run_steps rs join runs r on r.id = rs.run_id
+            rows = conn.execute(
+                """select distinct rs.credential_alias, r.environment from run_steps rs join runs r on r.id = rs.run_id
                    where r.session_id = %s and rs.status = 'missing_prerequisite'
-                     and rs.credential_alias is not null order by 1""", (s["id"],))]
+                     and rs.credential_alias is not null order by 1, 2""", (s["id"],)).fetchall()
+            aliases = list(dict.fromkeys(r["credential_alias"] for r in rows))
             fields = {r["alias"]: list(r["fields"]) for r in conn.execute(
                 "select alias, fields from credentials where project_id = %s and alias = any(%s)",
                 (s["project_id"], aliases))}
+
+        def has(alias: str, field: str | None, env: str) -> bool:  # the run's environment's own value, or the shared one
+            own = f"{alias}@{env}" + (f".{field}" if field else "")
+            shared = alias + (f".{field}" if field else "")
+            return prov.get(own) is not None or prov.get(shared) is not None
+
         missing = []
-        for alias in aliases:
+        for r in rows:
+            alias, env = r["credential_alias"], r["environment"]
             if alias in fields:
-                done = all(prov.get(f"{alias}.{f}") is not None for f in fields[alias])
+                done = all(has(alias, f, env) for f in fields[alias])
             else:  # not registered: set when the plain alias is stored, or every field of a login is
-                done = prov.get(alias) is not None or all(
-                    prov.get(f"{alias}.{f}") is not None for f in DEFAULT_FIELDS["login"])
-            if not done:
+                done = has(alias, None, env) or all(has(alias, f, env) for f in DEFAULT_FIELDS["login"])
+            if not done and alias not in missing:
                 missing.append(alias)
         return missing

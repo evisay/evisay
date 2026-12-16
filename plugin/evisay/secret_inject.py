@@ -14,16 +14,44 @@ DRIVER = "playwright-cli"
 TIMEOUT = 60  # seconds, for fill and for a command run with a secret in its environment
 
 
-def _key(alias: str, field: str | None) -> str:
-    return f"{alias}.{field}" if field else alias
+def _key(alias: str, field: str | None, env: str | None = None) -> str:
+    """The stored name of a value: `alias.field` (shared), or `alias@env.field` (only for that environment)."""
+    base = f"{alias}@{env}" if env else alias
+    return f"{base}.{field}" if field else base
 
 
-def value_for(alias: str, field: str | None) -> str:
-    key = _key(alias, field)
+def resolve_key(alias: str, field: str | None, env: str | None = None) -> str:
+    """The value to use: the environment's own when it has one, else the shared one."""
+    if env:
+        own = _key(alias, field, env)
+        if secrets.provider().get(own) is not None:
+            return own
+    return _key(alias, field)
+
+
+def environments_with(alias: str, field: str | None) -> list[str]:
+    """The environments that have their own value of this login field on this machine."""
+    suffix = f".{field}" if field else ""
+    out = []
+    for key in secrets.provider().aliases():
+        if key.startswith(f"{alias}@") and key.endswith(suffix):
+            env = key[len(alias) + 1:len(key) - len(suffix)] if suffix else key[len(alias) + 1:]
+            if env and "." not in env:
+                out.append(env)
+    return sorted(set(out))
+
+
+def value_for(alias: str, field: str | None, env: str | None = None) -> str:
+    key = resolve_key(alias, field, env)
     value = secrets.provider().get(key)
     if not value:
-        raise Invalid(f"`{key}` is not set on this machine; record the step: evisay run step <run_id> <n> "
-                      f"--status missing_prerequisite --credential {alias} --reason \"…\"",
+        others = environments_with(alias, field)
+        where = f" for {env}" if env else ""
+        hint = ""
+        if others:
+            hint = (f" (set for {', '.join(others)}" + ("" if env else "; pass --env <environment>") + ")")
+        raise Invalid(f"`{_key(alias, field, env)}` is not set on this machine{where}{hint}; record the step: "
+                      f"evisay run step <run_id> <n> --status missing_prerequisite --credential {alias} --reason \"…\"",
                       code="missing_credential")
     if field == "totp":  # the stored value is the authenticator secret; what gets typed is the current code
         from evisay import totp
@@ -45,10 +73,11 @@ def pick_field(alias: str, field: str | None, fields: list[str]) -> str:
     return field
 
 
-def fill(alias: str, field: str | None, target: str, session: str, fields: list[str]) -> dict:
-    """`fields` are the fields registered for `alias` in the project's credentials; other stored secrets are refused."""
+def fill(alias: str, field: str | None, target: str, session: str, fields: list[str], env: str | None = None) -> dict:
+    """`fields` are the fields registered for `alias` in the project's credentials; other stored secrets are refused.
+    With `env`, that environment's own value is used when it has one."""
     field = pick_field(alias, field, fields)
-    value = value_for(alias, field)
+    value = value_for(alias, field, env)
     cmd = procs.cli(DRIVER)
     if cmd is None:
         if procs.IS_WINDOWS and shutil.which(DRIVER + ".cmd"):
@@ -68,7 +97,7 @@ def fill(alias: str, field: str | None, target: str, session: str, fields: list[
 
 
 def fill_desktop(alias: str, field: str | None, session: str, fields: list[str], app: str | None = None,
-                 window: str | None = None) -> dict:
+                 window: str | None = None, env: str | None = None) -> dict:
     """Type a registered credential's value into the field focused in a native app Evisay opened with Peekaboo
     (`evisay browser open`); nothing is printed, and Peekaboo's output is discarded."""
     from evisay import browser_sessions, peekaboo
@@ -83,10 +112,10 @@ def fill_desktop(alias: str, field: str | None, session: str, fields: list[str],
     if record["mode"] == "flaui":
         from evisay import winui
 
-        result = winui.fill_focused(record["pid"], value_for(alias, field), app=record["app"])
+        result = winui.fill_focused(record["pid"], value_for(alias, field, env), app=record["app"])
         return {"alias": alias, "field": field, "app": record["app"], "filled": True,
                 "confirmed": result["confirmed"], "password": result["password"]}
-    confirmed = peekaboo.type_literal(record["app_target"], window, value_for(alias, field))
+    confirmed = peekaboo.type_literal(record["app_target"], window, value_for(alias, field, env))
     return {"alias": alias, "field": field, "app": record["app"], "filled": True, "confirmed": confirmed}
 
 
@@ -102,7 +131,7 @@ def environment_without_secrets(environ) -> dict:
     return {k: v for k, v in environ.items() if not compat.is_secret_variable(k)}
 
 
-def run_with_env(alias: str, fields: list[str], command: list[str]) -> dict:
+def run_with_env(alias: str, fields: list[str], command: list[str], env_name: str | None = None) -> dict:
     """Run `command` with every registered field of credential `alias` in its environment."""
     if not command:
         raise Invalid("no command to run; use: evisay secret env <alias> -- <command…>")
@@ -111,7 +140,7 @@ def run_with_env(alias: str, fields: list[str], command: list[str]) -> dict:
     names = []
     for a, f in keys:
         name = _var(a, f)
-        env[name] = value_for(a, f)
+        env[name] = value_for(a, f, env_name)
         names.append(name)
     try:
         proc = subprocess.run(command, env=env, capture_output=True, text=True, errors="replace", timeout=TIMEOUT)

@@ -65,6 +65,9 @@ def secret_forget(args):
     return {"alias": args.alias, "forgotten": existed}
 
 
+ENV_ARG = arg("--env", help="the environment the login is used on: its own values when it has them, else the shared ones")
+
+
 def _registered_fields(args) -> list[str]:
     """Fields of the credential `alias` registered in the project. Any other stored secret (the database password,
     tracker tokens) is refused; the message names the alias, never a value."""
@@ -80,32 +83,36 @@ def _registered_fields(args) -> list[str]:
          "field (--target, Playwright CLI) or the focused field of a native app (--app, Peekaboo or FlaUI)",
          args=[arg("alias"), arg("--target"), arg("--session", required=True), arg("--field"),
                arg("--app", help="the app of a Peekaboo or FlaUI session: fill its focused field"),
-               arg("--window", help="with --app, Peekaboo only: the window title from your latest see"), PROJECT_ARG])
+               arg("--window", help="with --app, Peekaboo only: the window title from your latest see"),
+               ENV_ARG, PROJECT_ARG])
 def secret_fill(args):
-    from evisay import secret_inject
+    from evisay import browser_sessions, secret_inject
     if args.app and args.target:
         raise Invalid("give --target (a browser field) or --app (a native app's focused field), not both")
+    env = args.env or browser_sessions.env_of(args.session)  # the environment the session was opened on
     if args.app:
         return secret_inject.fill_desktop(args.alias, args.field, args.session, _registered_fields(args), args.app,
-                                          args.window)
+                                          args.window, env)
     if not args.target:
         raise Invalid("give --target <ref> (a browser field) or --app <app> (the focused field of a native app)")
-    return secret_inject.fill(args.alias, args.field, args.target, args.session, _registered_fields(args))
+    return secret_inject.fill(args.alias, args.field, args.target, args.session, _registered_fields(args), env)
 
 
 @command("secret", "name", help="The name to type for a credential field with the Playwright MCP driver "
          "(browser_type or browser_fill_form); the MCP types the value and never shows it",
-         args=[arg("alias"), arg("--field"), PROJECT_ARG])
+         args=[arg("alias"), arg("--field"), ENV_ARG, PROJECT_ARG])
 def secret_name(args):
     from evisay import mcp_secrets, secret_inject
     field = secret_inject.pick_field(args.alias, args.field, _registered_fields(args))
     if field == "totp":
         raise Invalid("an authenticator key is never typed: type the code from `evisay secret code "
                       f"{args.alias}` instead")
-    if config.stored_secret(f"{args.alias}.{field}") is None:
-        raise Invalid(f"`{args.alias}.{field}` is not stored on this machine; ask the user to run "
-                      f"`! evisay secret set {args.alias}.{field}`")
-    out = {"alias": args.alias, "field": field, "name": mcp_secrets.name_of(args.alias, field)}
+    key = secret_inject.resolve_key(args.alias, field, args.env)
+    if config.stored_secret(key) is None:
+        wanted = secret_inject._key(args.alias, field, args.env)
+        raise Invalid(f"`{wanted}` is not stored on this machine; ask the user to set it in the UI's Settings or run "
+                      f"`! evisay secret set {wanted}`")
+    out = {"alias": args.alias, "field": field, "name": mcp_secrets.name_of(args.alias, field, args.env)}
     if not mcp_secrets.configured():
         out["note"] = ("Playwright MCP in this session does not read Evisay's secrets file, so typing the name types "
                        "the name itself; ask the user to run /evisay:setup (browser driver step)")
@@ -113,20 +120,20 @@ def secret_name(args):
 
 
 @command("secret", "env", help="Run a command with a registered credential in its environment; output is scrubbed",
-         args=[PROJECT_ARG, arg("alias"), arg("cmd", nargs=argparse.REMAINDER)])
+         args=[PROJECT_ARG, ENV_ARG, arg("alias"), arg("cmd", nargs=argparse.REMAINDER)])
 def secret_env(args):
     from evisay import secret_inject
     cmd = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
-    return secret_inject.run_with_env(args.alias, _registered_fields(args), cmd)
+    return secret_inject.run_with_env(args.alias, _registered_fields(args), cmd, args.env)
 
 
 @command("secret", "code", help="The current authenticator (TOTP) code of a registered login_totp credential; "
-         "the secret itself is never printed", args=[arg("alias"), PROJECT_ARG])
+         "the secret itself is never printed", args=[arg("alias"), ENV_ARG, PROJECT_ARG])
 def secret_code(args):
     from evisay import secret_inject, totp
     if "totp" not in _registered_fields(args):
         raise Invalid(f"credential `{args.alias}` has no authenticator secret (register it with --type login_totp)")
-    return {"alias": args.alias, "code": secret_inject.value_for(args.alias, "totp"),
+    return {"alias": args.alias, "code": secret_inject.value_for(args.alias, "totp", args.env),
             "valid_for_seconds": totp.valid_for_seconds()}
 
 

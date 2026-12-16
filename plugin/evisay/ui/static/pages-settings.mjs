@@ -98,19 +98,30 @@ export function SettingsPage({ project }) {
     await post(`/api/p/${enc(project)}/settings/tracker`, { ...base, ...v });
     notify("Tracker saved");
   });
-  const replace = (s, f) => guard(async () => {
-    const value = await openDialog(SecretBody, { title: `${s.alias}${f.field ? ` · ${f.field}` : ""}` });
+  // env: null for the value used on every environment, else that environment's own value.
+  const where = (s, f, env) => [s.alias, f.field, env ? `on ${env}` : (f.field ? "for all environments" : "")]
+    .filter(Boolean).join(" · ");
+  const target = (s, f, env) => ({ alias: s.alias, ...(f.field ? { field: f.field } : {}), ...(env ? { env } : {}) });
+  const replace = (s, f, env) => guard(async () => {
+    const value = await openDialog(SecretBody, { title: where(s, f, env) });
     if (!value) return;
-    await post(`/api/p/${enc(project)}/settings/secret`, { alias: s.alias, ...(f.field ? { field: f.field } : {}), value });
+    await post(`/api/p/${enc(project)}/settings/secret`, { ...target(s, f, env), value });
     notify("Saved");
   });
-  const forget = (s, f) => guard(async () => {
-    const ok = await confirmDialog({ title: `Forget ${s.alias}${f.field ? ` · ${f.field}` : ""}`, okLabel: "Forget",
+  const forget = (s, f, env) => guard(async () => {
+    const ok = await confirmDialog({ title: `Forget ${where(s, f, env)}`, okLabel: "Forget",
       danger: true, message: "It is deleted from this machine; anything that needs it asks for it again." });
     if (!ok) return;
-    await post(`/api/p/${enc(project)}/settings/secret/forget`, { alias: s.alias, ...(f.field ? { field: f.field } : {}) });
+    await post(`/api/p/${enc(project)}/settings/secret/forget`, target(s, f, env));
     notify("Forgotten");
   });
+  // Set / Change and Forget for one value; the hidden words name it for screen readers (and for the page tests).
+  const cellButtons = (s, f, env) => {
+    const named = html`<span class="sr-only"> ${f.field || "token"} ${env ? `on ${env}` : "for all environments"}</span>`;
+    return html`<button type="button" class="btn small" disabled=${busy} onClick=${replace(s, f, env)}>${
+        f.set ? "Change…" : "Set…"}${named}</button>
+      ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f, env)}>Forget…${named}</button>` : null}`;
+  };
   const setMachine = (name, value) => guard(async () => {
     await post(`/api/settings/machine`, { name, value });
     notify(`${MACHINE_LABELS[name] || name} saved`);
@@ -122,6 +133,36 @@ export function SettingsPage({ project }) {
     notify(`${MACHINE_LABELS[name] || name} saved`);
   });
   const tr = d.tracker;
+  const driverName = (x) => (x ? d.app_choices.driver_names[x] || x : "");
+  const editApp = (a) => guard(async () => {
+    const v = await openDialog(AppBody, { app: a, choices: d.app_choices });
+    if (v) { await post(`/api/p/${enc(project)}/settings/app`, { ...base, ...v }); notify(`${v.name} saved`); }
+  });
+  const removeApp = (a) => guard(async () => {
+    const ok = await confirmDialog({ title: `Remove ${a.name}`, okLabel: "Remove", danger: true,
+      message: "Refused while test steps act on it." });
+    if (ok) { await post(`/api/p/${enc(project)}/settings/app/remove`, { ...base, name: a.name }); notify(`${a.name} removed`); }
+  });
+  const setAddress = (e, a) => guard(async () => {
+    const v = await openDialog(AddressBody, { env: e.name, app: a, current: e.addresses[a.name] || {} });
+    if (v) { await post(`/api/p/${enc(project)}/settings/environment/app`, { ...base, env: e.name, app: a.name, ...v }); notify(`${a.name} on ${e.name} saved`); }
+  });
+  const addRule = (e) => guard(async () => {
+    const v = await openDialog(RuleBody, { env: e.name, choices: d.rule_choices });
+    if (v) { await post(`/api/p/${enc(project)}/settings/environment/rule`, { ...(v.level === "team" ? base : {}), env: e.name, ...v }); notify(`Rule ${v.id} added`); }
+  });
+  const removeRule = (e, r) => guard(async () => {
+    const ok = await confirmDialog({ title: `Remove rule ${r.id}`, okLabel: "Remove", danger: true,
+      message: r.level === "team" ? "It is removed for the whole team." : "It is removed for you on this machine." });
+    if (!ok) return;
+    await post(`/api/p/${enc(project)}/settings/environment/rule/remove`, { ...(r.level === "team" ? base : {}),
+                                                                           env: e.name, level: r.level, id: r.id });
+    notify(`Rule ${r.id} removed`);
+  });
+  const addLogin = guard(async () => {
+    const v = await openDialog(LoginBody, { types: d.login_types });
+    if (v) { await post(`/api/p/${enc(project)}/settings/login`, v); notify(`${v.alias} added: set its values below`); }
+  });
   const tm = d.test_management;
   const editTm = guard(async () => {
     const v = await openDialog(TmBody, { tm, choices: d.tm_choices });
@@ -133,16 +174,43 @@ export function SettingsPage({ project }) {
   return html`<div class="detail settings">
     <div class="headline"><h1>Settings</h1><span class="muted">${project} · version ${d.settings_version}</span></div>
 
+    <section><h2>Apps</h2>
+      <p class="muted">What is tested and what drives it: a web app in a browser, or a desktop client.</p>
+      <table class="tbl">
+        <thead><tr><th>App</th><th>Kind</th><th>Driver</th><th>Description</th><th></th></tr></thead>
+        <tbody>${d.apps.map((a) => html`<tr key=${a.name}>
+          <td><b>${a.name}</b>${a.default ? html` <span class="muted small">(default)</span>` : null}</td>
+          <td>${a.kind}</td>
+          <td>${driverName(a.driver) || html`<span class="muted">${a.effective_driver
+            ? `${driverName(a.effective_driver)} (this machine's)` : "not set"}</span>`}</td>
+          <td>${a.description || html`<span class="muted">—</span>`}</td>
+          <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editApp(a)}>Edit…</button>
+            ${a.default ? null : html`<button type="button" class="btn small" disabled=${busy} onClick=${removeApp(a)}>Remove…</button>`}</td>
+        </tr>`)}</tbody></table>
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editApp(null)}>Add app…</button></div>
+    </section>
+
     <section><h2>Environments</h2>
-      ${d.environments.length ? html`<table class="tbl">
-        <thead><tr><th>Name</th><th>URL</th><th>Exploration</th><th>Apps</th><th></th></tr></thead>
-        <tbody>${d.environments.map((e) => html`<tr key=${e.name}>
-          <td><b>${e.name}</b></td><td>${e.url}</td>
-          <td>${FLAG_WORDS[e.exploration] || e.exploration}${e.exploration_set ? "" : html` <span class="muted small">(default)</span>`}</td>
-          <td class="muted">${e.apps.length ? e.apps.join(", ") : "—"}</td>
-          <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editEnv(e)}>Edit…</button>
-            <button type="button" class="btn small" disabled=${busy} onClick=${removeEnv(e)}>Remove…</button></td>
-        </tr>`)}</tbody></table>` : html`<p class="muted">No environments yet.</p>`}
+      ${d.environments.map((e) => html`<div class="card env" key=${e.name}>
+        <div class="headline"><h3>${e.name}</h3>
+          <span class="muted">${FLAG_WORDS[e.exploration] || e.exploration}${e.exploration_set ? "" : " (default)"}</span>
+          <span class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editEnv(e)}>Edit…</button>
+            <button type="button" class="btn small" disabled=${busy} onClick=${removeEnv(e)}>Remove…</button></span></div>
+        <table class="tbl kv"><tbody>${d.apps.map((a) => html`<tr key=${a.name}><th>${a.name}</th>
+          <td>${addressText(e.addresses[a.name]) || html`<span class="warn">no address</span>`}
+            <button type="button" class="btn small" disabled=${busy} onClick=${setAddress(e, a)}>Set address…</button></td></tr>`)}
+        </tbody></table>
+        <h4>Rules</h4>
+        ${e.rules.length ? html`<table class="tbl">
+          <thead><tr><th>When</th><th>What to do</th><th>Undo after</th><th>Applies to</th><th>For</th><th></th></tr></thead>
+          <tbody>${e.rules.map((r) => html`<tr key=${r.level + r.id}>
+            <td>${r.when}</td><td><b>${r.id}</b> ${r.do}</td><td>${r.undo || html`<span class="muted">—</span>`}</td>
+            <td>${scopeText(r.for)}</td><td>${r.level === "team" ? "team" : "only you"}</td>
+            <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${removeRule(e, r)}>Remove…</button></td>
+          </tr>`)}</tbody></table>` : html`<p class="muted small">No rules: nothing to do before or while using ${e.name}.</p>`}
+        <div class="actions"><button type="button" class="btn small" disabled=${busy} onClick=${addRule(e)}>Add rule…</button></div>
+      </div>`)}
+      ${!d.environments.length ? html`<p class="muted">No environments yet.</p>` : null}
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editEnv(null)}>Add environment</button></div>
     </section>
 
@@ -158,17 +226,27 @@ export function SettingsPage({ project }) {
     </section>
 
     <section><h2>Secrets</h2>
-      <p class="muted">Stored on this machine only. Values are never shown; replace or forget them here.</p>
-      ${d.secrets.length ? html`<table class="tbl">
-        <thead><tr><th>Secret</th><th>Field</th><th>State</th><th></th></tr></thead>
-        <tbody>${d.secrets.flatMap((s) => s.fields.map((f, i) => html`<tr key=${s.alias + (f.field || "")}>
-          <td>${i === 0 ? html`<b>${s.alias}</b> <span class="muted small">${s.label}</span>` : null}</td>
-          <td>${f.field || "token"}</td>
-          <td>${f.set ? "•••••••• set" : html`<span class="warn">missing</span>`}</td>
-          <td class="buttons"><button type="button" class="btn small" disabled=${busy}
-              onClick=${replace(s, f)}>${f.set ? "Replace" : "Set"} ${f.field || "token"}…</button>
-            ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f)}>Forget…</button>` : null}</td>
-        </tr>`))}</tbody></table>` : html`<p class="muted">No secrets for this project.</p>`}
+      <p class="muted">Logins and tokens. Their values are stored on this machine only and never shown: set, replace or
+        forget them here.</p>
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${addLogin}>Add login…</button></div>
+      ${d.secrets.filter((s) => s.kind === "tracker").map((s) => html`<table class="tbl kv" key=${s.alias}><tbody>
+        <tr><th>${s.label}</th><td>${s.fields[0].set ? "•••••••• set" : html`<span class="warn">missing</span>`}
+          ${cellButtons(s, s.fields[0], null)}</td></tr></tbody></table>`)}
+      ${d.secrets.filter((s) => s.kind === "credential").map((s) => html`<div class="card login" key=${s.alias}>
+        <div class="headline"><h3>${s.alias}</h3><span class="muted">${s.label}</span></div>
+        <table class="tbl grid">
+          <thead><tr><th></th><th>All environments</th>${d.environments.map((e) => html`<th key=${e.name}>${e.name} only</th>`)}</tr></thead>
+          <tbody>${s.fields.map((f) => html`<tr key=${f.field}><th>${f.field}</th>
+            <td>${f.set ? "••••••" : html`<span class="warn">missing</span>`} ${cellButtons(s, f, null)}</td>
+            ${d.environments.map((e) => {
+              const own = (s.envs[e.name] || {})[f.field];
+              return html`<td key=${e.name}>${own ? "••••••" : html`<span class="muted">${f.set ? "uses all" : "missing"}</span>`}
+                ${cellButtons(s, { field: f.field, set: own }, e.name)}</td>`;
+            })}</tr>`)}</tbody></table>
+        <p class="muted small">A run on an environment uses its own value when it has one, else the one for all
+          environments.</p>
+      </div>`)}
+      ${!d.secrets.length ? html`<p class="muted">No secrets for this project.</p>` : null}
     </section>
 
     <section><h2>Test management</h2>
@@ -246,6 +324,110 @@ function TmBody({ tm, choices, close }) {
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
       <button type="submit" class="btn primary" disabled=${!v.tool || !v.server || !v.project}>Save</button>
+    </div>
+  </form>`;
+}
+
+const addressText = (x) => (!x ? "" : x.url || [x.build && `build ${x.build}`, x.server && `server ${x.server}`]
+  .filter(Boolean).join(" · "));
+const scopeText = (scope) => {
+  const parts = Object.entries(scope || {}).map(([k, v]) => `${k}: ${v.join(", ")}`);
+  return parts.length ? parts.join(" · ") : "everything";
+};
+
+// An app: a name, its kind (fixed once added) and the driver that operates it.
+function AppBody({ app, choices, close }) {
+  const [v, setV] = useState({ name: app ? app.name : "", kind: app ? app.kind : "web", driver: app ? app.driver || "" : "",
+                               description: app ? app.description || "" : "" });
+  const put = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x, ...(k === "kind" ? { driver: "" } : {}) })); };
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v.name.trim()) close({ ...v, name: v.name.trim() }); }}>
+    <h3>${app ? `Edit ${app.name}` : "Add app"}</h3>
+    <label class="field">App name <input aria-label="App name" value=${v.name} disabled=${!!app} onInput=${put("name")} />
+      <span class="muted small">Lower-case, e.g. web, admin, mobile. Test steps name it.</span></label>
+    <label class="field">Kind <select aria-label="Kind" value=${v.kind} disabled=${!!app} onChange=${put("kind")}>
+      ${choices.kinds.map((k) => html`<option key=${k} value=${k}>${k === "web" ? "web (a browser)" : "desktop (a client app)"}</option>`)}</select></label>
+    <label class="field">Driver <select aria-label="Driver" value=${v.driver} onChange=${put("driver")}>
+      <option value="">${v.kind === "web" ? "this machine's browser driver" : "not set"}</option>
+      ${choices.drivers[v.kind].map((x) => html`<option key=${x} value=${x}>${choices.driver_names[x] || x}</option>`)}</select></label>
+    <label class="field">Description <input aria-label="Description" value=${v.description} onInput=${put("description")} /></label>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!v.name.trim()}>Save</button>
+    </div>
+  </form>`;
+}
+
+// Where an app is in one environment: a url for a web app; a build (path or version) and maybe a server for a desktop app.
+function AddressBody({ env, app, current, close }) {
+  const [v, setV] = useState({ url: current.url || "", build: current.build || "", server: current.server || "" });
+  const put = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); };
+  const web = app.kind === "web";
+  return html`<form onSubmit=${(e) => { e.preventDefault(); close(web ? { url: v.url.trim() } : { build: v.build.trim(), server: v.server.trim() }); }}>
+    <h3>${app.name} on ${env}</h3>
+    ${web ? html`<label class="field">URL <input aria-label="URL" value=${v.url} onInput=${put("url")} /></label>`
+      : html`<label class="field">Build <input aria-label="Build" value=${v.build} onInput=${put("build")} />
+          <span class="muted small">The installed app's path, or the version to install.</span></label>
+        <label class="field">Server (optional) <input aria-label="Server" value=${v.server} onInput=${put("server")} /></label>`}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${web ? !v.url.trim() : !v.build.trim()}>Save</button>
+    </div>
+  </form>`;
+}
+
+// A rule: something to do before using the environment (with an undo afterwards) or to keep doing while using it.
+function RuleBody({ env, choices, close }) {
+  const [v, setV] = useState({ id: "", when: "before", do: "", undo: "", kinds: [], level: "team" });
+  const put = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); };
+  const toggle = (k) => setV((now) => ({ ...now, kinds: now.kinds.includes(k) ? now.kinds.filter((x) => x !== k) : [...now.kinds, k] }));
+  const submit = (e) => {
+    e.preventDefault();
+    if (!v.id.trim() || !v.do.trim()) return;
+    close({ id: v.id.trim(), when: v.when, do: v.do.trim(), level: v.level, kinds: v.kinds,
+            ...(v.when === "before" && v.undo.trim() ? { undo: v.undo.trim() } : {}) });
+  };
+  return html`<form onSubmit=${submit}>
+    <h3>Rule for ${env}</h3>
+    <label class="field">Rule id <input aria-label="Rule id" value=${v.id} placeholder="reserve" onInput=${put("id")} /></label>
+    <label class="field">When <select aria-label="When" value=${v.when} onChange=${put("when")}>
+      <option value="before">before using it (done once, in order)</option>
+      <option value="while">while using it (kept the whole time)</option></select></label>
+    <label class="field">What to do <textarea rows="2" aria-label="What to do" value=${v.do} onInput=${put("do")}></textarea></label>
+    ${v.when === "before" ? html`<label class="field">Undo afterwards (optional) <input aria-label="Undo" value=${v.undo}
+      onInput=${put("undo")} /></label>` : null}
+    <fieldset class="field"><legend>Applies to (none ticked: everything)</legend>
+      ${choices.kinds.map((k) => html`<label key=${k}><input type="checkbox" aria-label=${`Applies to ${k}`}
+        checked=${v.kinds.includes(k)} onChange=${() => toggle(k)} /> ${k === "explore" ? "exploring" : k === "run" ? "runs" : "trial runs"}</label>`)}
+    </fieldset>
+    <label class="field">For <select aria-label="For" value=${v.level} onChange=${put("level")}>
+      <option value="team">the team (saved in the project)</option>
+      <option value="personal">only me (this machine)</option></select></label>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!v.id.trim() || !v.do.trim()}>Save</button>
+    </div>
+  </form>`;
+}
+
+const LOGIN_WORDS = { login: "user name and password", login_totp: "user name, password and 2FA code",
+  api_token: "API token", api_key: "API key", oauth_client: "OAuth client", other: "another secret" };
+
+// A login (or another credential) the tests use by name; its values are set afterwards, field by field.
+function LoginBody({ types, close }) {
+  const [v, setV] = useState({ alias: "", type: "login", description: "", purpose: "" });
+  const put = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); };
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v.alias.trim()) close({ ...v, alias: v.alias.trim() }); }}>
+    <h3>Add login</h3>
+    <label class="field">Login name <input aria-label="Login name" value=${v.alias} placeholder="shop-admin" onInput=${put("alias")} />
+      <span class="muted small">Tests and runs use this name, never the values.</span></label>
+    <label class="field">Type <select aria-label="Type" value=${v.type} onChange=${put("type")}>
+      ${Object.keys(types).map((t) => html`<option key=${t} value=${t}>${LOGIN_WORDS[t] || t}</option>`)}</select>
+      <span class="muted small">Fields: ${types[v.type].join(", ")}</span></label>
+    <label class="field">Description (optional) <input aria-label="Description" value=${v.description} onInput=${put("description")} /></label>
+    <label class="field">What it is for (optional) <input aria-label="Purpose" value=${v.purpose} onInput=${put("purpose")} /></label>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!v.alias.trim()}>Save</button>
     </div>
   </form>`;
 }

@@ -62,17 +62,7 @@ def set_(args):
 def remove(args):
     svc, key = backend(), project_key(args)
     found = apps.apps_of(svc.get_project(key).settings)
-    if args.name not in found:
-        raise NotFound(f"the project has no app {args.name}")
-    if len(found) == 1:
-        raise Invalid("a project keeps at least one app")
-    if args.name == apps.default_app({"apps": found}):
-        raise Invalid(f"{args.name} is the default app: steps without an app act on it and each environment's url is "
-                      "its address, so it cannot be removed")
-    using = apps.tests_using_app(svc, key, args.name)
-    if using:
-        more = f" and {len(using) - 5} more" if len(using) > 5 else ""
-        raise Invalid(f"test steps still act on {args.name}: {', '.join(using[:5])}{more}", code="app_in_use")
+    apps.check_removable(svc, key, found, args.name)
     del found[args.name]
     project = _save(svc, key, args.base_version, found)
     return {"removed": args.name, "settings_version": project.settings_version}
