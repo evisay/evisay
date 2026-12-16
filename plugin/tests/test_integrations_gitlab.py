@@ -324,6 +324,8 @@ BASE = {"id": "t", "level": "known", "recognise": ["t"], "install": "i"}
 MESSAGE = "key_args entries must be a path or {project, iid[, group]} or {url}"
 
 
+@pytest.mark.skip(reason="replaced by test_mapping_entry_validation in test_integrations_map_shapes: "
+                         "the message now names the {owner, repo, iid} shape too")
 def test_mapping_entry_validation(qa_home):
     for entry in ({"project": "a"}, {"iid": "b", "url": "u"}, {"project": "a", "iid": "b", "x": "c"},
                   {"project": "a[]", "iid": "b"}, {"project": "a", "iid": "b[].c"}, {"url": "u[]"},

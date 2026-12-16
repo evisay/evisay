@@ -84,6 +84,8 @@ def compare(args):
                arg("--create-tools", default="{}",
                    help="trackers: JSON {tool: [creating actions]} ([] for every action)"),
                arg("--scope-tools", default="[]", help="trackers: JSON list of writes that are not tracker writes"),
+               arg("--action-args", default="{}",
+                   help="trackers: JSON {tool: argument that holds the action} (default: action)"),
                arg("--tools-file", help="trackers: the server's tool list (as for compare); refused when it matches "
                                         "a verified map, which needs no custom mapping")])
 def save_custom(args):
@@ -95,12 +97,14 @@ def save_custom(args):
     read_actions, key_args, create_tools, scope_tools = (
         _json(args.read_actions, "--read-actions"), _json(args.key_args, "--key-args"),
         _json(args.create_tools, "--create-tools"), _json(args.scope_tools, "--scope-tools"))
+    action_args = _json(args.action_args, "--action-args")
     if (not isinstance(read_actions, dict) or not isinstance(key_args, dict) or not isinstance(create_tools, dict)
-            or not isinstance(scope_tools, list)):
-        raise Invalid("--read-actions, --key-args and --create-tools are JSON objects; --scope-tools is a JSON list")
+            or not isinstance(action_args, dict) or not isinstance(scope_tools, list)):
+        raise Invalid("--read-actions, --key-args, --create-tools and --action-args are JSON objects; "
+                      "--scope-tools is a JSON list")
     offered = _tools_file(args.tools_file)[0] if args.tools_file else None
     return {"saved": integrations.save_custom(args.category, args.tool, args.server, mapping, reads, unverified,
                                               verified, read_actions=read_actions, key_args=key_args,
                                               create_tools=create_tools, scope_tools=scope_tools,
-                                              offered_tools=offered),
+                                              action_args=action_args, offered_tools=offered),
             "where": "local Evisay config (integrations.custom)"}

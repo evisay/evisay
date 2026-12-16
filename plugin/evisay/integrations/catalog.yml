@@ -239,8 +239,13 @@ test_management:
 #       (GitLab): the key is `<project>#<iid>`; an iid without a project is in the project of the tool's {url} key
 #       (unreadable when a url value gave no key), or in the default repository when no url is given; an iid with a
 #       group and no project is a group's work item (named, no key); a numeric project ID is unreadable;
+#     - {owner: <arg>, repo: <arg>, iid: <arg or arg[]>} (GitHub): a project in two parts, the key is
+#       `<owner>/<repo>#<iid>`; an owner or a repo alone (or one that is not text) is unreadable, never the default
+#       repository; with neither, an iid is in the default repository;
 #     - {url: <arg>}: an issue URL is its key; a URL that names something else on the tracker (a merge request, an
 #       epic, a project or group page) names nothing; any other value is unreadable.
+#   action_args: {tool: <arg>}: the argument that holds the tool's action (GitHub's `method`), for read_actions and
+#     create_tools to match; a tool without an entry reads `action`.
 #   create_tools: {tool: [action, ...]} ([]: every call creates). scope_tools: writes that are not tracker writes.
 #   A create or a scope tool whose key_args name a work item (or hold an unreadable value) is a key write.
 #   unlisted_tools: tools the server still serves but no longer lists (never reported missing by compare).

@@ -91,13 +91,13 @@ def _actions(value, where: str, field: str) -> dict[str, list[str]]:
 
 
 _ARG_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_KEY_MAPPINGS = ({"project", "iid"}, {"project", "iid", "group"}, {"url"})
-_KEY_MAPPING_MSG = "key_args entries must be a path or {project, iid[, group]} or {url}"
+_KEY_MAPPINGS = ({"project", "iid"}, {"project", "iid", "group"}, {"owner", "repo", "iid"}, {"url"})
+_KEY_MAPPING_MSG = "key_args entries must be a path or {project, iid[, group]} or {owner, repo, iid} or {url}"
 
 
 def _key_mapping_ok(entry: dict) -> bool:
-    """A key_args mapping entry: {project, iid[, group]} or {url}, each value an argument name (`iid` may also be
-    `name[]`, a list of iids)."""
+    """A key_args mapping entry: {project, iid[, group]}, {owner, repo, iid} or {url}, each value an argument name
+    (`iid` may also be `name[]`, a list of iids)."""
     if set(entry) not in _KEY_MAPPINGS:
         return False
     for field, value in entry.items():
@@ -127,8 +127,20 @@ def _key_args(value, where: str) -> dict:
     return out
 
 
+def _action_args(value, where: str) -> dict[str, str]:
+    """action_args: tool -> the name of the argument that tells the tool's actions apart (default `action`)."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or not all(isinstance(k, str) and k and isinstance(v, str)
+                                              and _ARG_NAME.match(v) for k, v in value.items()):
+        raise Invalid(f"{where}: action_args must map tool names to argument names")
+    return dict(value)
+
+
 def _tracker_map(where: str, raw: dict, read_tools: list[str]) -> dict:
-    """A tracker entry's map: read_actions, key_args, create_tools and scope_tools, validated.
+    """A tracker entry's map: read_actions, key_args, create_tools, scope_tools and action_args, validated.
+    action_args names, per tool, the argument holding the action that read_actions and create_tools are matched
+    against (a tool without one reads `action`).
 
     A tool is a read (read_tools), or reads for some actions (read_actions), or a write: a key write (key_args), a
     create (create_tools) or a scope tool. A read_actions tool may carry keys and creates for its other actions only.
@@ -139,6 +151,7 @@ def _tracker_map(where: str, raw: dict, read_tools: list[str]) -> dict:
     key_args = _key_args(raw.get("key_args"), where)
     create_tools = _actions(raw.get("create_tools"), where, "create_tools")
     scope_tools = _names(raw.get("scope_tools"), where, "scope_tools")
+    action_args = _action_args(raw.get("action_args"), where)
     bad_paths = sorted(p for paths in key_args.values() for p in paths if isinstance(p, str)
                        and not _KEY_PATH.match(p))
     if bad_paths:
@@ -159,7 +172,7 @@ def _tracker_map(where: str, raw: dict, read_tools: list[str]) -> dict:
         if unknown:
             raise Invalid(f"{where}: key or create tools the server does not have: {unknown}")
     return {"read_actions": read_actions, "key_args": key_args, "create_tools": create_tools,
-            "scope_tools": scope_tools}
+            "scope_tools": scope_tools, "action_args": action_args}
 
 
 def catalog() -> dict:
@@ -466,19 +479,26 @@ def _is_issue_tool(name: str) -> bool:
 # composite keys (a format with walk_keys, GitLab): the project argument and the issue-number argument, in preference
 _PROJECT_ARGS = ("project_id", "id", "project", "project_path")
 _IID_ARGS = ("iid", "issue_iid", "work_item_iid", "noteable_iid")
+_NUMBER_ARGS = ("issue_number", "issueNumber", "number")  # the issue number beside an owner and a repo argument
 
 
 def _composite_key_args(props: dict) -> tuple[list, set]:
     """The mapping entries a schema's arguments give for a composite key format: {project, iid[, group]} for a
-    project argument next to an iid one, {url} for a `url` argument; and the argument names they use."""
+    project argument next to an iid one, {owner, repo, iid} for an owner and a repo argument next to an issue number,
+    {url} for a `url` argument; and the argument names they use."""
     entries: list = []
     used: set = set()
     project = next((p for p in _PROJECT_ARGS if p in props), None)
     iid = next((i for i in _IID_ARGS if i in props), None)
+    number = next((n for n in _NUMBER_ARGS if n in props), None)
     if project and iid:
         entry = {"project": project, "iid": iid}
         if "group_id" in props:
             entry["group"] = "group_id"
+        entries.append(entry)
+        used |= set(entry.values())
+    elif "owner" in props and "repo" in props and number:
+        entry = {"owner": "owner", "repo": "repo", "iid": number}
         entries.append(entry)
         used |= set(entry.values())
     if "url" in props:
@@ -498,15 +518,21 @@ def _propose_tracker_map(names: list[str], schemas: dict, notes: list[str], comp
     writes the parent and stays a key write.
     With an action enum only the create actions are listed; [] (every action) only for an action-less tool.
     `composite` (a key format with walk_keys): a project argument next to an iid one gives {project, iid[, group]}
-    and a `url` argument {url}; the arguments they use are not proposed as plain key paths as well."""
+    and a `url` argument {url}; owner and repo arguments next to issue_number, issueNumber or number give
+    {owner, repo, iid}; the arguments they use are not proposed as plain key paths as well. A tool with a `method`
+    enum containing create (and no `action`) gets action_args {tool: method} and create_tools {tool: [create]}."""
     reads: list[str] = []
     read_actions: dict[str, list[str]] = {}
     key_args: dict[str, list[str]] = {}
     create_tools: dict[str, list[str]] = {}
+    action_args: dict[str, str] = {}
     for n in names:
         props, annotations = _schema_parts(schemas.get(n))
         enum = (props.get("action") or {}).get("enum") if isinstance(props.get("action"), dict) else None
         enum = [str(a) for a in enum] if isinstance(enum, list) else []
+        method = (props.get("method") or {}).get("enum") if isinstance(props.get("method"), dict) else None
+        method_creates = (not enum and "action" not in props and isinstance(method, list)
+                          and any(str(a) in _CREATE_ACTIONS for a in method))
         read_values = [a for a in enum if _is_read_action(a)]
         if enum:
             if len(read_values) == len(enum) and _is_read_name(n):
@@ -514,7 +540,7 @@ def _propose_tracker_map(names: list[str], schemas: dict, notes: list[str], comp
                 continue
             if read_values:
                 read_actions[n] = read_values
-        elif _is_read_name(n):
+        elif _is_read_name(n) and not method_creates:
             reads.append(n)
             continue
         if annotations.get("readOnlyHint") is True:
@@ -530,10 +556,14 @@ def _propose_tracker_map(names: list[str], schemas: dict, notes: list[str], comp
                 made = [a for a in enum if a in _CREATE_ACTIONS]
                 if made:
                     create_tools[n] = made
+        elif method_creates:
+            # the tool tells its actions apart with `method` (GitHub's issue_write): only `create` creates
+            action_args[n] = "method"
+            create_tools[n] = ["create"]
         elif _is_issue_create_name(n):
             create_tools[n] = []
     return {"read_tools": reads, "read_actions": read_actions, "key_args": key_args, "create_tools": create_tools,
-            "scope_tools": []}
+            "scope_tools": [], "action_args": action_args}
 
 
 def tracker_report(capabilities: dict) -> str:
@@ -571,14 +601,15 @@ def custom(category: str) -> dict:
 def save_custom(category: str, tool: str, server_name: str, mapping: dict, read_tools: list[str] | None = None,
                 unverified: list[str] | None = None, verified: list[str] | None = None, *,
                 read_actions: dict | None = None, key_args: dict | None = None, create_tools: dict | None = None,
-                scope_tools: list[str] | None = None, offered_tools: list[str] | None = None) -> dict:
+                scope_tools: list[str] | None = None, action_args: dict | None = None,
+                offered_tools: list[str] | None = None) -> dict:
     """Save an "Other" server's mapping in the local Evisay config (integrations.custom), never in a project:
     project settings live in the database and may be shared by a team.
 
     Evidence operations (upload_results_file, attach_evidence) are saved unverified unless listed in `verified`
     (the caller confirmed the tool's schema takes a path); `unverified` flags any other operation too.
 
-    A tracker server also saves its map (read_actions, key_args, create_tools, scope_tools), validated as a catalog
+    A tracker server also saves its map (read_actions, key_args, create_tools, scope_tools, action_args), validated as a catalog
     entry's; each read action must plainly read (`_is_read_action`). Test-management servers take no map.
 
     `offered_tools` (a tracker server's tool names, as `compare` reads them) refuses the save when they match a
@@ -586,8 +617,9 @@ def save_custom(category: str, tool: str, server_name: str, mapping: dict, read_
     from evisay import config
 
     tracker = category == "trackers"
-    if not tracker and (read_actions or key_args or create_tools or scope_tools):
-        raise Invalid(f"read_actions, key_args, create_tools and scope_tools are for trackers, not {category}")
+    if not tracker and (read_actions or key_args or create_tools or scope_tools or action_args):
+        raise Invalid(f"read_actions, key_args, create_tools, scope_tools and action_args are for trackers, "
+                      f"not {category}")
     known = list(_category(category))
     if not tool or not server_name:
         raise Invalid("a custom integration needs a tool name and a server name")
@@ -630,7 +662,8 @@ def save_custom(category: str, tool: str, server_name: str, mapping: dict, read_
 
         raw = {"read_actions": bare_keys(read_actions, "read_actions"), "key_args": bare_keys(key_args, "key_args"),
                "create_tools": bare_keys(create_tools, "create_tools"),
-               "scope_tools": sorted({_bare(str(s)) for s in scope_tools or ()})}
+               "scope_tools": sorted({_bare(str(s)) for s in scope_tools or ()}),
+               "action_args": bare_keys(action_args, "action_args")}
         tmap = _tracker_map(where, raw, reads)
         not_read = sorted(f"{t}:{a}" for t, acts in tmap["read_actions"].items() for a in acts
                           if not _is_read_action(a))
@@ -844,7 +877,7 @@ def is_read_tool(tool_name: str, matched: list[tuple[str, list[str]]]) -> bool:
 # rules.
 
 _TRACKER_RANK = {"read": 0, "scope": 1, "create": 2, "write": 3}
-_MAP_FIELDS = ("read_tools", "read_actions", "key_args", "create_tools", "scope_tools")
+_MAP_FIELDS = ("read_tools", "read_actions", "key_args", "create_tools", "scope_tools", "action_args")
 # argument names the key walk reads a bare number under (the hook's issue_key walk reads only key-shaped strings)
 _ID_ARGS = ("issueid", "issueidorkey", "issuekey", "issue", "key", "id")
 _ID_SUFFIXES = ("id", "ids", "identifier", "identifiers")
@@ -992,7 +1025,8 @@ def _present(value) -> bool:
 
 def _composite_keys(fmt, tool_input: dict, spec: dict, ctx, out: list,
                     url_projects=None) -> tuple[bool, bool, bool, bool]:
-    """A {project, iid[, group]} entry: a key per value at `iid`, in the project at `project`. Without a project
+    """A {project, iid[, group]} or {owner, repo, iid} entry: a key per value at `iid`, in the project at `project`
+    (or `owner/repo`; one of the two alone is unreadable, the project's fault). Without a project
     (and without a group): in the project of the key the tool's {url} entry gave (`url_projects`: None when no url
     value is present; a url value that gave no key, or keys in several projects, leaves the iid unreadable), else in
     the default repository. Returns (whether a value was at `iid`, unreadable, whether it is a group's work item: a
@@ -1001,7 +1035,18 @@ def _composite_keys(fmt, tool_input: dict, spec: dict, ctx, out: list,
     iids = _path_values(tool_input, spec["iid"])
     if not iids:
         return False, False, False, False
-    project = tool_input.get(spec["project"])
+    if "owner" in spec:
+        # a two-part project: both parts make `owner/repo`; one alone is a project no one can read (never the default
+        # repository in its place); neither is as a project-less iid
+        owner, repo = tool_input.get(spec["owner"]), tool_input.get(spec["repo"])
+        if not _present(owner) and not _present(repo):
+            project = None
+        elif isinstance(owner, str) and isinstance(repo, str) and owner.strip() and repo.strip():
+            project = f"{owner.strip()}/{repo.strip()}"
+        else:
+            return True, True, False, True
+    else:
+        project = tool_input.get(spec["project"])
     group = tool_input.get(spec["group"]) if "group" in spec else None
     if not _present(project) and _present(group):
         return True, False, True, False
@@ -1107,6 +1152,11 @@ def _entry_keys(entry: dict, bare: str, tool_input: dict, fmt, ctx=None) -> tupl
     return out, unreadable, bool(out) or unreadable or group_item, wrong_project
 
 
+def _entry_action(entry: dict, bare: str, tool_input: dict):
+    """The action of a call: the value of the argument the entry's action_args name for the tool, else `action`."""
+    return tool_input.get((entry.get("action_args") or {}).get(bare, "action"))
+
+
 def _entry_kind(entry: dict, bare: str, action) -> str:
     if bare in entry.get("read_tools", ()):
         return "read"
@@ -1123,7 +1173,7 @@ def _entry_kind(entry: dict, bare: str, action) -> str:
 def _entry_names(entry: dict, bare: str) -> bool:
     """Whether a map names the tool: its reads, read actions, key arguments, creates, scope tools or contract tools."""
     for field in _MAP_FIELDS + ("write_tools",):
-        if bare in (entry.get(field) or ()):
+        if field != "action_args" and bare in (entry.get(field) or ()):  # action_args only reads a named tool
             return True
     tools_map = entry.get("tools")
     return isinstance(tools_map, dict) and bare in tools_map.values()
@@ -1229,7 +1279,6 @@ def tracker_classify(tool_name: str, tool_input: dict, tracker_type: str, by_nam
         return {"kind": "unrecognised", "keys": [], "server": None}
     if not matched:
         return {"kind": "unrecognised", "keys": [], "server": None}
-    action = tool_input.get("action")
     # R17: a recommended (verified) entry decides only the tools it names, together with any other entry naming them
     # (the strictest wins, so a custom entry never widens a verified tool). A tool no recommended entry names is
     # decided by the other matches (custom, known, malformed: a tool they do not name is a write); none: a write.
@@ -1241,7 +1290,7 @@ def tracker_classify(tool_name: str, tool_input: dict, tracker_type: str, by_nam
     if voters:
         kind, winner = "read", voters[0][0]
         for server_id, entry in voters:
-            found = _entry_kind(entry, bare, action)
+            found = _entry_kind(entry, bare, _entry_action(entry, bare, tool_input))
             if _TRACKER_RANK[found] > _TRACKER_RANK[kind]:
                 kind, winner = found, server_id
     else:
