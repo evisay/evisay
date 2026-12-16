@@ -788,11 +788,11 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
     if c.get("unreadable"):  # it names work items no one can check: fail closed
         if c.get("hint"):
             return f"could not read the issue in {tool}: {c['hint']}"
-        if current == "azure":
-            return (f"could not read the work item id in {tool}; ask the user to approve with evisay gate approve "
-                    "<KEY> tracker_write after naming the work item")
-        return (f"could not read the issue in {tool}; ask the user to approve with evisay gate approve <KEY> "
-                "tracker_write after naming the issue")
+        if current == "github":  # a comment or sub-issue id: GitHub has issues, not work items
+            return (f"could not read the issue in {tool}; ask the user to approve with evisay gate approve <KEY> "
+                    "tracker_write after naming the issue")
+        return (f"could not read the work item id in {tool}; ask the user to approve with evisay gate approve <KEY> "
+                "tracker_write after naming the work item")
     if not c["keys"]:
         return None
     try:

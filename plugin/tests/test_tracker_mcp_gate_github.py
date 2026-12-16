@@ -249,6 +249,27 @@ def test_comment_and_sub_issue_ids_are_refused(ght, tool):
     assert not d.allow and LABEL_DENY in d.message
 
 
+MAIN_TEXT = ("could not read the work item id in {tool}; ask the user to approve with evisay gate approve <KEY> "
+             "tracker_write after naming the work item")  # as on origin/main
+GITHUB_TEXT = ("could not read the issue in {tool}; ask the user to approve with evisay gate approve <KEY> "
+               "tracker_write after naming the issue")
+
+
+@pytest.mark.parametrize("ttype, default_repo, tool, ti, text", [
+    ("github", "evisay/acme-notes", SERVER + "update_issue_comment", {**REPO, "comment_id": 1, "body": "hi"},
+     GITHUB_TEXT),
+    ("gitlab", "acme/notes", "mcp__GitLab__save_note", {"project_id": "acme/notes", "work_item_iid": 5.5,
+                                                         "body": "hi"}, MAIN_TEXT),
+    ("azure", None, "mcp__azure-devops__wit_work_item_write", {"action": "update", "id": 4521.5}, MAIN_TEXT),
+])
+def test_only_github_names_the_issue_in_the_unreadable_refusal(qa_home, ttype, default_repo, tool, ti, text):
+    config.set_value("active_project", "ACME")
+    active.remember("ACME", ttype, default_repo)
+    assert "hint" not in integrations.tracker_classify(tool, ti, ttype)  # the generic text, not a hint
+    d = decide({"tool_name": tool, "tool_input": ti}, unavailable=True)
+    assert not d.allow and d.message.endswith(text.format(tool=tool)), d.message
+
+
 @pytest.mark.parametrize("tool", ["create_pull_request", "label_write"])
 def test_pull_requests_and_labels_pass(ght, tool):
     call = mcp(tool, **REPO, title="t", head="b", base="main", method="create", name="bug")
