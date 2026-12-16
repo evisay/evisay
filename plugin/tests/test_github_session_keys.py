@@ -77,6 +77,44 @@ def test_gitlab_project_keeps_a_mixed_case_path_as_typed(svc, run_cli, qa_home):
     assert "tracker_write" in run_cli("gate", "status", "Acme/Web#5")["gates"]
 
 
+ENVS = {"environments": {"staging": "https://staging.app.local"}, "roles": {"member": {"description": "user"}}}
+
+
+def _explore_story(run_cli, project, story):
+    out = run_cli("explore", "start", "--project", project, "--env", "staging", "--role", "member", "--story", story)
+    return out["session"]
+
+
+@pytest.mark.parametrize("spelling", ["Evisay/Acme-Notes#5", "#5"])
+def test_explore_start_story_stores_the_canonical_key(qa_home, svc, run_cli, spelling):
+    svc.create_project("GHT", "Acme Notes", {"tracker": {"type": "github", "default_repo": "evisay/acme-notes"},
+                                             **ENVS})
+    run_cli("project", "use", "GHT")
+    active.remember("GHT", "github", "evisay/acme-notes")
+    session = _explore_story(run_cli, "GHT", spelling)
+    s = svc.get_session(session)
+    assert (s.subject_kind, s.subject_ref) == ("story", KEY)
+    d = decide(bash("gh issue comment 5 -b x"), svc)
+    assert not d.allow and f"evisay gate approve {KEY} tracker_write" in d.message, d.message
+
+
+@pytest.mark.parametrize("tracker, story", [("jira", "ACME-12"), ("gitlab", "Acme/Web#5")])
+def test_explore_start_story_keeps_other_trackers_references_as_typed(qa_home, svc, run_cli, tracker, story):
+    svc.create_project("ACME", "Acme", {"tracker": {"type": tracker, "default_repo": "acme/web"}, **ENVS})
+    run_cli("project", "use", "ACME")
+    s = svc.get_session(_explore_story(run_cli, "ACME", story))
+    assert s.subject_ref == story
+
+
+def test_session_commands_find_the_session_under_the_typed_spelling(ght, run_cli):
+    s = run_cli("session", "init", "#5", "--flow", "A", "--mode", "analysis")["session"]
+    shown = run_cli("session", "show", "#5")["session"]
+    assert shown["key"] == s["key"] and shown["subject_ref"] == KEY
+    run_cli("session", "set", "Evisay/Acme-Notes#5", "--base-version", shown["version"], "x=1")
+    run_cli("session", "phase", "5", "analysis")
+    assert run_cli("session", "close", "#5")["session"]["lifecycle"] == "closed"
+
+
 def test_status_shows_the_story_session_that_approve_acts_on(svc, project, run_cli):
     """A closed story session and an open pull request session on one reference: approve lands on the story's, and
     status shows that session."""

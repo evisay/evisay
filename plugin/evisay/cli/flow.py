@@ -58,7 +58,9 @@ def _dispatch_session(svc, args, project, params):
         return svc.open_session(project, pr_subject(params["change"], params.get("repo")), flow="pr", mode="pr", subject_kind="pr").key
     if args.agent == "test-reviewer" and args.mode == "pairs":  # about the project's marks, not a story: no session
         return None
-    ref = args.key
+    from evisay.cli.session import _issue_ref
+
+    ref = _issue_ref(args, args.key)
     if args.agent == "explorer" and args.mode == "survey":
         try:  # an exploration's own session, which for a story's exploration is the story's
             ref = svc.get_exploration(params.get("exploration_id") or args.key).session or args.key

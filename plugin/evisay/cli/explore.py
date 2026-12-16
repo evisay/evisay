@@ -11,11 +11,12 @@ from evisay.cli._common import PROJECT_ARG, backend, project_key
                arg("--story", help="run inside this story's session (without it: a survey with a session of its own)")])
 def start(args):
     from evisay.cli.env import require
+    from evisay.cli.session import _issue_ref
 
     svc, key = backend(), project_key(args)
     require(key, args.env, "explore", args.area, svc)
     e = svc.start_exploration(key, args.env, args.role, args.area, args.minutes,
-                                    args.entries, args.goal, args.story)
+                                    args.entries, args.goal, _issue_ref(args, args.story) if args.story else None)
     return {"exploration": e.to_dict(), "session": e.session}
 
 

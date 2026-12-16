@@ -38,8 +38,10 @@ A line is unreadable when:
   `export GH_REPO{,}=a/b`), the same in a `printf -v` target or a `read` argument; a `$` in the value
   (`export FOO="$BAR"`) is not one;
 - a gh run has a word the shell may change: an unquoted `*`, `?`, `[`, a leading `~`, or an unquoted `{` with a `,`
-  or `..` (gh's own `{owner}` stays one word); a `$` or backtick in gh's first word or a word before it; or, in a
-  `gh issue` or `gh api` run only, a `$` or backtick outside a quoted free-text value (`gh pr view $PR` is read);
+  or `..` (gh's own `{owner}` stays one word); a `$` or backtick in gh's command word or a gh flag before it, or in
+  a word before gh other than a plain `NAME=` prefix (`FOO=$X gh pr list` is read; a `GH_REPO=`, `GH_HOST=`,
+  `GIT_DIR=` or `GIT_WORK_TREE=` prefix with one is not); or, in a `gh issue` or `gh api` run only, a `$` or
+  backtick outside a quoted free-text value (`gh pr view $PR` is read);
 - a gh run's first word is not one of gh's own commands (an alias, an extension), or it is `gh alias set|import|
   delete`, `gh extension exec|install|…`, `gh copilot`, `gh config set`, `gh repo set-default`, or `gh codespace
   ssh|cp` with gh after it;

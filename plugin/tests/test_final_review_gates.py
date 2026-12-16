@@ -76,7 +76,9 @@ def test_a_variable_is_refused_only_in_gh_issue_gh_api_and_gh_s_first_word():
 
     keys, ctx = GitHubKeys(), KeyContext(default_repo="o/r")
     assert keys.cli_keys("gh pr view $PR", ctx) == ([], True)
-    for line in ("gh issue close $N", "gh api repos/o/r/issues/$N -X PATCH -f body=x", "gh $CMD list"):
+    assert keys.cli_keys("FOO=$X gh pr list", ctx) == ([], True)
+    for line in ("gh issue close $N", "gh api repos/o/r/issues/$N -X PATCH -f body=x", "gh $CMD list",
+                 "gh -R $R pr list", "GH_REPO=$R gh pr list", "GIT_DIR=$D gh pr list", "$PRE gh pr list"):
         assert keys.cli_keys(line, ctx)[1] is False, line
 
 

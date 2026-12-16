@@ -48,7 +48,7 @@ def init(args):
          args=[arg("key"), PROJECT_ARG])
 def show(args):
     svc = backend()
-    s = svc.get_session(args.key, _project_opt(args))
+    s = svc.get_session(_issue_ref(args, args.key), _project_opt(args))
     return {"session": s.to_dict(), "gates": {k: v.to_dict() for k, v in svc.gate_status(s.key, s.project_key).items()},
             "needs_credentials": svc.missing_credentials(s.key, s.project_key)}
 
@@ -73,7 +73,7 @@ def set_(args):
             node[parts[-1]] = None
         else:
             set_dotted(changes, path, v)
-    return {"session": backend().update_session(args.key, args.base_version, changes, _project_opt(args)).to_dict()}
+    return {"session": backend().update_session(_issue_ref(args, args.key), args.base_version, changes, _project_opt(args)).to_dict()}
 
 
 @command("session", "list", help="Sessions updated in the last N days",
@@ -91,13 +91,13 @@ def list_(args):
                arg("--done", action="store_true", help="the phase is finished"),
                arg("--agent-run", help="agent run id (subagents only)")])
 def phase(args):
-    return {"phase": backend().log_phase(args.key, args.phase, step=args.step, done=args.done,
+    return {"phase": backend().log_phase(_issue_ref(args, args.key), args.phase, step=args.step, done=args.done,
                                          agent_run_id=args.agent_run, project=_project_opt(args))}
 
 
 @command("session", "close", help="Close a session (main session only)", args=[arg("key"), PROJECT_ARG])
 def close(args):
-    return {"session": backend().close_session(args.key, _project_opt(args)).to_dict()}
+    return {"session": backend().close_session(_issue_ref(args, args.key), _project_opt(args)).to_dict()}
 
 
 @command("session", "cancel", help="Cancel a session and abort its running agents (main session only)",
@@ -106,7 +106,7 @@ def cancel(args):
     from evisay import agent_bindings
 
     aborted: list[str] = []
-    session = backend().close_session(args.key, _project_opt(args), cancel=True, aborted=aborted)
+    session = backend().close_session(_issue_ref(args, args.key), _project_opt(args), cancel=True, aborted=aborted)
     for run_id in aborted:
         agent_bindings.remove_for_run(run_id)
     return {"session": session.to_dict(), "aborted_runs": aborted}
