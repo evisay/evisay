@@ -502,7 +502,9 @@ def test_write_routes(ui, svc, project):
 def test_no_route_runs_tests(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)
-    for path in ("/api/p/ACME/executions", "/api/executions/ACME-E1/rerun", "/api/runs", "/api/tests/ACME-T1/run"):
+    # Manual runs are the only runs the UI records (POST /api/p/ACME/executions and /manual-runs, see the manual
+    # execution tests); nothing here starts an agent or a rerun.
+    for path in ("/api/executions/ACME-E1/rerun", "/api/runs", "/api/tests/ACME-T1/run", "/api/runs/start"):
         assert post(port, path, {}, cookie)[0].status == 404, path
     assert call(port, "PUT", "/api/p/ACME/sets", {}, cookie=cookie)[0].status in (404, 405)
 
@@ -1430,3 +1432,138 @@ def test_ui_gate_approve_on_an_execution_session(ui, svc, project):
     ex = svc.open_session("ACME", "ACME-E8", "execution", "execution", subject_kind="execution")
     resp, _ = post(port, f"/api/sessions/{ex.key}/gates/execution/approve", {}, cookie)
     assert resp.status == 200 and "execution" in svc.gate_status(ex.key)
+
+# ---- manual execution from the UI ----
+
+def test_manual_execution_start_run_steps_finish(ui, svc, project):
+    """The user starts an execution in the UI (their click approves it), runs a test by hand step by step, finishes
+    the test and the execution. Unapproved tests are skipped with the reason, as in the chat."""
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    ok, other = mk(svc, "Share"), mk(svc, "Unshare")
+    draft = mk(svc, "Draft only", approve=False)
+    resp, payload = post(port, "/api/p/ACME/executions",
+                         {"keys": [ok.key, other.key, draft.key], "environment": "staging", "title": "By hand"}, cookie)
+    assert resp.status == 200, payload
+    out = js(payload)
+    e = out["execution"]["key"]
+    assert [s["test_key"] for s in out["skipped"]] == [draft.key]
+    assert svc.gate_status(e)["execution"].note == "via: ui"
+    resp, payload = post(port, f"/api/executions/{e}/manual-runs", {"test": ok.key}, cookie)
+    assert resp.status == 200, payload
+    run = js(payload)["run"]
+    assert run["method"] == "manual"
+    again = js(post(port, f"/api/executions/{e}/manual-runs", {"test": ok.key}, cookie)[1])["run"]
+    assert again["id"] == run["id"]  # my running manual run of this item is resumed, not doubled
+    rid = run["id"]
+    assert post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "assertion_failed"}, cookie)[0].status == 400
+    resp, _ = post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "assertion_failed", "actual": "Not shared",
+                                                    "reason": "Not shared"}, cookie)
+    assert resp.status == 200
+    resp, _ = post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "passed"}, cookie)  # changed my mind
+    assert resp.status == 200
+    assert post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "data_issue", "reason": "x"}, cookie)[0].status == 400
+    resp, payload = post(port, f"/api/runs/{rid}/finish", {"verdict": "pass", "note": ""}, cookie)
+    assert resp.status == 200, payload
+    assert js(payload)["run"]["verdict"] == "pass"
+    resp, payload = post(port, f"/api/executions/{e}/finish", {}, cookie)
+    assert resp.status == 200 and js(payload)["execution"]["status"] == "finished"
+
+
+def test_manual_run_writes_refuse_agent_runs_and_approve_a_chat_execution(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    t = mk(svc, "Share")
+    e = svc.start_execution("ACME", [t.key], "staging")["execution"].key  # started in the chat, not approved yet
+    resp, payload = post(port, f"/api/executions/{e}/manual-runs", {"test": t.key}, cookie)
+    assert resp.status == 200, payload  # the user's Start approves it
+    assert svc.gate_status(e)["execution"].note == "via: ui"
+    agent = svc.start_run(t.key, 1, "staging", execution=e)  # an agent's run of the same item
+    for path, body in ((f"/api/runs/{agent.id}/steps", {"step": 1, "status": "passed"}),
+                       (f"/api/runs/{agent.id}/finish", {"verdict": "pass"})):
+        resp, payload = post(port, path, body, cookie)
+        assert resp.status == 400 and "manual" in js(payload)["error"]["message"], path
+    assert post(port, "/api/p/ACME/executions", {"keys": [t.key], "environment": "nowhere"}, cookie)[0].status == 404
+
+
+# ---- settings ----
+
+def test_settings_show_everything_but_secret_values(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    from evisay import secrets
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {
+        "environments": {"dev1": "https://dev1.example.test", "prod": {"url": "https://example.test",
+                                                                      "exploration": "forbidden"}},
+        "tracker": {"type": "youtrack", "access": "api", "base_url": "https://yt.example.test", "project": "SHOP"}})
+    secrets.provider().set("youtrack", "TOKEN-VALUE-1")
+    svc.add_credential("ACME", "shop-admin", "login")
+    secrets.provider().set("shop-admin.username", "admin@example.test")
+    resp, payload = get(port, "/api/p/ACME/settings", cookie)
+    assert resp.status == 200, payload
+    assert b"TOKEN-VALUE-1" not in payload and b"admin@example.test" not in payload
+    d = js(payload)
+    assert [(e["name"], e["url"], e["exploration"]) for e in d["environments"]] == [
+        ("dev1", "https://dev1.example.test", "forbidden"), ("prod", "https://example.test", "forbidden")]
+    assert [e["exploration_set"] for e in d["environments"]] == [False, True]  # dev1 has the default
+    assert d["tracker"]["base_url"] == "https://yt.example.test" and d["tracker"]["token"] == "set"
+    cred = next(s for s in d["secrets"] if s["alias"] == "shop-admin")
+    assert cred["fields"] == [{"field": "username", "set": True}, {"field": "password", "set": False}]
+    assert "browser_driver" in d["machine"]
+
+
+def test_settings_change_environments_tracker_secrets_and_driver(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    from evisay import config, secrets
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {
+        "environments": {"dev1": {"url": "https://dev1.example.test", "apps": {"admin": {"url": "https://a.test"}}}},
+        "tracker": {"type": "youtrack", "access": "api", "base_url": "https://yt.example.test", "project": "SHOP"}})
+    v = svc.get_project("ACME").settings_version
+
+    def save(path, body):
+        resp, payload = post(port, path, body, cookie)
+        return resp.status, js(payload)
+
+    status, out = save("/api/p/ACME/settings/environment", {"base_version": v, "name": "dev1",
+                                                              "url": "https://dev1b.example.test",
+                                                              "exploration": "disposable"})
+    assert status == 200, out
+    env = svc.get_project("ACME").settings["environments"]["dev1"]
+    assert env == {"url": "https://dev1b.example.test", "exploration": "disposable",
+                   "apps": {"admin": {"url": "https://a.test"}}}  # the rest of the entry is kept
+    assert save("/api/p/ACME/settings/environment", {"base_version": v, "name": "x", "url": "https://x.test"})[0] == 409
+    v += 1
+    for bad in ({"name": "bad name", "url": "https://x.test"}, {"name": "x", "url": "x.test"},
+                {"name": "x", "url": "https://x.test", "exploration": "maybe"}):
+        status, out = save("/api/p/ACME/settings/environment", {"base_version": v, **bad})
+        assert status == 400, bad
+    assert save("/api/p/ACME/settings/environment", {"base_version": v, "name": "stage",
+                                                      "url": "https://stage.test"})[0] == 200
+    v += 1
+    assert save("/api/p/ACME/settings/environment/remove", {"base_version": v, "name": "stage"})[0] == 200
+    v += 1
+    assert "stage" not in svc.get_project("ACME").settings["environments"]
+    status, out = save("/api/p/ACME/settings/tracker", {"base_version": v, "base_url": "https://yt2.example.test",
+                                                         "project": "SHOP2", "email": "", "default_repo": ""})
+    assert status == 200, out
+    tr = svc.get_project("ACME").settings["tracker"]
+    assert tr["base_url"] == "https://yt2.example.test" and tr["project"] == "SHOP2" and tr["type"] == "youtrack"
+    v += 1
+    assert save("/api/p/ACME/settings/tracker", {"base_version": v, "base_url": "ftp://x"})[0] == 400
+    assert save("/api/p/ACME/settings/secret", {"alias": "youtrack", "value": "NEW-TOKEN"})[0] == 200
+    assert secrets.provider().get("youtrack") == "NEW-TOKEN"
+    assert save("/api/p/ACME/settings/secret", {"alias": "database-password", "value": "x"})[0] == 400
+    svc.add_credential("ACME", "shop-admin", "login")
+    assert save("/api/p/ACME/settings/secret", {"alias": "shop-admin", "field": "password", "value": "pw"})[0] == 200
+    assert secrets.provider().get("shop-admin.password") == "pw"
+    assert save("/api/p/ACME/settings/secret", {"alias": "shop-admin", "field": "nope", "value": "pw"})[0] == 400
+    assert save("/api/p/ACME/settings/secret/forget", {"alias": "shop-admin", "field": "password"})[0] == 200
+    assert secrets.provider().get("shop-admin.password") is None
+    assert save("/api/settings/machine", {"name": "browser_driver", "value": "cli"})[0] == 200
+    assert config.load()["browser_driver"] == "cli"
+    assert save("/api/settings/machine", {"name": "database_url", "value": "postgres://x"})[0] == 400

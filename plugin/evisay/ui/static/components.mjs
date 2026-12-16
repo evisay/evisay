@@ -3,7 +3,7 @@
 import {
   html, createContext, useContext, useEffect, useMemo, useRef, useState,
 } from "./vendor/htm-preact-standalone.mjs";
-import { get, subscribe, dataVersion, onStopped, fileUrl } from "./api.mjs";
+import { get, post, subscribe, dataVersion, onStopped, fileUrl } from "./api.mjs";
 
 export { html };
 
@@ -351,6 +351,55 @@ export function copyRunCommand(subject, environments) {
   return openDialog(RunCommandBody, { subject, environments: environments || [] });
 }
 
+// "Run manually…": the user runs approved tests by hand in the UI. Starting it is their approval of the execution;
+// only approved versions are pinned and the rest are listed as skipped. Opens the manual run page.
+function RunManuallyBody({ subject, environments, close }) {
+  const [env, setEnv] = useState(environments.length ? environments[0] : "");
+  const [title, setTitle] = useState("");
+  const submit = (e) => {
+    e.preventDefault();
+    if (env.trim()) close({ environment: env.trim(), title: title.trim() });
+  };
+  return html`<${Autofocus}><form onSubmit=${submit}>
+    <h3>Run manually</h3>
+    <p class="muted">You run ${subject} yourself and record each step here. Only approved versions run; starting it is
+      your approval of this execution.</p>
+    <label class="field">Environment
+      ${environments.length
+        ? html`<select aria-label="Environment" value=${env} onChange=${(e) => setEnv(e.target.value)}>
+            ${environments.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}</select>`
+        : html`<input aria-label="Environment" value=${env} placeholder="staging" onInput=${(e) => setEnv(e.target.value)} />`}
+    </label>
+    <label class="field">Title (optional) <input aria-label="Title" value=${title}
+      onInput=${(e) => setTitle(e.target.value)} /></label>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!env.trim()}>Start</button>
+    </div>
+  </form><//>`;
+}
+
+// keys: test, set or plan keys; subject: how the dialog names them ("3 tests", "set ACME-S1").
+export async function runManually(project, keys, subject, environments) {
+  const v = await openDialog(RunManuallyBody, { subject, environments: environments || [] });
+  if (!v) return;
+  const r = await post(`/api/p/${enc(project)}/executions`, { keys, ...v, title: v.title || undefined });
+  const skipped = r.skipped || [];
+  notify(`${r.execution.key} started${skipped.length ? `; skipped ${skipped.map((s) => `${s.test_key} (${s.reason})`)
+    .join(", ")}` : ""}`);
+  location.hash = `#/p/${enc(project)}/executions/${enc(r.execution.key)}/manual`;
+}
+
+// A file the browser downloads itself (an export).
+export function download(path) {
+  const a = document.createElement("a");
+  a.setAttribute("href", fileUrl(path));
+  a.setAttribute("download", "");
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 // ---- evidence: thumbnails, the strip under a question and its viewer (shared with the run page) ----
 
 export function kindOf(ev) {
@@ -508,7 +557,7 @@ function StoppedBanner() {
 
 const TABS = [
   ["tests", "Tests"], ["areas", "Areas"], ["knowledge", "Knowledge"], ["sets", "Sets"], ["plans", "Plans"], ["executions", "Executions"],
-  ["bugs", "Bugs"], ["sessions", "Sessions"], ["approvals", "Approvals"],
+  ["bugs", "Bugs"], ["sessions", "Sessions"], ["approvals", "Approvals"], ["settings", "Settings"],
 ];
 
 function TabCount({ id, summary }) {
@@ -582,6 +631,11 @@ export function Shell({ project, tab, children }) {
 export function Verdict({ last, project }) {
   if (!last || !last.verdict) return html`<span class="muted">○ not run</span>`;
   const cls = { pass: "ok", fail: "bad", blocked: "warn" }[last.verdict] || "muted";
+  // A trial of the draft (before approval) counts too, marked "trial" and linked to its run.
+  if (last.trial) {
+    return html`<span class=${cls}>● ${last.verdict}</span> <span class="muted">·</span> <a href=${`#/runs/${enc(last.run)}`}
+      target="_blank" rel="noopener" title="the trial run of the draft, before it was approved">trial</a>`;
+  }
   return html`<span class=${cls}>● ${last.verdict}</span>${last.execution && project
     ? html` <span class="muted">·</span> <a href=${`#/p/${enc(project)}/executions/${enc(last.execution)}`}>${last.execution}</a>`
     : null}`;

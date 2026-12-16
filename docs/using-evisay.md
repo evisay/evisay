@@ -201,6 +201,11 @@ one-time link.
 - **Browse and organise:** all projects, tests by area with search, sets and plans.
 - **Executions:** each execution's first pass against its final results, with screenshots, video, console and network
   evidence. Trial runs of drafts are grouped into trial rounds, named after the exploration's goal.
+- **Run manually:** on Tests (chosen tests), a set or a plan, "Run manually…" starts an execution you run yourself:
+  each test's steps with Passed / Failed… / Blocked… / Skipped, then "Finish test" with the verdict the steps propose.
+  Starting it is your approval of that execution; only approved versions run. Text only for now (no screenshots).
+- **Export:** an execution's "Export .md" lists each test's steps with expected, status and actual result; "Export .md"
+  on the Tests page writes the chosen tests as one file (the current version of each, no history).
 - **Decide:** approve drafts, confirm knowledge, answer questions. On Approvals, tick several items (or "Select all
   shown") to approve, confirm or accept them in one go; questions are answered one by one. An item that changed
   meanwhile is skipped and listed with its reason.
@@ -209,6 +214,9 @@ one-time link.
 - **Knowledge:** everything Evisay knows (search, type, status, area), each item with its sources, the tests that cite
   it and its revisions. Your edits are your decisions, saved as confirmed or approved (or as a draft); an approved
   test version never changes — an edit makes a new one.
+- **Settings:** the project's environments (address and exploration flag), tracker and test management, its secrets
+  (shown only as set or missing; replace or forget them, never read them), and this machine's own settings (browser
+  driver, your name and email, agent models). Changes go through the same checks as setup.
 - **Bugs:** drafts and filed bugs; each run shows its bug as the draft or as a link to the tracker issue.
 - **Areas:** a tree of areas with their tests, pages and knowledge; file tests into several areas at once, rename,
   move, merge or retire an area, set its exploration safety, accept the reviewer's area suggestions. A name is used

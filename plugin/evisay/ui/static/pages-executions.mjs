@@ -331,6 +331,9 @@ export function ExecutionDetailPage({ project, execKey }) {
                                                       environments: envs }))}>Rerun…</button>
       <button type="button" class="btn" disabled=${busy || !e.items.length}
         onClick=${guard(() => copyRunCommand(subject, envs))}>Copy run command</button>
+      ${e.status === "open" && !e.standalone ? html`<button type="button" class="btn primary"
+        onClick=${() => { location.hash = `#/p/${enc(project)}/executions/${enc(e.key)}/manual`; }}>Run manually</button>`
+        : null}
       <${ExportButton} kind="execution" id=${e.key} />
     </div>
     <div class="muted line">

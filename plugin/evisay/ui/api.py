@@ -1,8 +1,9 @@
 """The local UI's JSON API: routes mapped onto the UI queries and the service.
 
-Every write goes through `Service`, so every rule the CLI enforces holds here too. Nothing here runs tests, starts or
-finishes executions, or approves executions: the UI never runs anything. Authentication (session cookie, Host,
-Origin, X-Evisay) is the server's job and happens before any route here is reached.
+Every write goes through `Service`, so every rule the CLI enforces holds here too. The UI never starts an agent: the
+only runs it records are manual ones, by the logged-in user, who starts (and so approves) the execution themselves.
+Authentication (session cookie, Host, Origin, X-Evisay) is the server's job and happens before any route here is
+reached.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs
 
 from evisay import export_md
+from evisay.ui import settings as settings_page
 from evisay.errors import Invalid, NotApproved, NotFound, QAError
 from evisay.models import _plain
 from evisay.service.knowledge import UI_APPROVAL_NOTE  # noqa: F401
@@ -218,9 +220,10 @@ def _page_html_view(svc, evidence_id: str) -> File:
     return File(path, media, page_html=True)
 
 
-def _export(svc, kind: str, ref: str, version: int | None) -> File:
-    """A Markdown export as a download: one file, or a session as a zip. Secrets are masked before it leaves."""
-    files, _ = export_md.render_masked(svc, kind, ref, version)
+def _export(svc, kind: str, ref: str, version: int | None, keys: list[str] | None = None) -> File:
+    """A Markdown export as a download: one file, or a session as a zip. Secrets are masked before it leaves.
+    `keys` (tests-doc only) are the chosen tests; without them, all of the project's."""
+    files, _ = export_md.render_masked(svc, kind, ref, version, keys=keys)
     if len(files) == 1:
         [(name, text)] = files.items()
         return File(None, "text/markdown; charset=utf-8", body=text.encode("utf-8"), filename=name)
@@ -307,10 +310,12 @@ GET_ROUTES: list[tuple[str, Callable[..., Any]]] = [
         svc, p, _one(q, "status") or "open", _one(q, "area") or None, _one(q, "exploration") or None)),
     (rf"/api/anomalies/{KEY}", queries.following_alias("anomaly", queries.anomaly_detail)),
     (rf"/api/p/{KEY}/sessions", lambda svc, q, p: _sessions(svc, p, q)),
+    (rf"/api/p/{KEY}/settings", lambda svc, q, p: settings_page.show(svc, p)),
     (rf"/api/sessions/{KEY}", lambda svc, q, k: queries.session_page(svc, k)),
     (rf"/api/artifacts/{KEY}", lambda svc, q, k: queries.artifact_page(svc, k, _opt_int(q, "v"))),
     (rf"/api/sources/{ID}", lambda svc, q, i: queries.source_page(svc, i)),
-    (rf"/api/export/{KEY}/{KEY}", lambda svc, q, k, r: _export(svc, k, r, _opt_int(q, "v"))),
+    (rf"/api/export/{KEY}/{KEY}", lambda svc, q, k, r: _export(
+        svc, k, r, _opt_int(q, "v"), [x for x in (_one(q, "keys") or "").split(",") if x] or None)),
     (rf"/api/refs/preview/{KEY}/{ID}", lambda svc, q, k, i: {"preview": queries.ref_preview(
         svc, k, i, _opt_int(q, "v"), _opt_int(q, "step"))}),
     (rf"/api/refs/{KEY}/{ID}", lambda svc, q, k, i: queries.refs_of(svc, k, i)),
@@ -418,6 +423,64 @@ def _close_many(svc, b, p):
         else:
             done.append(key)
     return {"done": done, "skipped": skipped}
+
+
+# ---- manual execution: the user runs approved tests by hand. Only manual runs; the UI never starts an agent. ----
+
+MANUAL_STEP_STATUSES = ("passed", "assertion_failed", "blocked", "skipped")
+
+
+def _start_execution(svc, b, p):
+    """Start an execution from the UI. The user's click is their approval of it (the execution gate, via: ui)."""
+    keys = b.get("keys")
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, str) and k for k in keys):
+        raise Invalid("keys must be a non-empty list of test, set or plan keys")
+    out = svc.start_execution(p, keys, _text(b, "environment"), _text(b, "title", required=False))
+    svc.approve_gate(out["execution"].key, "execution", note=UI_APPROVAL_NOTE)
+    return {"execution": out["execution"].to_dict(), "skipped": out["skipped"]}
+
+
+def _manual_run(svc, b, e):
+    """Start (or resume) the user's manual run of one item. An execution started in the chat and not approved yet is
+    approved by this click (the page says so before it)."""
+    test = _text(b, "test")
+    ex = svc.get_execution(e)
+    item = next((i for i in ex.items if i.test_key == test), None)
+    if item is None:
+        raise Invalid(f"{test} is not an item of execution {ex.key}")
+    # The item's own runs (resolved through the execution, so scoped to its project): my running manual one resumes.
+    runs = [svc.get_run(r) for r in item.run_ids]
+    mine = [r for r in runs if r.status == "running" and r.method == "manual" and r.author == svc.actor.name]
+    if mine:
+        return {"run": max(mine, key=lambda r: r.created_at).to_dict()}
+    try:
+        approved = "execution" in svc.gate_status(ex.key)
+    except NotFound:
+        approved = False
+    if not approved:
+        svc.approve_gate(ex.key, "execution", note=UI_APPROVAL_NOTE)
+    return {"run": svc.start_run(test, item.version, ex.environment, method="manual", execution=ex.key).to_dict()}
+
+
+def _manual_only(svc, r):
+    if svc.get_run(r).method != "manual":
+        raise Invalid("the UI records only manual runs; this run is an agent's")
+
+
+def _manual_step(svc, b, r):
+    _manual_only(svc, r)
+    status = _text(b, "status")
+    if status not in MANUAL_STEP_STATUSES:
+        raise Invalid(f"status must be one of {list(MANUAL_STEP_STATUSES)}")
+    step = svc.record_step(r, _int(b, "step"), status, actual=_text(b, "actual", required=False) or "",
+                           reason=_text(b, "reason", required=False) or "")
+    return {"step": step.to_dict()}
+
+
+def _manual_finish(svc, b, r):
+    _manual_only(svc, r)
+    note = (_text(b, "note", required=False) or "").strip()
+    return {"run": svc.finish_run(r, note or "Run by hand in the web UI.", _text(b, "verdict")).to_dict()}
 
 
 def _mark(svc, b, t):
@@ -646,6 +709,17 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/p/{KEY}/approve-from-runs", _approve_from_runs),
     (rf"/api/p/{KEY}/approvals/decide", _decide_many),
     (rf"/api/p/{KEY}/sessions/close-many", _close_many),
+    (rf"/api/p/{KEY}/executions", _start_execution),
+    (rf"/api/executions/{KEY}/manual-runs", _manual_run),
+    (rf"/api/executions/{KEY}/finish", lambda svc, b, e: {"execution": svc.finish_execution(e).to_dict()}),
+    (rf"/api/runs/{ID}/steps", _manual_step),
+    (rf"/api/runs/{ID}/finish", _manual_finish),
+    (rf"/api/p/{KEY}/settings/environment", lambda svc, b, p: settings_page.save_environment(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/environment/remove", lambda svc, b, p: settings_page.remove_environment(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/tracker", lambda svc, b, p: settings_page.save_tracker(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/secret", lambda svc, b, p: settings_page.set_secret(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/secret/forget", lambda svc, b, p: settings_page.forget_secret(svc, b, p)),
+    (r"/api/settings/machine", lambda svc, b: settings_page.save_machine(svc, b)),
     (rf"/api/tests/{KEY}/mark", _mark),
     (rf"/api/p/{KEY}/sets", lambda svc, b, p: {"set": svc.create_set(
         p, _text(b, "name"), _text(b, "description", required=False) or "").to_dict()}),

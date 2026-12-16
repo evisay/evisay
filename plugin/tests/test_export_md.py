@@ -404,3 +404,58 @@ def test_session_export_of_a_hash_key_story_stays_inside_the_export_root(svc, pr
     for f in res.files:
         assert f.resolve().is_relative_to(root.resolve()) and "#" not in str(f.relative_to(root))
     assert "o/r#12" in (root / s.key / "index.md").read_text()
+
+
+def test_execution_export_lists_each_tests_steps_and_results(svc, world):
+    """An execution's export carries, per test, the final run's steps: action, expected, status and actual or reason,
+    with the run's verdict, method and who ran it."""
+    [(_, text)] = export_md.render(svc, "execution", world["execution"], now=NOW).items()
+    assert "## Results by test" in text
+    part = text.split("## Results by test", 1)[1]
+    assert f"### {world['test']} v1: Login works" in part
+    assert "- Verdict: fail" in part and "- Method: agent_browser" in part and "- Ran by: " in part
+    assert "| # | Action | Expected | Status | Actual / reason |" in part
+    assert "| 1 | Open the login page | The form shows | passed | form shown |" in part
+    assert "| 2 | Log in | Home is shown | assertion_failed | error page shown — login rejected |" in part
+    assert "- Observations: the error page has no message" in part
+
+
+def test_execution_export_names_tests_not_run_yet(svc, project):
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"environments": {"staging": "https://staging.app.local"}})
+    t = svc.draft_test("ACME", "Share", "", [Step("Share", "Shared")])
+    svc.approve_test(t.key, 1)
+    e = svc.start_execution("ACME", [t.key], "staging")["execution"].key
+    [(_, text)] = export_md.render(svc, "execution", e, now=NOW).items()
+    assert f"### {t.key} v1: Share" in text and "Not run yet." in text
+
+
+def test_tests_doc_is_one_file_with_the_current_version_only(svc, project):
+    """All or the chosen tests as one Markdown file: each with its version, status, preconditions and steps; the
+    version the other exports name (latest approved, else the latest draft); no history."""
+    a = svc.draft_test("ACME", "Share a note", "Logged in", [Step("Open a note", "It opens"), Step("Share", "Shared")])
+    svc.approve_test(a.key, 1)
+    svc.revise_test(a.key, 1, title="Share a note with a team")  # a v2 draft: not exported
+    b = svc.draft_test("ACME", "Delete a note", "", [Step("Delete", "Gone")])  # never approved: its draft
+    c = svc.draft_test("ACME", "Not chosen", "", [Step("x", "y")])
+    files = export_md.render(svc, "tests-doc", "ACME", keys=[b.key, a.key], now=NOW)
+    [(name, text)] = files.items()
+    assert name == "ACME-tests.md"
+    assert text.index(f"## {a.key}") < text.index(f"## {b.key}")  # the list's order, not the click order
+    assert f"## {a.key}: Share a note" in text and "v1 · approved" in text and "with a team" not in text
+    assert f"## {b.key}: Delete a note" in text and "v1 · draft" in text
+    assert "**Preconditions:** Logged in" in text
+    assert "| 1 | Open a note | It opens |" in text and "| 2 | Share | Shared |" in text
+    assert c.key not in text and "2 tests" in text
+    [(_, everything)] = export_md.render(svc, "tests-doc", "ACME", now=NOW).items()
+    assert c.key in everything and "3 tests" in everything
+
+
+def test_ui_tests_doc_download(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    a = svc.draft_test("ACME", "Share a note", "", [Step("Share", "Shared")])
+    resp, payload = get(port, f"/api/export/tests-doc/ACME?keys={a.key}", cookie)
+    assert resp.status == 200 and "attachment" in resp.getheader("Content-Disposition")
+    assert f"## {a.key}: Share a note" in payload.decode()
+    assert get(port, "/api/export/tests-doc/ACME?keys=ACME-T99", cookie)[0].status == 404

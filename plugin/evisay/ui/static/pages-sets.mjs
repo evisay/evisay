@@ -3,7 +3,7 @@ import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import {
   html, enc, plural, useFetch, useProject, useGuard, useAliasRedirect, Loading, notify, confirmDialog, nameDialog, openDialog,
-  copyRunCommand, SearchBox, matches,
+  copyRunCommand, SearchBox, matches, runManually,
 } from "./components.mjs";
 import { TestList, COLUMNS, bulk, pickCollection, addTestsDialog } from "./testlist.mjs";
 
@@ -135,12 +135,14 @@ export function SetDetailPage({ project, setKey }) {
         Add to plan ▾</button>
       <button type="button" class="btn" disabled=${busy || !s.test_keys.length || s.archived}
         onClick=${guard(() => copyRunCommand(`set ${setKey}`, environments))}>Copy run command</button>
+      <button type="button" class="btn" disabled=${busy}
+        onClick=${guard(() => runManually(project, [setKey], `set ${setKey}`, environments))}>Run manually…</button>
       <button type="button" class="btn danger" disabled=${busy || s.archived} onClick=${archive}>Archive</button>
     </div>
     ${s.archived ? html`<p class="muted">This set is archived.</p>` : null}
     <${TestList} project=${project} fetchParams=${{ group: "set", group_key: setKey }}
       columns=${[COLUMNS.key, COLUMNS.title, COLUMNS.areas, COLUMNS.marks]} filters=${["status", "marks"]}
-      actions=${[bulk.removeFromSet(setKey), bulk.copyRunCommand]}
+      actions=${[bulk.removeFromSet(setKey), bulk.copyRunCommand, bulk.runManually, bulk.exportMd]}
       emptyText=${s.test_keys.length ? "No test of this set matches." : "No tests in this set yet: Add tests…"} />
   </div>`;
 }
