@@ -231,3 +231,5 @@ fieldset.readonly{border:0;margin:0;padding:0;min-width:0}
 @media (max-width:800px){.pair{grid-template-columns:1fr}}
 .mark-badge{border-left:3px solid var(--warn);padding-left:8px}
 .banner.switched code{color:inherit}
+.settings section{margin:18px 0 26px}
+.tbl.kv th{text-align:left;width:220px;color:var(--muted);font-weight:500}

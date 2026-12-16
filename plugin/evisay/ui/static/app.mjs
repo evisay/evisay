@@ -10,6 +10,7 @@ import { PlansPage, PlanDetailPage } from "./pages-plans.mjs";
 import { ExecutionsPage, ExecutionDetailPage, TrialRoundPage } from "./pages-executions.mjs";
 import { ApprovalsPage } from "./pages-approvals.mjs";
 import { ManualRunPage } from "./pages-manual.mjs";
+import { SettingsPage } from "./pages-settings.mjs";
 import { KnowledgePage, MarkPage } from "./pages-knowledge.mjs";
 import { BugsPage } from "./pages-bugs.mjs";
 import { AnomalyPage } from "./pages-anomalies.mjs";
@@ -59,6 +60,8 @@ const ROUTES = [
    (p, e) => html`<${Shell} project=${p} tab="executions"><${ManualRunPage} key=${e} project=${p} execKey=${e} /><//>`],
   [new RegExp(`^/p/${KEY}/executions/${KEY}$`),
    (p, e) => html`<${Shell} project=${p} tab="executions"><${ExecutionDetailPage} key=${e} project=${p} execKey=${e} /><//>`],
+  [new RegExp(`^/p/${KEY}/settings$`),
+   (p) => html`<${Shell} project=${p} tab="settings"><${SettingsPage} key=${p} project=${p} /><//>`],
   [new RegExp(`^/p/${KEY}/bugs$`), (p) => html`<${Shell} project=${p} tab="bugs"><${BugsPage} key=${p} project=${p} /><//>`],
   [new RegExp(`^/p/${KEY}/bugs/${KEY}$`),
    (p, b) => html`<${Shell} project=${p} tab="bugs"><${BugsPage} key=${b} project=${p} bugKey=${b} /><//>`],

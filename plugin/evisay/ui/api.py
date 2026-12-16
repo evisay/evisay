@@ -16,6 +16,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs
 
 from evisay import export_md
+from evisay.ui import settings as settings_page
 from evisay.errors import Invalid, NotApproved, NotFound, QAError
 from evisay.models import _plain
 from evisay.service.knowledge import UI_APPROVAL_NOTE  # noqa: F401
@@ -309,6 +310,7 @@ GET_ROUTES: list[tuple[str, Callable[..., Any]]] = [
         svc, p, _one(q, "status") or "open", _one(q, "area") or None, _one(q, "exploration") or None)),
     (rf"/api/anomalies/{KEY}", queries.following_alias("anomaly", queries.anomaly_detail)),
     (rf"/api/p/{KEY}/sessions", lambda svc, q, p: _sessions(svc, p, q)),
+    (rf"/api/p/{KEY}/settings", lambda svc, q, p: settings_page.show(svc, p)),
     (rf"/api/sessions/{KEY}", lambda svc, q, k: queries.session_page(svc, k)),
     (rf"/api/artifacts/{KEY}", lambda svc, q, k: queries.artifact_page(svc, k, _opt_int(q, "v"))),
     (rf"/api/sources/{ID}", lambda svc, q, i: queries.source_page(svc, i)),
@@ -712,6 +714,12 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/executions/{KEY}/finish", lambda svc, b, e: {"execution": svc.finish_execution(e).to_dict()}),
     (rf"/api/runs/{ID}/steps", _manual_step),
     (rf"/api/runs/{ID}/finish", _manual_finish),
+    (rf"/api/p/{KEY}/settings/environment", lambda svc, b, p: settings_page.save_environment(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/environment/remove", lambda svc, b, p: settings_page.remove_environment(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/tracker", lambda svc, b, p: settings_page.save_tracker(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/secret", lambda svc, b, p: settings_page.set_secret(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/secret/forget", lambda svc, b, p: settings_page.forget_secret(svc, b, p)),
+    (r"/api/settings/machine", lambda svc, b: settings_page.save_machine(svc, b)),
     (rf"/api/tests/{KEY}/mark", _mark),
     (rf"/api/p/{KEY}/sets", lambda svc, b, p: {"set": svc.create_set(
         p, _text(b, "name"), _text(b, "description", required=False) or "").to_dict()}),
