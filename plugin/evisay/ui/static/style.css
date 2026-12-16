@@ -237,3 +237,6 @@ fieldset.readonly{border:0;margin:0;padding:0;min-width:0}
 .card.env .headline{display:flex;gap:12px;align-items:baseline}
 .card.env h3{margin:0}.card.env h4{margin:10px 0 4px}
 fieldset.field{border:0;padding:0;display:flex;gap:12px;flex-wrap:wrap}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.card.login{margin:10px 0 16px;padding:12px 14px}.card.login h3{margin:0}
+.tbl.grid td{white-space:nowrap}

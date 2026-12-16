@@ -107,6 +107,23 @@ def test_session_show_needs_credentials(run_cli, svc, agent_run, monkeypatch, ca
     assert run_cli("session", "show", session_key)["needs_credentials"] == []
 
 
+def test_missing_credentials_looks_at_the_runs_environment(svc, agent_run):
+    """A login a run on qa missed is set when qa has its own values, or shared ones; values for another environment
+    do not count."""
+    test_key, session_key, ar_id = agent_run
+    svc.add_credential("ACME", "tok", "api_token")
+    run = svc.start_run(test_key, 1, "qa", agent_run_id=ar_id)
+    start_video(svc, run.id)
+    svc.record_step(run.id, 1, "missing_prerequisite", credential_alias="tok")
+    secrets.provider().set("tok@staging.token", "staging-token")
+    assert svc.missing_credentials(session_key) == ["tok"]
+    secrets.provider().set("tok@qa.token", "qa-token")
+    assert svc.missing_credentials(session_key) == []
+    secrets.provider().delete("tok@qa.token")
+    secrets.provider().set("tok.token", "shared-token")
+    assert svc.missing_credentials(session_key) == []
+
+
 def test_missing_credentials_uses_registered_fields(svc, agent_run):
     test_key, session_key, ar_id = agent_run
     svc.add_credential("ACME", "tok", "api_token")

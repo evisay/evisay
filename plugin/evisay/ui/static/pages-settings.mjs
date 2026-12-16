@@ -98,19 +98,30 @@ export function SettingsPage({ project }) {
     await post(`/api/p/${enc(project)}/settings/tracker`, { ...base, ...v });
     notify("Tracker saved");
   });
-  const replace = (s, f) => guard(async () => {
-    const value = await openDialog(SecretBody, { title: `${s.alias}${f.field ? ` · ${f.field}` : ""}` });
+  // env: null for the value used on every environment, else that environment's own value.
+  const where = (s, f, env) => [s.alias, f.field, env ? `on ${env}` : (f.field ? "for all environments" : "")]
+    .filter(Boolean).join(" · ");
+  const target = (s, f, env) => ({ alias: s.alias, ...(f.field ? { field: f.field } : {}), ...(env ? { env } : {}) });
+  const replace = (s, f, env) => guard(async () => {
+    const value = await openDialog(SecretBody, { title: where(s, f, env) });
     if (!value) return;
-    await post(`/api/p/${enc(project)}/settings/secret`, { alias: s.alias, ...(f.field ? { field: f.field } : {}), value });
+    await post(`/api/p/${enc(project)}/settings/secret`, { ...target(s, f, env), value });
     notify("Saved");
   });
-  const forget = (s, f) => guard(async () => {
-    const ok = await confirmDialog({ title: `Forget ${s.alias}${f.field ? ` · ${f.field}` : ""}`, okLabel: "Forget",
+  const forget = (s, f, env) => guard(async () => {
+    const ok = await confirmDialog({ title: `Forget ${where(s, f, env)}`, okLabel: "Forget",
       danger: true, message: "It is deleted from this machine; anything that needs it asks for it again." });
     if (!ok) return;
-    await post(`/api/p/${enc(project)}/settings/secret/forget`, { alias: s.alias, ...(f.field ? { field: f.field } : {}) });
+    await post(`/api/p/${enc(project)}/settings/secret/forget`, target(s, f, env));
     notify("Forgotten");
   });
+  // Set / Change and Forget for one value; the hidden words name it for screen readers (and for the page tests).
+  const cellButtons = (s, f, env) => {
+    const named = html`<span class="sr-only"> ${f.field || "token"} ${env ? `on ${env}` : "for all environments"}</span>`;
+    return html`<button type="button" class="btn small" disabled=${busy} onClick=${replace(s, f, env)}>${
+        f.set ? "Change…" : "Set…"}${named}</button>
+      ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f, env)}>Forget…${named}</button>` : null}`;
+  };
   const setMachine = (name, value) => guard(async () => {
     await post(`/api/settings/machine`, { name, value });
     notify(`${MACHINE_LABELS[name] || name} saved`);
@@ -218,16 +229,24 @@ export function SettingsPage({ project }) {
       <p class="muted">Logins and tokens. Their values are stored on this machine only and never shown: set, replace or
         forget them here.</p>
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${addLogin}>Add login…</button></div>
-      ${d.secrets.length ? html`<table class="tbl">
-        <thead><tr><th>Secret</th><th>Field</th><th>State</th><th></th></tr></thead>
-        <tbody>${d.secrets.flatMap((s) => s.fields.map((f, i) => html`<tr key=${s.alias + (f.field || "")}>
-          <td>${i === 0 ? html`<b>${s.alias}</b> <span class="muted small">${s.label}</span>` : null}</td>
-          <td>${f.field || "token"}</td>
-          <td>${f.set ? "•••••••• set" : html`<span class="warn">missing</span>`}</td>
-          <td class="buttons"><button type="button" class="btn small" disabled=${busy}
-              onClick=${replace(s, f)}>${f.set ? "Replace" : "Set"} ${f.field || "token"}…</button>
-            ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f)}>Forget…</button>` : null}</td>
-        </tr>`))}</tbody></table>` : html`<p class="muted">No secrets for this project.</p>`}
+      ${d.secrets.filter((s) => s.kind === "tracker").map((s) => html`<table class="tbl kv" key=${s.alias}><tbody>
+        <tr><th>${s.label}</th><td>${s.fields[0].set ? "•••••••• set" : html`<span class="warn">missing</span>`}
+          ${cellButtons(s, s.fields[0], null)}</td></tr></tbody></table>`)}
+      ${d.secrets.filter((s) => s.kind === "credential").map((s) => html`<div class="card login" key=${s.alias}>
+        <div class="headline"><h3>${s.alias}</h3><span class="muted">${s.label}</span></div>
+        <table class="tbl grid">
+          <thead><tr><th></th><th>All environments</th>${d.environments.map((e) => html`<th key=${e.name}>${e.name} only</th>`)}</tr></thead>
+          <tbody>${s.fields.map((f) => html`<tr key=${f.field}><th>${f.field}</th>
+            <td>${f.set ? "••••••" : html`<span class="warn">missing</span>`} ${cellButtons(s, f, null)}</td>
+            ${d.environments.map((e) => {
+              const own = (s.envs[e.name] || {})[f.field];
+              return html`<td key=${e.name}>${own ? "••••••" : html`<span class="muted">${f.set ? "uses all" : "missing"}</span>`}
+                ${cellButtons(s, { field: f.field, set: own }, e.name)}</td>`;
+            })}</tr>`)}</tbody></table>
+        <p class="muted small">A run on an environment uses its own value when it has one, else the one for all
+          environments.</p>
+      </div>`)}
+      ${!d.secrets.length ? html`<p class="muted">No secrets for this project.</p>` : null}
     </section>
 
     <section><h2>Test management</h2>

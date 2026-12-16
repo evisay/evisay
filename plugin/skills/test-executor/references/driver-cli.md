@@ -28,7 +28,9 @@ Docker, or a browser or desktop app over CDP. Another app of the test gets its o
 `playwright-cli -s=$S goto <url>`. If a login page appears and the test needs an account, log in with the
 credential the user stored (`evisay credential list` shows the aliases and their fields): for each field,
 `evisay secret fill <alias> --field username|password --target <ref> --session $S` (`<ref>` is the field's
-element ref from the latest snapshot). Evisay types the value itself and prints nothing; never type a
+element ref from the latest snapshot). The session knows the environment it was opened on (`evisay browser
+open --env`), so a login with its own values for that environment fills those, else the values for all
+environments. Evisay types the value itself and prints nothing; never type a
 secret with `fill` or `type`, and never print one. Only credentials registered with `evisay credential add`
 can be filled; any other stored secret is refused. A credential that is not stored on this machine is a
 `missing_prerequisite` step (see the skill).

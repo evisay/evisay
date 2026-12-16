@@ -40,6 +40,56 @@ def _run(capsys, *argv):
     return code, cap.out, cap.err
 
 
+def test_fill_takes_the_environments_value_else_the_shared_one(fake_cli, capsys):
+    """A login can have its own values per environment (`alias@env.field`); with --env the environment's value is used,
+    without one for that environment the shared value (`alias.field`), as before."""
+    secrets.provider().set("paypal-test-account.password", "shared-pw")
+    secrets.provider().set("paypal-test-account@dev1.password", "dev1-pw")
+    code, _, _ = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password", "--target", "e1",
+                      "--session", "s1", "--env", "dev1")
+    assert code == 0 and fake_cli.read_text().split("\n")[4] == "dev1-pw"
+    fake_cli.unlink()
+    code, _, _ = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password", "--target", "e1",
+                      "--session", "s1", "--env", "staging")
+    assert code == 0 and fake_cli.read_text().split("\n")[4] == "shared-pw"
+    fake_cli.unlink()
+    code, _, _ = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password", "--target", "e1",
+                      "--session", "s1")
+    assert code == 0 and fake_cli.read_text().split("\n")[4] == "shared-pw"  # no --env: the shared value
+
+
+def test_fill_into_a_session_takes_the_environment_it_was_opened_on(fake_cli, capsys):
+    from evisay import browser_sessions
+    secrets.provider().set("paypal-test-account.password", "shared-pw")
+    secrets.provider().set("paypal-test-account@dev1.password", "dev1-pw")
+    browser_sessions._remember("s1", {"mode": "open", "app": "web", "machine": "local"})
+    browser_sessions.remember_env("s1", "dev1")
+    code, _, _ = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password", "--target", "e1",
+                      "--session", "s1")
+    assert code == 0 and fake_cli.read_text().split("\n")[4] == "dev1-pw"
+
+
+def test_missing_value_names_the_environments_that_have_one(fake_cli, capsys):
+    secrets.provider().set("paypal-test-account@dev1.password", "dev1-pw")
+    code, out, _ = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password", "--target", "e1",
+                        "--session", "s1", "--env", "staging")
+    err = json.loads(out)["error"]
+    assert code == 1 and err["code"] == "missing_credential"
+    assert "for staging" in err["message"] and "set for dev1" in err["message"]
+    code, out, _ = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password", "--target", "e1",
+                        "--session", "s1")
+    assert "pass --env" in json.loads(out)["error"]["message"]
+
+
+def test_secret_name_and_code_follow_the_environment(capsys, monkeypatch):
+    from evisay import mcp_secrets
+    secrets.provider().set("paypal-test-account@dev1.username", "dev1-user")
+    code, out, _ = _run(capsys, "secret", "name", "paypal-test-account", "--field", "username", "--env", "dev1")
+    assert code == 0 and json.loads(out)["name"] == mcp_secrets.name_of("paypal-test-account", "username", "dev1")
+    assert json.loads(out)["name"] == "EVISAY_SECRET_PAYPAL_TEST_ACCOUNT_AT_DEV1_USERNAME"
+    assert "EVISAY_SECRET_PAYPAL_TEST_ACCOUNT_AT_DEV1_USERNAME" in mcp_secrets.write()["names"]
+
+
 def test_fill_calls_playwright_with_value_never_prints_it(fake_cli, capsys):
     secrets.provider().set("paypal-test-account.password", VALUE)
     code, out, err = _run(capsys, "secret", "fill", "paypal-test-account", "--field", "password",
@@ -231,7 +281,7 @@ def test_fill_windows_bypasses_cmd_shim(tmp_path, monkeypatch):
     monkeypatch.setattr(procs, "IS_WINDOWS", True)
     monkeypatch.setenv("PATH", str(d))
     value = '%PATH% & echo ^"x'
-    monkeypatch.setattr(secret_inject, "value_for", lambda alias, field: value)
+    monkeypatch.setattr(secret_inject, "value_for", lambda alias, field, env=None: value)
     seen = []
     monkeypatch.setattr(sp, "run", lambda argv, **k: seen.append(argv) or sp.CompletedProcess(argv, 0, b"", b""))
     secret_inject.fill("acme", "password", "e5", "s1", ["password"])
@@ -248,7 +298,7 @@ def test_fill_windows_unresolvable_cli_refused(tmp_path, monkeypatch):
 
     monkeypatch.setattr(procs, "IS_WINDOWS", True)
     monkeypatch.setenv("PATH", str(_shim_dir(tmp_path, text="@ECHO off\r\nunknown layout %*\r\n")))
-    monkeypatch.setattr(secret_inject, "value_for", lambda alias, field: "x")
+    monkeypatch.setattr(secret_inject, "value_for", lambda alias, field, env=None: "x")
     with pytest.raises(Invalid) as exc:
         secret_inject.fill("acme", "password", "e5", "s1", ["password"])
     assert "cannot call safely on Windows" in exc.value.message

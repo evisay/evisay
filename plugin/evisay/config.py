@@ -224,7 +224,8 @@ def set_value(dotted: str, value: str | None) -> dict:
 
 
 def _env_name(alias: str) -> str:
-    return "EVISAY_SECRET_" + re.sub(r"[^A-Za-z0-9]", "_", alias).upper()
+    """EVISAY_SECRET_<ALIAS>: a value for one environment (`login@env.field`) reads `…_AT_<ENV>_…`."""
+    return "EVISAY_SECRET_" + re.sub(r"[^A-Za-z0-9]", "_", alias.replace("@", "_at_")).upper()
 
 
 def secret(alias: str) -> str | None:
@@ -265,8 +266,10 @@ def delete_secret(alias: str) -> None:
 
 
 def set_secret(alias: str, value: str) -> None:
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", alias):
-        raise Invalid("secret alias may contain letters, digits, '.', '_' and '-'")
+    # a value for one environment is `login@env.field`: one '@' between the login and the environment
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(@[A-Za-z0-9_-]{1,40}\.[A-Za-z0-9_.-]{1,64})?", alias):
+        raise Invalid("secret alias may contain letters, digits, '.', '_' and '-' (and login@env.field for one "
+                      "environment)")
     data = _read_yaml(paths.secrets_file())
     data[alias] = value
     _write_secrets(data)

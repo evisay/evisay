@@ -23,6 +23,12 @@ def open_(args):
 
         raise NotFound(f"machine {name} (set for {args.env}/{app}) is not in your machines; see evisay machine list")
     info = svc.environment_info(key, args.env, app)
+    out = _open(args, settings, app, name, machine, info)
+    browser_sessions.remember_env(args.session, args.env)  # a login filled into it takes this environment's values
+    return out
+
+
+def _open(args, settings, app, name, machine, info):
     if apps.apps_of(settings)[app]["kind"] == "desktop":
         driver = apps.effective_driver(config.load(), settings, app)
         if driver == "flaui":

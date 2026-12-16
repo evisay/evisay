@@ -1547,6 +1547,33 @@ def test_settings_apps_addresses_and_rules(ui, svc, project):
     assert _settings_post(port, cookie, "app/remove", {"base_version": v, "name": "web"})[0] == 400  # the default
 
 
+def test_settings_login_values_per_environment(ui, svc, project):
+    """Each login shows its shared values and each environment's own, as set or missing; a value is set or forgotten
+    for one environment, and only for an environment the project has."""
+    from evisay import secrets
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"environments": {"dev1": "https://dev1.test",
+                                                                              "staging": "https://staging.test"}})
+    svc.add_credential("ACME", "shop-admin", "login")
+    secrets.provider().set("shop-admin.username", "shared-user")
+    status, out = _settings_post(port, cookie, "secret", {"alias": "shop-admin", "field": "password", "env": "dev1",
+                                                          "value": "dev1-pw"})
+    assert status == 200 and out["alias"] == "shop-admin@dev1.password", out
+    assert secrets.provider().get("shop-admin@dev1.password") == "dev1-pw"
+    assert _settings_post(port, cookie, "secret", {"alias": "shop-admin", "field": "password", "env": "nowhere",
+                                                   "value": "x"})[0] in (400, 404)
+    resp, payload = get(port, "/api/p/ACME/settings", cookie)
+    assert b"dev1-pw" not in payload and b"shared-user" not in payload
+    cred = next(x for x in js(payload)["secrets"] if x["alias"] == "shop-admin")
+    assert cred["envs"] == {"dev1": {"username": False, "password": True}, "staging": {"username": False, "password": False}}
+    assert cred["fields"] == [{"field": "username", "set": True}, {"field": "password", "set": False}]
+    assert _settings_post(port, cookie, "secret/forget", {"alias": "shop-admin", "field": "password",
+                                                          "env": "dev1"})[0] == 200
+    assert secrets.provider().get("shop-admin@dev1.password") is None
+
+
 def test_settings_add_and_remove_a_login(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)

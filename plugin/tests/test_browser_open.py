@@ -31,6 +31,14 @@ def test_local_default_app_is_plain_open(run_cli, pw):
     assert (out["mode"], out["machine"], out["app"]) == ("open", "local", "web")
 
 
+def test_open_remembers_the_environment_for_logins(run_cli, pw):
+    """A session remembers the environment it was opened on: a login filled into it takes that environment's values."""
+    from evisay import browser_sessions
+    run_cli("browser", "open", "--session", "evisay-1", "--env", "dev1")
+    assert browser_sessions.env_of("evisay-1") == "dev1"
+    assert browser_sessions.env_of("nope") is None and browser_sessions.env_of(None) is None
+
+
 def test_headed(run_cli, pw):
     run_cli("browser", "open", "--session", "evisay-1", "--env", "dev1", "--headed")
     assert pw() == [["-s=evisay-1", "open", "https://dev1.acme.test", "--headed"]]

@@ -214,6 +214,9 @@ one-time link.
 - **Knowledge:** everything Evisay knows (search, type, status, area), each item with its sources, the tests that cite
   it and its revisions. Your edits are your decisions, saved as confirmed or approved (or as a draft); an approved
   test version never changes — an edit makes a new one.
+- **Logins per environment:** a login (say `shop-admin`) can have its own user name and password on each environment,
+  next to the values for all environments. A run takes the values of the environment it runs on, else the shared
+  ones; tests keep naming only the login. Set them in Settings, or `evisay secret set shop-admin@dev1.password`.
 - **Settings:** the project's environments (address and exploration flag), tracker and test management, its secrets
   (shown only as set or missing; replace or forget them, never read them), and this machine's own settings (browser
   driver, your name and email, agent models). Changes go through the same checks as setup.

@@ -66,6 +66,19 @@ def _remember(session: str, record: dict | None) -> None:
         _write(data)
 
 
+def remember_env(session: str, env: str) -> None:
+    """Note which environment a session was opened on, so a login filled into it takes that environment's values."""
+    with _locked():
+        data = _read()
+        if session in data:
+            data[session] = {**data[session], "env": env}
+            _write(data)
+
+
+def env_of(session: str | None) -> str | None:
+    return (_read().get(session) or {}).get("env") if session else None
+
+
 def _refuse_if_open(session: str) -> None:
     if session in _read():
         raise Invalid(f"session {session} is already open; evisay browser close --session {session} first",

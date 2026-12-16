@@ -97,9 +97,13 @@ def show(svc, project: str) -> dict:
     if tracker["type"]:
         rows.append({"alias": tracker["type"], "kind": "tracker", "label": f"{tracker['type']} token",
                      "fields": [{"field": None, "set": tracker["token"] == "set"}]})
+    env_names = sorted((settings.get("environments") or {}))
+    prov = secrets.provider()
     for c in svc.list_credentials(project):
         rows.append({"alias": c.alias, "kind": "credential", "label": c.description or c.type, "type": c.type,
-                     "fields": [{"field": f, "set": bool(c.set_here.get(f))} for f in c.fields]})
+                     "fields": [{"field": f, "set": bool(c.set_here.get(f))} for f in c.fields],
+                     # each environment's own values (used before the shared ones on that environment)
+                     "envs": {e: {f: prov.get(f"{c.alias}@{e}.{f}") is not None for f in c.fields} for e in env_names}})
     tm = {k: v for k, v in (settings.get("test_management") or {}).items() if "token" not in k and "secret" not in k}
     tm_choices = {"tools": list(integrations.tools(tm_settings.CATEGORY)),
                   "servers": {t: tm_settings._server_ids(t) for t in integrations.tools(tm_settings.CATEGORY)},
@@ -208,7 +212,7 @@ def save_tracker(svc, b: dict, project: str) -> dict:
 
 def _secret_alias(svc, b: dict, project: str) -> str:
     """The stored alias this write may touch: the project's tracker token, or one field of a registered credential."""
-    alias, field = _str(b, "alias"), _str(b, "field") or None
+    alias, field, env = _str(b, "alias"), _str(b, "field") or None, _str(b, "env") or None
     kind = ((svc.get_project(project).settings or {}).get("tracker") or {}).get("type")
     if field is None:
         if kind and alias == kind:
@@ -219,6 +223,10 @@ def _secret_alias(svc, b: dict, project: str) -> str:
         raise Invalid(f"'{alias}' is not a credential registered in {project}")
     if field not in cred.fields:
         raise Invalid(f"credential '{alias}' has no field '{field}' (fields: {', '.join(cred.fields)})")
+    if env is not None:
+        if env not in ((svc.get_project(project).settings or {}).get("environments") or {}):
+            raise NotFound(f"{project} has no environment '{env}'")
+        return f"{alias}@{env}.{field}"
     return f"{alias}.{field}"
 
 
