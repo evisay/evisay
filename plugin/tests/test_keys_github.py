@@ -94,9 +94,9 @@ def test_mcp_issue_key():
     assert github_mcp_issue_key({"owner": "o", "repo": "r", "issue_number": 0}) is None
 
 
-def test_cli_stubs_until_gh_is_read():
-    assert K.cli_key("gh issue close 5 -R o/r") is None
-    assert K.cli_keys("gh issue close 5 -R o/r") == ([], True)
+def test_cli_keys_read_gh():  # the gh reader itself: test_gh_issue_rules.py
+    assert K.cli_key("gh issue close 5 -R o/r") == "o/r#5"
+    assert K.cli_keys("gh issue close 5 -R o/r") == (["o/r#5"], True)
 
 
 def test_format_attributes_and_slug():

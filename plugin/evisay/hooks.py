@@ -287,6 +287,32 @@ def _rule_applies(rule: dict, names: list[str], tool: str, command: str, ttype: 
 
 def _cli_key(command: str, svc: Any) -> str | None:
     """The story key a vendor-CLI command names, read with the active tracker's key format."""
+    try:
+        return _active_format().cli_key(command, _cli_context(svc))
+    except Exception:  # noqa: BLE001
+        found = _SHIM.find(command)
+        return found[0].key if found else None
+
+
+def _cli_keys(command: str, svc: Any) -> tuple[list[str], bool]:
+    """(the story keys a vendor-CLI command writes to, whether the command could be read), with the active tracker's
+    key format: its `cli_keys` when it has one (several keys per command), else its single `cli_key`. A `cli_keys`
+    that fails is a command that could not be read."""
+    fmt = _active_format()
+    if callable(getattr(fmt, "cli_keys", None)):
+        try:
+            keys, readable = fmt.cli_keys(command, _cli_context(svc))
+            return [str(k) for k in keys], bool(readable)
+        except Exception:  # noqa: BLE001
+            return [], False
+    key = _cli_key(command, svc)
+    return ([key] if key else []), True
+
+
+def _cli_context(svc: Any):
+    """The key context of a vendor-CLI command: the active project's default repository and tracker URL."""
+    from evisay.trackers.keys import KeyContext
+
     default_repo = base_url = None
     try:
         from evisay import config
@@ -301,13 +327,7 @@ def _cli_key(command: str, svc: Any) -> str | None:
             default_repo, base_url = tracker.get("default_repo"), tracker.get("base_url")
     except Exception:  # noqa: BLE001
         default_repo = base_url = None
-    try:
-        from evisay.trackers.keys import KeyContext
-
-        return _active_format().cli_key(command, KeyContext(default_repo=default_repo, base_url=base_url))
-    except Exception:  # noqa: BLE001
-        found = _SHIM.find(command)
-        return found[0].key if found else None
+    return KeyContext(default_repo=default_repo, base_url=base_url)
 
 
 def issue_key(payload: dict) -> str | None:
@@ -813,35 +833,43 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
     for rule, via in applicable:
         if rule.get("predicate") != "gate_present":
             return deny(f"policy names unknown predicate '{rule.get('predicate')}'")
-        key = tool_key if via == "tools" else _cli_key(command, svc)
-        if profile != "main":
-            key = key or (context or {}).get("item")
+        if via == "tools":
+            keys, readable = ([tool_key] if tool_key else []), True
+        else:  # a bash rule checks the gate of every issue the command writes to
+            keys, readable = _cli_keys(command, svc)
+        if not readable:
+            keys = []
+        if profile != "main" and not keys:
+            item = (context or {}).get("item")
+            keys = [item] if item else []
         gate = str(rule.get("gate"))
-        message = str(rule.get("message") or f"gate {gate} required").replace("{key}", key or "<STORY-KEY>")
-        if not key and profile == "main":
+        template = str(rule.get("message") or f"gate {gate} required")
+        if not keys and profile == "main":
             if via == "bash" and rule.get("need_key"):
                 return deny(NEED_KEY_MSG)
             continue  # not a write to a story Evisay knows about
-        if not key:
-            return deny(message + " (no story key found in the tool input)")
-        try:
-            gates = svc.gate_status(key, project, kind="story")
-        except Exception as exc:
-            reason = str(getattr(exc, "message", None) or exc)
-            if profile == "main" and getattr(exc, "code", None) == "invalid" and "several projects" in reason:
-                gates = _gates_in_active_project(svc, key)
-                if gates is None:
-                    names = reason.split("several projects: ", 1)[-1].split(";", 1)[0]
-                    return deny(f"{key} has QA sessions in several projects ({names}); set the active project "
-                                "(evisay project use KEY) so the gate can be checked")
-            elif getattr(exc, "code", None) == "not_found":
-                if profile == "main":
-                    continue  # no QA session for this issue: unrelated tracker work is not gated
-                return deny(message + f" (no QA session for {key})")
-            else:
-                return deny(SETUP_MSG.format(reason=reason))
-        if gate not in gates:
-            return deny(message)
+        if not keys:
+            return deny(template.replace("{key}", "<STORY-KEY>") + " (no story key found in the tool input)")
+        for key in keys:
+            message = template.replace("{key}", key)
+            try:
+                gates = svc.gate_status(key, project, kind="story")
+            except Exception as exc:
+                reason = str(getattr(exc, "message", None) or exc)
+                if profile == "main" and getattr(exc, "code", None) == "invalid" and "several projects" in reason:
+                    gates = _gates_in_active_project(svc, key)
+                    if gates is None:
+                        names = reason.split("several projects: ", 1)[-1].split(";", 1)[0]
+                        return deny(f"{key} has QA sessions in several projects ({names}); set the active project "
+                                    "(evisay project use KEY) so the gate can be checked")
+                elif getattr(exc, "code", None) == "not_found":
+                    if profile == "main":
+                        continue  # no QA session for this issue: unrelated tracker work is not gated
+                    return deny(message + f" (no QA session for {key})")
+                else:
+                    return deny(SETUP_MSG.format(reason=reason))
+            if gate not in gates:
+                return deny(message)
     _log_implicit_phase(payload, context, lambda: svc)  # reuse the backend the gate check already built
     return Decision(True)
 

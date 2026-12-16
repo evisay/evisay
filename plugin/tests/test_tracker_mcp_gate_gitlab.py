@@ -320,6 +320,20 @@ def test_glab_write_without_a_default_repo_or_repo_flag_is_refused(qa_home, svc,
     assert not d.allow and NEED_KEY in d.message
 
 
+def test_azure_cli_rule_without_a_readable_key_still_passes_for_main_github_too(qa_home, svc, project):
+    """Only the glab and gh rules carry need_key: an Azure command whose work item cannot be read passes as before."""
+    config.set_value("active_project", "ACME")
+    active.remember("ACME", "azure")
+    assert decide(bash("a" + "z boards work-item update --title x"), svc).allow
+    assert [r for r in POLICY["profiles"]["main"]["require"] if r.get("need_key")] == [
+        r for r in POLICY["profiles"]["main"]["require"] if r.get("trackers") in (["gitlab"], ["github"])
+        and r.get("predicate") == "gate_present"]
+    assert sorted(r["trackers"][0] for r in POLICY["profiles"]["main"]["require"] if r.get("need_key")) == [
+        "github", "gitlab"]
+
+
+@pytest.mark.skip(reason="replaced by test_azure_cli_rule_without_a_readable_key_still_passes_for_main_github_too: "
+                         "the gh rule of GitHub-tracker projects carries need_key too")
 def test_azure_cli_rule_without_a_readable_key_still_passes_for_main(qa_home, svc, project):
     """Only the glab rule carries need_key: an Azure command whose work item cannot be read passes as before."""
     config.set_value("active_project", "ACME")

@@ -1,0 +1,436 @@
+# gh command corpus for plugin/tests/tools/gh_gate_compare.py: one command per line; `{NL}` stands for a newline
+# inside the command (heredocs, multi-line scripts). Lines starting with `#` are comments; `# section: <kind>` sets
+# the kind of the lines after it, which the comparison checks in a GitHub-tracker project's main session:
+#   read    — writes to no issue: passes (a refusal is listed as a known over-match)
+#   write   — writes to issues it names: gated on them
+#   refuse  — an issue write that cannot be read, or a create: refused
+# Default repository o/r; the tracker is github.com.
+
+# section: write  (every write verb in every way of naming the issue and the repository)
+gh issue comment 5 -b hi
+gh issue comment '#5' -b hi
+gh issue comment https://github.com/x/y/issues/5 -b hi
+gh -R x/y issue comment 5 -b hi
+gh issue comment 5 -b hi -R x/y
+gh issue comment 5 -b hi --repo=x/y
+gh issue comment 5 -b hi --repo github.com/X/Y
+GH_REPO=x/y gh issue comment 5 -b hi
+gh issue -R x/y comment 5 -b hi
+cd repo && gh issue comment 5 -b hi
+gh issue comment 5 -b hi | cat
+gh issue comment 5 -b hi 2>&1
+gh issue edit 5 --add-label bug
+gh issue edit '#5' --add-label bug
+gh issue edit https://github.com/x/y/issues/5 --add-label bug
+gh -R x/y issue edit 5 --add-label bug
+gh issue edit 5 --add-label bug -R x/y
+gh issue edit 5 --add-label bug --repo=x/y
+gh issue edit 5 --add-label bug --repo github.com/X/Y
+GH_REPO=x/y gh issue edit 5 --add-label bug
+gh issue -R x/y edit 5 --add-label bug
+cd repo && gh issue edit 5 --add-label bug
+gh issue edit 5 --add-label bug | cat
+gh issue edit 5 --add-label bug 2>&1
+gh issue close 5 -c done
+gh issue close '#5' -c done
+gh issue close https://github.com/x/y/issues/5 -c done
+gh -R x/y issue close 5 -c done
+gh issue close 5 -c done -R x/y
+gh issue close 5 -c done --repo=x/y
+gh issue close 5 -c done --repo github.com/X/Y
+GH_REPO=x/y gh issue close 5 -c done
+gh issue -R x/y close 5 -c done
+cd repo && gh issue close 5 -c done
+gh issue close 5 -c done | cat
+gh issue close 5 -c done 2>&1
+gh issue reopen 5
+gh issue reopen '#5'
+gh issue reopen https://github.com/x/y/issues/5
+gh -R x/y issue reopen 5
+gh issue reopen 5 -R x/y
+gh issue reopen 5 --repo=x/y
+gh issue reopen 5 --repo github.com/X/Y
+GH_REPO=x/y gh issue reopen 5
+gh issue -R x/y reopen 5
+cd repo && gh issue reopen 5
+gh issue reopen 5 | cat
+gh issue reopen 5 2>&1
+gh issue delete 5 --yes
+gh issue delete '#5' --yes
+gh issue delete https://github.com/x/y/issues/5 --yes
+gh -R x/y issue delete 5 --yes
+gh issue delete 5 --yes -R x/y
+gh issue delete 5 --yes --repo=x/y
+gh issue delete 5 --yes --repo github.com/X/Y
+GH_REPO=x/y gh issue delete 5 --yes
+gh issue -R x/y delete 5 --yes
+cd repo && gh issue delete 5 --yes
+gh issue delete 5 --yes | cat
+gh issue delete 5 --yes 2>&1
+gh issue transfer 5 other/repo
+gh issue transfer '#5' other/repo
+gh issue transfer https://github.com/x/y/issues/5 other/repo
+gh -R x/y issue transfer 5 other/repo
+gh issue transfer 5 other/repo -R x/y
+gh issue transfer 5 other/repo --repo=x/y
+gh issue transfer 5 other/repo --repo github.com/X/Y
+GH_REPO=x/y gh issue transfer 5 other/repo
+gh issue -R x/y transfer 5 other/repo
+cd repo && gh issue transfer 5 other/repo
+gh issue transfer 5 other/repo | cat
+gh issue transfer 5 other/repo 2>&1
+gh issue pin 5
+gh issue pin '#5'
+gh issue pin https://github.com/x/y/issues/5
+gh -R x/y issue pin 5
+gh issue pin 5 -R x/y
+gh issue pin 5 --repo=x/y
+gh issue pin 5 --repo github.com/X/Y
+GH_REPO=x/y gh issue pin 5
+gh issue -R x/y pin 5
+cd repo && gh issue pin 5
+gh issue pin 5 | cat
+gh issue pin 5 2>&1
+gh issue unpin 5
+gh issue unpin '#5'
+gh issue unpin https://github.com/x/y/issues/5
+gh -R x/y issue unpin 5
+gh issue unpin 5 -R x/y
+gh issue unpin 5 --repo=x/y
+gh issue unpin 5 --repo github.com/X/Y
+GH_REPO=x/y gh issue unpin 5
+gh issue -R x/y unpin 5
+cd repo && gh issue unpin 5
+gh issue unpin 5 | cat
+gh issue unpin 5 2>&1
+gh issue lock 5 -r spam
+gh issue lock '#5' -r spam
+gh issue lock https://github.com/x/y/issues/5 -r spam
+gh -R x/y issue lock 5 -r spam
+gh issue lock 5 -r spam -R x/y
+gh issue lock 5 -r spam --repo=x/y
+gh issue lock 5 -r spam --repo github.com/X/Y
+GH_REPO=x/y gh issue lock 5 -r spam
+gh issue -R x/y lock 5 -r spam
+cd repo && gh issue lock 5 -r spam
+gh issue lock 5 -r spam | cat
+gh issue lock 5 -r spam 2>&1
+gh issue unlock 5
+gh issue unlock '#5'
+gh issue unlock https://github.com/x/y/issues/5
+gh -R x/y issue unlock 5
+gh issue unlock 5 -R x/y
+gh issue unlock 5 --repo=x/y
+gh issue unlock 5 --repo github.com/X/Y
+GH_REPO=x/y gh issue unlock 5
+gh issue -R x/y unlock 5
+cd repo && gh issue unlock 5
+gh issue unlock 5 | cat
+gh issue unlock 5 2>&1
+gh issue develop 5 --name 5-fix
+gh issue develop '#5' --name 5-fix
+gh issue develop https://github.com/x/y/issues/5 --name 5-fix
+gh -R x/y issue develop 5 --name 5-fix
+gh issue develop 5 --name 5-fix -R x/y
+gh issue develop 5 --name 5-fix --repo=x/y
+gh issue develop 5 --name 5-fix --repo github.com/X/Y
+GH_REPO=x/y gh issue develop 5 --name 5-fix
+gh issue -R x/y develop 5 --name 5-fix
+cd repo && gh issue develop 5 --name 5-fix
+gh issue develop 5 --name 5-fix | cat
+gh issue develop 5 --name 5-fix 2>&1
+
+# section: write  (executable forms)
+GH issue close 5
+GH issue comment 5 -b 'close 6'
+"gh" issue close 5
+"gh" issue comment 5 -b 'close 6'
+'gh' issue close 5
+'gh' issue comment 5 -b 'close 6'
+gh.exe issue close 5
+gh.exe issue comment 5 -b 'close 6'
+/opt/homebrew/bin/gh issue close 5
+/opt/homebrew/bin/gh issue comment 5 -b 'close 6'
+./gh issue close 5
+./gh issue comment 5 -b 'close 6'
+env X=1 gh issue close 5
+env X=1 gh issue comment 5 -b 'close 6'
+command gh issue close 5
+command gh issue comment 5 -b 'close 6'
+sudo gh issue close 5
+sudo gh issue comment 5 -b 'close 6'
+nice -n 5 gh issue close 5
+nice -n 5 gh issue comment 5 -b 'close 6'
+timeout 30 gh issue close 5
+timeout 30 gh issue comment 5 -b 'close 6'
+/usr/bin/env gh issue close 5
+/usr/bin/env gh issue comment 5 -b 'close 6'
+g\h issue close 5
+g\h issue comment 5 -b 'close 6'
+g''h issue close 5
+g''h issue comment 5 -b 'close 6'
+Gh issue close 5
+Gh issue comment 5 -b 'close 6'
+
+# section: write  (several issues, flags with issues, compound lines)
+gh issue edit 5 6 --add-label bug
+gh issue edit 5 6 7 --remove-label wontfix --add-assignee @me
+gh issue edit 5 --parent 3
+gh issue edit 5 --add-sub-issue 7,8
+gh issue edit 5 --remove-sub-issue https://github.com/x/y/issues/9
+gh issue edit 5 --add-blocked-by 8,9 --add-blocking 10
+gh issue edit 5 --remove-blocked-by 8 --remove-blocking 10
+gh issue edit 5 --parent=3 --title 'close it'
+gh issue close 5 --duplicate-of 4
+gh issue close 5 --duplicate-of https://github.com/x/y/issues/2
+gh issue close 5 -r 'not planned' -c 'dup of #6'
+gh issue close 5 --reason=completed
+gh issue close 5 && gh issue close 6
+gh issue close 5; gh issue reopen 6
+gh issue close 5 || gh issue comment 5 -b failed
+echo gh issue close 9; gh issue close 5
+gh issue comment 5 -b 'see gh issue close 6'
+gh issue comment 5 --body "close #6 and #7"
+gh issue comment 5 --body-file notes.md
+gh issue comment 5 -F - <<'EOF'{NL}close 6{NL}EOF
+gh issue comment 5 --edit-last -b fixed
+gh issue comment 5 --delete-last --yes
+gh issue edit 5 --body-file body.md --milestone v1
+gh issue edit 5 --remove-milestone --remove-parent
+gh issue develop 5 -c
+gh issue develop 5 --base main --branch-repo o/fork --checkout
+gh issue develop 5 --list
+gh issue close -- 5
+gh issue close 05
+gh issue close 5 -R Evisay/Acme-Notes
+gh issue close 5 -R https://github.com/x/y
+gh issue close 5 -R https://github.com/x/y.git
+GH_REPO=x/y gh -R a/b issue close 5
+GH_TOKEN=t gh issue close 5
+GH_HOST=github.com gh issue close 5
+gh issue close 5 > /dev/null
+gh issue close 5 2>/dev/null; echo done
+(gh issue close 5)
+for i in 1; do gh issue close 5; done
+if true; then gh issue close 5; fi
+gh issue close 5 &
+gh issue close 5 \{NL}  -c 'bye'
+gh issue edit 5 \{NL}  --add-label bug \{NL}  --add-label p1
+gh issue lock 5 --reason too_heated
+gh issue transfer 5 x/other
+gh issue transfer https://github.com/x/y/issues/5 x/other
+gh issue pin 5; gh issue unpin 6
+gh api -X PATCH repos/x/y/issues/5 -f state=closed
+gh api --method PATCH repos/x/y/issues/5 -f state=closed
+gh api --method=DELETE repos/x/y/issues/5/labels/bug
+gh api -XPATCH /repos/x/y/issues/5 -f title=t
+gh api repos/x/y/issues/5/comments -f body=hi
+gh api repos/x/y/issues/5/comments -F body=@note.md
+gh api repos/x/y/issues/5/comments --raw-field body=hi
+gh api repos/x/y/issues/5/comments --field body=hi
+gh api repos/x/y/issues/5/comments --input body.json
+gh api repos/{owner}/{repo}/issues/5/comments -f body=hi
+gh api repos/{owner}/{repo}/issues/5/labels -f 'labels[]=bug'
+gh api -X PUT repos/x/y/issues/5/lock
+gh api -X DELETE repos/x/y/issues/5/lock
+gh api -X POST repos/x/y/issues/5/assignees -f 'assignees[]=me'
+gh api -X POST repos/x/y/issues/5/sub_issues -F sub_issue_id=99
+gh api https://api.github.com/repos/x/y/issues/5/comments -f body=x
+gh api repos/X/Y/issues/5 -X PATCH -f state=open
+gh api -i -X PATCH repos/x/y/issues/5 -f state=closed
+gh api --paginate --silent -X PATCH repos/x/y/issues/5 -f state=closed
+gh api -H 'Accept: application/vnd.github+json' -X PATCH repos/x/y/issues/5 -f state=closed
+gh api -X PATCH repos/x/y/issues/5 -f state=closed && gh api -X PATCH repos/x/y/issues/6 -f state=closed
+gh api repos/x/y/issues/5/comments -f body='close #6'
+
+# section: refuse  (issue writes that cannot be read, and creates)
+gh issue create -t x -b y
+gh issue create --title 'close 5' --body x
+gh issue new
+gh issue create -t x --parent 5
+GH issue create -t x
+gh -R x/y issue create -t x
+gh issue close 5 -R gitlab.com/x/y
+gh issue close 5 -R ghe.example/x/y
+gh issue close 5 -R https://gitlab.com/x/y
+gh issue close 5 -R just-a-name
+gh issue close 5 -R
+gh issue comment https://github.com/x/y/pull/7 -b ok
+gh issue comment https://gitlab.com/x/y/-/issues/7 -b ok
+gh issue comment 5 -b "unbalanced
+gh issue comment 5 -b 'unbalanced
+gh issue comment $(cat n) -b x
+gh issue comment `cat n` -b x
+gh issue comment 5 -b "$(cat body.md)"
+gh issue close $N
+gh issue close ${N}
+gh issue close 5 $FLAGS
+gh issue edit 5 $MORE
+GH_REPO=$(cat repo) gh issue close 5
+GH_REPO=$R gh issue close 5
+export GH_REPO=x/y; gh issue close 5
+GH_REPO=x/y; gh issue close 5
+GH_HOST=ghe.example gh issue close 5
+xargs gh issue close < ids
+echo 5 | xargs gh issue close
+gh$'' issue close 5
+$'gh' issue close 5
+gh issue close
+gh issue close 5 6
+gh issue comment 5 6 -b x
+gh issue transfer 5
+gh issue close 0
+gh issue close abc
+gh issue comment 5 --frobnicate x
+gh issue comment 5 -x
+gh issue comment 5 -b
+gh issue edit 5 --parent x/y#3
+gh issue edit 5 --add-blocked-by 8,
+gh issue edit 5 --add-sub-issue https://github.com/x/y/pull/8
+gh issue close 5 --duplicate-of abc
+gh issue -c close develop 5
+gh api repos/x/y/issues -f title=t
+gh api -X POST repos/x/y/issues -f title=t
+gh api repos/{owner}/{repo}/issues -f title=t
+gh api -X PATCH repos/x/y/issues/comments/99 -f body=b
+gh api -X DELETE repos/x/y/issues/comments/99
+gh api -X POST repos/x/y/issues/abc/comments -f body=x
+gh api -X PATCH repos/x/y/issues/5 --hostname ghe.example
+gh api https://ghe.example/api/v3/repos/x/y/issues/5 -X PATCH
+gh api --frobnicate x -X PATCH repos/x/y/issues/5
+gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { closeIssue(input: {issueId: "I_1"}) { clientMutationId } }'
+gh api graphql -f query='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { addSubIssue(input: {}) { clientMutationId } }'
+gh api graphql -F query=@mutation.graphql -f note='mutation on issue'
+gh api -X PATCH repos/x/y/issues/5 -f a=b; gh issue close $N
+
+# section: read  (reads and other commands: no issue write)
+gh issue view 5
+gh issue view 5 --comments
+gh issue view 5 --json title,body
+gh issue view 5 -w
+gh issue list
+gh issue list --label bug
+gh issue list -l bug -L 5
+gh issue list --search 'is:open'
+gh issue list --state closed
+gh issue list --label close
+gh issue list --search 'comment on edit'
+gh issue list -S close
+gh issue status
+gh issue view 5 -R x/y
+gh -R x/y issue list
+gh issue view https://github.com/x/y/issues/5
+gh issue list --json number --jq '.[].number'
+gh pr view 5
+gh pr list
+gh pr diff 5
+gh pr checks 5
+gh pr status
+gh pr comment 5 -b 'close issue 6'
+gh pr close 5
+gh pr create -t x -b y
+gh pr merge 5 --squash
+gh pr edit 5 --add-label bug
+gh pr review 5 --approve
+gh pr checkout 5
+gh pr reopen 5
+gh repo view
+gh repo clone x/y
+gh repo create x/z
+gh auth status
+gh auth login
+gh run list
+gh run view 5
+gh run rerun 5
+gh workflow run ci.yml
+gh release create v1
+gh label create bug
+gh label list
+gh search issues close
+gh search prs 'issue close'
+gh gist create notes.md
+gh browse 5
+gh status
+gh alias list
+gh extension list
+gh api user
+gh api repos/x/y
+gh api repos/x/y/issues
+gh api repos/x/y/issues/5
+gh api repos/x/y/issues/5/comments
+gh api repos/x/y/issues?state=closed
+gh api --paginate repos/x/y/issues
+gh api repos/x/y/issues/5 -X GET -f per_page=5
+gh api -X GET repos/x/y/issues -f state=closed
+gh api -X POST repos/x/y/pulls -f title=t
+gh api -X POST repos/x/y/pulls/5/comments -f body=x
+gh api -X PATCH repos/x/y/pulls/5 -f state=closed
+gh api -X POST repos/x/y/labels -f name=bug
+gh api -X POST repos/x/y/dispatches -f event_type=x
+gh api -X DELETE repos/x/y/git/refs/heads/x
+gh api graphql -f query='query { viewer { login } }'
+gh api graphql -f query='query { repository(owner:"x", name:"y") { issues(first: 5) { nodes { title } } } }'
+gh api graphql -f query='mutation { createRepository(input: {}) { clientMutationId } }'
+echo 'gh issue close 5'
+echo gh issue close 5
+grep -r 'gh issue close' docs
+git commit -m 'gh issue close 5'
+cat <<'EOF'{NL}text{NL}EOF
+ls
+git status
+evisay story show o/r#5
+python3 script.py
+make test
+gh-pages deploy
+rg 'gh api repos/x/y/issues/5 -X PATCH'
+printf 'gh issue comment 5'
+gh issue view 5 && gh pr view 6
+gh issue list | head
+gh issue view 5 --json comments --jq '.comments'
+gh issue create --help
+gh issue --help
+gh help issue
+
+# section: write  (more ordinary writes, as people write them)
+gh issue close 1 --comment 'Resolved by PR #201'
+gh issue edit 2 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 3 -c 'Reproduced again'
+gh issue comment 4 --body 'Thanks, fixed in #104'
+gh issue close 5 --comment 'Resolved by PR #205'
+gh issue edit 6 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 7 -c 'Reproduced again'
+gh issue comment 8 --body 'Thanks, fixed in #108'
+gh issue close 9 --comment 'Resolved by PR #209'
+gh issue edit 10 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 11 -c 'Reproduced again'
+gh issue comment 12 --body 'Thanks, fixed in #112'
+gh issue close 13 --comment 'Resolved by PR #213'
+gh issue edit 14 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 15 -c 'Reproduced again'
+gh issue comment 16 --body 'Thanks, fixed in #116'
+gh issue close 17 --comment 'Resolved by PR #217'
+gh issue edit 18 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 19 -c 'Reproduced again'
+gh issue comment 20 --body 'Thanks, fixed in #120'
+gh issue close 21 --comment 'Resolved by PR #221'
+gh issue edit 22 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 23 -c 'Reproduced again'
+gh issue comment 24 --body 'Thanks, fixed in #124'
+gh issue close 25 --comment 'Resolved by PR #225'
+gh issue edit 26 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 27 -c 'Reproduced again'
+gh issue comment 28 --body 'Thanks, fixed in #128'
+gh issue close 29 --comment 'Resolved by PR #229'
+gh issue edit 30 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 31 -c 'Reproduced again'
+gh issue comment 32 --body 'Thanks, fixed in #132'
+gh issue close 33 --comment 'Resolved by PR #233'
+gh issue edit 34 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 35 -c 'Reproduced again'
+gh issue comment 36 --body 'Thanks, fixed in #136'
+gh issue close 37 --comment 'Resolved by PR #237'
+gh issue edit 38 --add-label 'needs-qa' --remove-label 'in-progress'
+gh issue reopen 39 -c 'Reproduced again'
+gh issue comment 40 --body 'Thanks, fixed in #140'

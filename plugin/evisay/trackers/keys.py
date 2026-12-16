@@ -34,6 +34,10 @@ class KeyMatch:
 
 
 class KeyFormat(Protocol):
+    """A tracker's key format. Optional beyond these: `cli_keys(command, ctx) -> (keys, readable)`, every issue a
+    vendor-CLI line writes to and whether the line could be read (([], True): no issue write; ([], False): a write it
+    cannot read). The gate uses it when present and checks each key; without it, `cli_key`'s one key."""
+
     example: str  # what a key looks like, for messages
 
     def find(self, text: str, ctx: KeyContext = KeyContext()) -> list[KeyMatch]: ...
@@ -186,9 +190,6 @@ class AzureKeys:
 _GL_SEG = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 _GL_PATH = rf"{_GL_SEG}(?:/{_GL_SEG})+"
 _GL_PATH_RE = re.compile(_GL_PATH)
-_GL_KEY_RE = re.compile(rf"({_GL_PATH})#([0-9]{{1,9}})")
-_GL_FIND_RE = re.compile(rf"(?<![\w./-])({_GL_PATH})#([0-9]{{1,9}})(?!\w)")
-_GL_AT_START_RE = re.compile(rf"({_GL_PATH})#([0-9]{{1,9}})(?!\w)")
 _GL_SHORT_RE = re.compile(r"(?<![\w#&/])#([0-9]{1,9})(?!\w)")
 _GL_BARE_RE = re.compile(r"#?([0-9]{1,9})")
 _GL_PROMPT_RE = re.compile(r"(?:(?:story|issue|bug|item|analy[sz]e|groom|test|review)\s+)?#?([0-9]{1,9})", re.I)
