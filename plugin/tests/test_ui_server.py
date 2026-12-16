@@ -502,7 +502,9 @@ def test_write_routes(ui, svc, project):
 def test_no_route_runs_tests(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)
-    for path in ("/api/p/ACME/executions", "/api/executions/ACME-E1/rerun", "/api/runs", "/api/tests/ACME-T1/run"):
+    # Manual runs are the only runs the UI records (POST /api/p/ACME/executions and /manual-runs, see the manual
+    # execution tests); nothing here starts an agent or a rerun.
+    for path in ("/api/executions/ACME-E1/rerun", "/api/runs", "/api/tests/ACME-T1/run", "/api/runs/start"):
         assert post(port, path, {}, cookie)[0].status == 404, path
     assert call(port, "PUT", "/api/p/ACME/sets", {}, cookie=cookie)[0].status in (404, 405)
 
@@ -1422,3 +1424,58 @@ def test_spawn_does_not_use_selectors_or_require_fchmod():
     src = Path(ui_cli.__file__).read_text(encoding="utf-8")
     assert "selectors" not in src
     assert 'hasattr(os, "fchmod")' in src
+
+
+# ---- manual execution from the UI ----
+
+def test_manual_execution_start_run_steps_finish(ui, svc, project):
+    """The user starts an execution in the UI (their click approves it), runs a test by hand step by step, finishes
+    the test and the execution. Unapproved tests are skipped with the reason, as in the chat."""
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    ok, other = mk(svc, "Share"), mk(svc, "Unshare")
+    draft = mk(svc, "Draft only", approve=False)
+    resp, payload = post(port, "/api/p/ACME/executions",
+                         {"keys": [ok.key, other.key, draft.key], "environment": "staging", "title": "By hand"}, cookie)
+    assert resp.status == 200, payload
+    out = js(payload)
+    e = out["execution"]["key"]
+    assert [s["test_key"] for s in out["skipped"]] == [draft.key]
+    assert svc.gate_status(e)["execution"].note == "via: ui"
+    resp, payload = post(port, f"/api/executions/{e}/manual-runs", {"test": ok.key}, cookie)
+    assert resp.status == 200, payload
+    run = js(payload)["run"]
+    assert run["method"] == "manual"
+    again = js(post(port, f"/api/executions/{e}/manual-runs", {"test": ok.key}, cookie)[1])["run"]
+    assert again["id"] == run["id"]  # my running manual run of this item is resumed, not doubled
+    rid = run["id"]
+    assert post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "assertion_failed"}, cookie)[0].status == 400
+    resp, _ = post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "assertion_failed", "actual": "Not shared",
+                                                    "reason": "Not shared"}, cookie)
+    assert resp.status == 200
+    resp, _ = post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "passed"}, cookie)  # changed my mind
+    assert resp.status == 200
+    assert post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "data_issue", "reason": "x"}, cookie)[0].status == 400
+    resp, payload = post(port, f"/api/runs/{rid}/finish", {"verdict": "pass", "note": ""}, cookie)
+    assert resp.status == 200, payload
+    assert js(payload)["run"]["verdict"] == "pass"
+    resp, payload = post(port, f"/api/executions/{e}/finish", {}, cookie)
+    assert resp.status == 200 and js(payload)["execution"]["status"] == "finished"
+
+
+def test_manual_run_writes_refuse_agent_runs_and_approve_a_chat_execution(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    t = mk(svc, "Share")
+    e = svc.start_execution("ACME", [t.key], "staging")["execution"].key  # started in the chat, not approved yet
+    resp, payload = post(port, f"/api/executions/{e}/manual-runs", {"test": t.key}, cookie)
+    assert resp.status == 200, payload  # the user's Start approves it
+    assert svc.gate_status(e)["execution"].note == "via: ui"
+    agent = svc.start_run(t.key, 1, "staging", execution=e)  # an agent's run of the same item
+    for path, body in ((f"/api/runs/{agent.id}/steps", {"step": 1, "status": "passed"}),
+                       (f"/api/runs/{agent.id}/finish", {"verdict": "pass"})):
+        resp, payload = post(port, path, body, cookie)
+        assert resp.status == 400 and "manual" in js(payload)["error"]["message"], path
+    assert post(port, "/api/p/ACME/executions", {"keys": [t.key], "environment": "nowhere"}, cookie)[0].status == 404

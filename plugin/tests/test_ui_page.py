@@ -94,7 +94,7 @@ def test_every_api_call_in_the_page_exists():
     calls = []
     for name, text in _modules().items():
         assert not re.search(r"\bfetch\(", text) or name == "api.mjs", f"{name}: call the API through api.mjs"
-        for method, path in re.findall(r"\b(get|post|useFetch|getText|fileUrl)\(\s*`(/api/[^`]*)`", text):
+        for method, path in re.findall(r"\b(get|post|useFetch|getText|fileUrl|download)\(\s*`(/api/[^`]*)`", text):
             method = "POST" if method == "post" else "GET"
             calls.append((name, method, re.sub(r"\$\{[^}]*\}", "X", path.split("?", 1)[0])))
     assert len(calls) >= 30
@@ -111,7 +111,7 @@ def test_every_api_call_in_the_page_exists():
     for name, text in _modules().items():  # every API path is a template literal in a call the scan above sees
         assert not re.search(r"""["']/api/""", text), name
         assert len(re.findall(r"`/api/", text)) == len(
-            re.findall(r"\b(?:get|post|useFetch|getText|fileUrl)\(\s*`/api/", text)), name
+            re.findall(r"\b(?:get|post|useFetch|getText|fileUrl|download)\(\s*`/api/", text)), name
 
 
 @pytest.fixture
@@ -2255,3 +2255,58 @@ def test_every_list_page_has_a_search(seeded, svc):
         assert kept in step["acted"][1] and gone not in step["acted"][1], path
     areas = result["steps"][3]["acted"][1]
     assert "Checkout" in areas  # the parent of the match stays, so the tree still reads
+
+
+def test_manual_run_page_records_steps_and_finishes_a_test(seeded, svc):
+    """The manual run page: pick a test of the execution, start it, record each step (Failed asks what happened), and
+    finish the test with the verdict the steps propose. Every write is the user's, posted as they click."""
+    t = svc.draft_test("ACME", "Share a note", "Logged in", [Step("Open a note", "It opens"), Step("Share", "Shared")])
+    svc.approve_test(t.key, 1)
+    e = svc.start_execution("ACME", [t.key], "staging", title="By hand")["execution"].key
+    svc.approve_gate(e, "execution")
+    run = {"id": "00000000-0000-0000-0000-000000000001", "test_key": t.key, "test_version": 1, "method": "manual",
+           "status": "running", "steps": []}
+    result = _render(seeded, [
+        {"hash": f"#/p/ACME/executions/{e}/manual", "actions": [
+            {"click": "Start this test"}, {"wait": 100}, {"click": "Passed"}, {"wait": 100},
+            {"click": "Failed…"}, {"wait": 100}, {"type": ["What happened?", "Nothing was shared"]}, {"wait": 50},
+            {"click": "Save"}, {"wait": 100}, {"click": "Finish test"}, {"wait": 150}]},
+    ], canned={f"POST /api/executions/{e}/manual-runs": {"ok": True, "run": run},
+               f"POST /api/runs/{run['id']}/steps": {"ok": True, "step": {}},
+               f"POST /api/runs/{run['id']}/finish": {"ok": True, "run": {**run, "status": "finished",
+                                                                         "verdict": "fail"}}})
+    (page,) = result["steps"]
+    for want in ("By hand", "staging", t.key, "Share a note", "Logged in", "Open a note", "It opens", "Start this test"):
+        assert want in page["text"], want
+    assert "Step 1 of 2" in page["acted"][1]
+    assert "Step 2 of 2" in page["acted"][3]
+    assert "Proposed verdict: fail" in page["acted"][9]
+    bodies = [(p["path"], p["body"]) for p in result["posts"]]
+    assert bodies == [
+        (f"/api/executions/{e}/manual-runs", {"test": t.key}),
+        (f"/api/runs/{run['id']}/steps", {"step": 1, "status": "passed"}),
+        (f"/api/runs/{run['id']}/steps", {"step": 2, "status": "assertion_failed", "actual": "Nothing was shared",
+                                          "reason": "Nothing was shared"}),
+        (f"/api/runs/{run['id']}/finish", {"verdict": "fail", "note": ""})]
+    assert f"{t.key}: fail" in page["after"]
+
+
+def test_run_manually_from_the_tests_page_and_an_execution(seeded, svc):
+    """Run manually… on the Tests page posts the chosen tests and an environment; an open execution links to its
+    manual run page; Export .md on the Tests page downloads the chosen tests as one file."""
+    t1 = seeded["t1"]
+    e = svc.start_execution("ACME", [t1], "staging")["execution"].key
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/tests", "actions": [
+            {"check": f"Select {t1}"}, {"wait": 50}, {"click": "Run manually…"}, {"wait": 100},
+            {"choose": ["Environment", "local"]}, {"click": "Start"}, {"wait": 150}]},
+        {"hash": "#/p/ACME"},
+        {"hash": "#/p/ACME/tests", "actions": [{"check": f"Select {t1}"}, {"wait": 50}, {"click": "Export .md"},
+                                               {"wait": 100}]},
+        {"hash": f"#/p/ACME/executions/{e}"},
+    ], canned={"POST /api/p/ACME/executions": {"ok": True, "execution": {"key": "ACME-E9"}, "skipped": []}})
+    run_step, _, export_step, exec_page = result["steps"]
+    assert result["posts"][0]["body"] == {"keys": [t1], "environment": "local"}  # no title typed: none sent
+    assert run_step["hash"] == "#/p/ACME/executions/ACME-E9/manual"
+    assert any(f"/api/export/tests-doc/ACME?keys={t1}" in d["href"] for d in result["downloads"])
+    assert "Run manually" in exec_page["buttons"]
