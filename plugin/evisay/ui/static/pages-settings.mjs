@@ -32,22 +32,25 @@ function EnvBody({ env, flags, close }) {
   </form>`;
 }
 
+// Only the fields the chosen tracker type uses, each with what it is for (the server drops the others on save).
 function TrackerBody({ tracker, close }) {
-  const [v, setV] = useState({ type: tracker.type || "", access: tracker.access || "",
+  const [v, setV] = useState({ type: tracker.type || (tracker.types[0] || {}).name || "", access: tracker.access || "api",
     base_url: tracker.base_url || "", project: tracker.project || "", default_repo: tracker.default_repo || "",
     email: tracker.email || "" });
-  const field = (k, label, ph) => html`<label class="field">${label} <input aria-label=${label} value=${v[k]}
-    placeholder=${ph || ""} onInput=${(e) => setV({ ...v, [k]: e.target.value })} /></label>`;
-  return html`<form onSubmit=${(e) => { e.preventDefault(); close(v); }}>
+  const fields = tracker.fields[v.type] || [];
+  const submit = (e) => {
+    e.preventDefault();
+    close({ type: v.type, access: v.access, ...Object.fromEntries(fields.map((f) => [f.name, v[f.name]])) });
+  };
+  return html`<form onSubmit=${submit}>
     <h3>Tracker</h3>
-    <label class="field">Type <select aria-label="Type" value=${v.type} onChange=${(e) => setV({ ...v, type: e.target.value })}>
-      ${tracker.types.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}</select></label>
-    <label class="field">Access <select aria-label="Access" value=${v.access} onChange=${(e) => setV({ ...v, access: e.target.value })}>
+    <label class="field">Type <select aria-label="Type" value=${v.type} onChange=${(e) => { const x = e.target.value; setV((now) => ({ ...now, type: x })); }}>
+      ${tracker.types.map((t) => html`<option key=${t.name} value=${t.name}>${t.label}</option>`)}</select></label>
+    <label class="field">Access <select aria-label="Access" value=${v.access} onChange=${(e) => { const x = e.target.value; setV((now) => ({ ...now, access: x })); }}>
       ${tracker.accesses.map((t) => html`<option key=${t} value=${t}>${t === "mcp" ? "MCP server" : "API token"}</option>`)}</select></label>
-    ${field("base_url", "URL", "the full address, starting with https")}
-    ${field("project", "Project")}
-    ${field("default_repo", "Default repository", "group/project")}
-    ${field("email", "Account email")}
+    ${fields.map((f) => html`<label class="field" key=${f.name}>${f.label} <input aria-label=${f.label} value=${v[f.name]}
+        onInput=${(e) => { const x = e.target.value; setV((now) => ({ ...now, [f.name]: x })); }} />
+      <span class="muted small">${f.help}</span></label>`)}
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
       <button type="submit" class="btn primary">Save</button>
@@ -119,6 +122,13 @@ export function SettingsPage({ project }) {
     notify(`${MACHINE_LABELS[name] || name} saved`);
   });
   const tr = d.tracker;
+  const tm = d.test_management;
+  const editTm = guard(async () => {
+    const v = await openDialog(TmBody, { tm, choices: d.tm_choices });
+    if (!v) return;
+    await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, ...v });
+    notify("Test management saved");
+  });
   const agentKeys = Object.keys(d.machine.values).filter((k) => k.startsWith("agents."));
   return html`<div class="detail settings">
     <div class="headline"><h1>Settings</h1><span class="muted">${project} · version ${d.settings_version}</span></div>
@@ -140,10 +150,8 @@ export function SettingsPage({ project }) {
       ${tr.type ? html`<table class="tbl kv"><tbody>
         <tr><th>Type</th><td>${tr.type}</td></tr>
         <tr><th>Access</th><td>${tr.access === "mcp" ? "MCP server" : tr.access === "api" ? "API token" : tr.access || "—"}</td></tr>
-        <tr><th>URL</th><td>${tr.base_url || "—"}</td></tr>
-        <tr><th>Project</th><td>${tr.project || "—"}</td></tr>
-        <tr><th>Default repository</th><td>${tr.default_repo || "—"}</td></tr>
-        <tr><th>Account email</th><td>${tr.email || "—"}</td></tr>
+        ${(tr.fields[tr.type] || []).map((f) => html`<tr key=${f.name}><th>${f.label}</th>
+          <td>${tr[f.name] || "—"}</td></tr>`)}
         <tr><th>Token</th><td>${tr.token === "set" ? "•••••••• set" : html`<span class="warn">missing</span>`}</td></tr>
       </tbody></table>` : html`<p class="muted">No tracker set.</p>`}
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTracker}>Edit tracker…</button></div>
@@ -163,10 +171,19 @@ export function SettingsPage({ project }) {
         </tr>`))}</tbody></table>` : html`<p class="muted">No secrets for this project.</p>`}
     </section>
 
-    ${Object.keys(d.test_management).length ? html`<section><h2>Test management</h2>
-      <table class="tbl kv"><tbody>${Object.entries(d.test_management).map(([k, v]) => html`<tr key=${k}>
-        <th>${k.replace(/_/g, " ")}</th><td>${typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>`)}</tbody></table>
-      <p class="muted small">Change it in Claude Code ("set up test sync"): it checks links already made.</p></section>` : null}
+    <section><h2>Test management</h2>
+      ${tm.tool ? html`<table class="tbl kv"><tbody>
+        <tr><th>Tool</th><td>${tm.tool}</td></tr>
+        <tr><th>MCP server</th><td>${tm.server || "—"}</td></tr>
+        <tr><th>Project in the tool</th><td>${tm.project || "—"}</td></tr>
+        <tr><th>Folder for Evisay's tests</th><td>${tm.folder_root || html`<span class="muted">the tool's root</span>`}</td></tr>
+        <tr><th>Evidence sent</th><td>${tm.evidence ? `passed: ${tm.evidence.passed} · failed: ${tm.evidence.failed} · video: ${tm.evidence.video}` : "defaults"}</td></tr>
+        ${tm.sync ? html`<tr><th>Sync</th><td>${tm.sync.enabled ? `on, ${tm.sync.direction || ""}` : "off"}
+          <span class="muted small"> (set up in Claude Code: "set up test sync")</span></td></tr>` : null}
+      </tbody></table>` : html`<p class="muted">Not set up. Evisay publishes approved tests and results to Xray, TestRail or
+        Allure TestOps through the tool's MCP server.</p>`}
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTm}>${tm.tool ? "Edit…" : "Set up…"}</button></div>
+    </section>
 
     <section><h2>This machine</h2>
       <p class="muted">Your own settings on this computer, for every project.</p>
@@ -197,6 +214,38 @@ function MachineTextBody({ label, value: v0, close }) {
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
       <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>`;
+}
+
+// Test management: the tool, one of its MCP servers known on this machine, the project in the tool, an optional folder
+// and what evidence is sent. A tool change while tests are linked under the old one is refused by the server.
+function TmBody({ tm, choices, close }) {
+  const [v, setV] = useState({ tool: tm.tool || "", server: tm.server || "", project: tm.project || "",
+    folder_root: tm.folder_root || "", evidence: { passed: "final", failed: "full", video: "failed", ...(tm.evidence || {}) } });
+  const servers = choices.servers[v.tool] || [];
+  const set = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); };
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v.tool && v.server && v.project) close(v); }}>
+    <h3>Test management</h3>
+    <label class="field">Tool <select aria-label="Tool" value=${v.tool}
+        onChange=${(e) => { const x = e.target.value; setV((now) => ({ ...now, tool: x, server: "" })); }}>
+      <option value="">choose…</option>
+      ${choices.tools.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}</select></label>
+    <label class="field">Server <select aria-label="Server" value=${v.server} onChange=${set("server")}>
+      <option value="">choose…</option>
+      ${servers.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}</select>
+      <span class="muted small">The tool's MCP server in Claude Code. Missing? Connect it first ("/evisay:setup test-management").</span></label>
+    <label class="field">Project in the tool <input aria-label="Project in the tool" value=${v.project} onInput=${set("project")} />
+      <span class="muted small">The tool's project id or key, e.g. 1 in TestRail or SHOP in Xray.</span></label>
+    <label class="field">Folder for Evisay's tests (optional) <input aria-label="Folder" value=${v.folder_root}
+      onInput=${set("folder_root")} /></label>
+    ${Object.entries(choices.evidence).map(([k, opts]) => html`<label class="field" key=${k}>Evidence for ${k}
+      <select aria-label=${`Evidence ${k}`} value=${v.evidence[k]}
+          onChange=${(e) => { const x = e.target.value; setV((now) => ({ ...now, evidence: { ...now.evidence, [k]: x } })); }}>
+        ${opts.map((o) => html`<option key=${o} value=${o}>${o}</option>`)}</select></label>`)}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!v.tool || !v.server || !v.project}>Save</button>
     </div>
   </form>`;
 }

@@ -9,7 +9,8 @@ from __future__ import annotations
 import copy
 import re
 
-from evisay import config, secrets, trackers
+from evisay import config, integrations, secrets, trackers
+from evisay.tm import settings as tm_settings
 from evisay.errors import Invalid
 from evisay.service.exploration import EXPLORATION_FLAGS, origin_of
 
@@ -31,12 +32,35 @@ def _env_rows(svc, settings: dict) -> list[dict]:
     return rows
 
 
+# Trackers whose keys name a repository (group/project#12): a bare #12 needs a default repository.
+REPO_TRACKERS = ("gitlab", "github")
+
+
+def tracker_fields(kind: str) -> list[dict]:
+    """The settings fields a tracker type uses, each with what it is for (the install form's wording)."""
+    t = trackers.get(kind)
+    out = [{"name": "base_url", "label": "URL",
+            "help": f"The address of your {t.label}" + (f" (empty: {t.default_base_url})" if t.default_base_url
+                                                        else "") + "."}]
+    if kind == "azure":
+        out.append({"name": "project", "label": "Team project",
+                    "help": "The Azure DevOps team project your stories live in, for example Acme Notes."})
+    if kind in REPO_TRACKERS:
+        out.append({"name": "default_repo", "label": "Default repository",
+                    "help": "group/project (or owner/repo): lets you write an issue as #12 instead of group/project#12."})
+    if t.needs_email:
+        out.append({"name": "email", "label": "Account email",
+                    "help": "Jira Cloud: the email of the account that owns the API token. Empty for Jira Server."})
+    return out
+
+
 def _tracker_view(settings: dict) -> dict:
     tr = dict(settings.get("tracker") or {})
     kind = tr.get("type")
     view = {k: tr.get(k) for k in ("type", "access", *TRACKER_FIELDS)}
     view["token"] = ("set" if kind and secrets.provider().get(kind) is not None else "missing") if kind else None
-    view["types"] = list(trackers.names())
+    view["types"] = [{"name": n, "label": trackers.get(n).label} for n in trackers.names()]
+    view["fields"] = {n: tracker_fields(n) for n in trackers.names()}
     view["accesses"] = list(TRACKER_ACCESS)
     return view
 
@@ -66,8 +90,11 @@ def show(svc, project: str) -> dict:
         rows.append({"alias": c.alias, "kind": "credential", "label": c.description or c.type, "type": c.type,
                      "fields": [{"field": f, "set": bool(c.set_here.get(f))} for f in c.fields]})
     tm = {k: v for k, v in (settings.get("test_management") or {}).items() if "token" not in k and "secret" not in k}
+    tm_choices = {"tools": list(integrations.tools(tm_settings.CATEGORY)),
+                  "servers": {t: tm_settings._server_ids(t) for t in integrations.tools(tm_settings.CATEGORY)},
+                  "evidence": {k: list(v) for k, v in tm_settings.EVIDENCE_CHOICES.items()}}
     return {"settings_version": p.settings_version, "environments": _env_rows(svc, settings), "tracker": tracker,
-            "test_management": tm, "apps": settings.get("apps") or {}, "secrets": rows, "machine": _machine_view(),
+            "test_management": tm, "tm_choices": tm_choices, "apps": settings.get("apps") or {}, "secrets": rows, "machine": _machine_view(),
             "exploration_flags": list(EXPLORATION_FLAGS)}
 
 
@@ -137,7 +164,12 @@ def save_tracker(svc, b: dict, project: str) -> dict:
         if access not in TRACKER_ACCESS:
             raise Invalid(f"tracker access must be one of {list(TRACKER_ACCESS)}")
         tr["access"] = access
+    kind = tr.get("type")
+    used = {f["name"] for f in tracker_fields(kind)} if kind else set(TRACKER_FIELDS)
     for field in TRACKER_FIELDS:
+        if field not in used:
+            tr.pop(field, None)  # a field this tracker does not use (an email on YouTrack, a repo on Jira) is dropped
+            continue
         if field not in b:
             continue
         value = _str(b, field)
@@ -195,3 +227,36 @@ def save_machine(svc, b: dict) -> dict:
         raise Invalid("value must be text")
     config.set_value(name, (value or "").strip() or None)
     return {"machine": _machine_view()}
+
+
+def save_test_management(svc, b: dict, project: str) -> dict:
+    """Set up or change the project's test-management tool: tool, server, project, folder root and evidence; sync and
+    status names already set are kept. Checked like `evisay project set test_management.*`: a known tool and one of its
+    servers on this machine, known evidence choices, and no tool change while links under the old tool exist."""
+    from evisay.cli.project import _refuse_orphaning_links
+
+    p = svc.get_project(project)
+    before = copy.deepcopy(p.settings or {})
+    tm = dict(before.get("test_management") or {})
+    for key in ("tool", "server", "project", "folder_root"):
+        if key in b:
+            value = _str(b, key)
+            if value:
+                tm[key] = value
+            else:
+                tm.pop(key, None)
+    if "evidence" in b:
+        if not isinstance(b["evidence"], dict):
+            raise Invalid("evidence must be a mapping: passed, failed, video")
+        tm["evidence"] = {**(tm.get("evidence") or {}), **b["evidence"]}
+    if "statuses" in b:
+        if not isinstance(b["statuses"], dict):
+            raise Invalid("statuses must be a mapping of results to the tool's status names")
+        tm["statuses"] = {k: v for k, v in b["statuses"].items() if v}
+    checked = tm_settings.validate(tm, complete=True)
+    after = copy.deepcopy(before)
+    after["test_management"] = checked
+    _refuse_orphaning_links(svc, project, before, after)
+    updated = svc.update_project_settings(project, _int(b, "base_version"), after)
+    integrations.remember_tm_server(updated.settings)
+    return {"project": updated.to_dict()}
