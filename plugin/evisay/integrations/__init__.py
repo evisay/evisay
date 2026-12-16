@@ -92,12 +92,14 @@ def _actions(value, where: str, field: str) -> dict[str, list[str]]:
 
 _ARG_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _KEY_MAPPINGS = ({"project", "iid"}, {"project", "iid", "group"}, {"owner", "repo", "iid"}, {"url"})
-_KEY_MAPPING_MSG = "key_args entries must be a path or {project, iid[, group]} or {owner, repo, iid} or {url}"
+_KEY_MAPPING_MSG = ("key_args entries must be a path or {project, iid[, group]} or {owner, repo, iid[, fallback]} "
+                    "or {url}")
 
 
 def _key_mapping_ok(entry: dict) -> bool:
-    """A key_args mapping entry: {project, iid[, group]}, {owner, repo, iid} or {url}, each value an argument name
-    (`iid` may also be `name[]`, a list of iids)."""
+    """A key_args mapping entry: {project, iid[, group]}, {owner, repo, iid[, fallback]} or {url}, each value an
+    argument name (`iid` may also be `name[]`, a list of iids); `fallback: {owner, repo}` (argument names) only on
+    the {owner, repo, iid} shape."""
     fallback = entry.get("fallback")
     if "fallback" in entry:
         # {owner, repo, iid, fallback: {owner, repo}}: the repository to use when this entry's own owner and repo are
@@ -1042,23 +1044,31 @@ def _composite_keys(fmt, tool_input: dict, spec: dict, ctx, out: list,
     value is present; a url value that gave no key, or keys in several projects, leaves the iid unreadable), else in
     the default repository. Returns (whether a value was at `iid`, unreadable, whether it is a group's work item: a
     value at `iid` with a group and no project names a work item but no key, whether the unreadable value is the
-    project's fault: a project that is not a project path, or none and no default repository)."""
+    project's fault: a project that is not a project path, or none and no default repository; for a two-part project
+    whose arguments are not `owner` and `repo` (a parent or related issue) it is the hint text naming them).
+
+    An {owner, repo, iid} entry may carry `fallback: {owner, repo}`: the arguments to read when both of the entry's own
+    are absent (the call's own repository, for an issue the server places there by default)."""
     iids = _path_values(tool_input, spec["iid"])
     if not iids:
         return False, False, False, False
     if "owner" in spec:
         # a two-part project: both parts make `owner/repo`; one alone is a project no one can read (never the default
         # repository in its place); neither is as a project-less iid
-        owner, repo = tool_input.get(spec["owner"]), tool_input.get(spec["repo"])
+        names = (spec["owner"], spec["repo"])
+        owner, repo = tool_input.get(names[0]), tool_input.get(names[1])
         if not _present(owner) and not _present(repo) and spec.get("fallback"):
             # both absent: the fallback pair (the call's own repository), read by the same rule
-            owner, repo = tool_input.get(spec["fallback"]["owner"]), tool_input.get(spec["fallback"]["repo"])
+            names = (spec["fallback"]["owner"], spec["fallback"]["repo"])
+            owner, repo = tool_input.get(names[0]), tool_input.get(names[1])
         if not _present(owner) and not _present(repo):
             project = None
         elif isinstance(owner, str) and isinstance(repo, str) and owner.strip() and repo.strip():
             project = f"{owner.strip()}/{repo.strip()}"
         else:
-            return True, True, False, True
+            # the project's fault; a pair that is not named owner and repo says which arguments are meant
+            return True, True, False, (True if names == ("owner", "repo") else
+                                       f"pass {names[0]} and {names[1]} together (as text), or neither")
     else:
         project = tool_input.get(spec["project"])
     group = tool_input.get(spec["group"]) if "group" in spec else None
@@ -1150,7 +1160,7 @@ def _entry_keys(entry: dict, bare: str, tool_input: dict, fmt, ctx=None) -> tupl
                 continue
             found, bad, group, project_fault = _composite_keys(fmt, tool_input, path, ctx, out, url_projects)
             group_item = group_item or group
-            wrong_project = wrong_project or project_fault
+            wrong_project = _first_fault(wrong_project, project_fault)
             seen, unreadable = seen or found, unreadable or bad
             continue
         for value in _path_values(tool_input, path):
@@ -1316,7 +1326,7 @@ def tracker_classify(tool_name: str, tool_input: dict, tracker_type: str, by_nam
         keys.extend(entry_keys)
         unreadable = unreadable or bad
         path_named = path_named or named_item
-        wrong_project = wrong_project or project_fault
+        wrong_project = _first_fault(wrong_project, project_fault)
     if kind in ("create", "scope") and path_named:
         # a create or a scope tool that also names a work item at a key path (parentId, work_item_iid, an issue URL)
         # writes that work item
@@ -1336,13 +1346,19 @@ def tracker_names_tool(tool_name: str, tracker_type: str, by_name: bool = False)
     return any(_entry_names(entry, bare) for _id, entry in _tracker_entries(server, tracker_type, by_name))
 
 
-def _classified(kind: str, keys: list, server, unreadable: bool, fmt, wrong_project: bool = False) -> dict:
+def _first_fault(found, new):
+    """The project fault to report: a hint text (which names the arguments) beats a plain True."""
+    return found if isinstance(found, str) else (new or found)
+
+
+def _classified(kind: str, keys: list, server, unreadable: bool, fmt, wrong_project=False) -> dict:
     """tracker_classify's result: `unreadable` only when set, with the format's `hint` (how to name the project so
-    the issue can be read) only when a composite entry's project was the fault (`wrong_project`)."""
+    the issue can be read) only when a composite entry's project was the fault (`wrong_project`; a text there is
+    the hint itself)."""
     out = {"kind": kind, "keys": list(dict.fromkeys(keys)), "server": server}
     if unreadable:
         out["unreadable"] = True
-        hint = getattr(fmt, "unreadable_hint", None)
+        hint = wrong_project if isinstance(wrong_project, str) else getattr(fmt, "unreadable_hint", None)
         if hint and wrong_project:
             out["hint"] = hint
     return out

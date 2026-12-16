@@ -174,10 +174,10 @@ def test_action_args_do_not_make_a_tool_named():
 def test_a_mapping_without_repo_is_invalid_and_the_message_names_the_shapes():
     with pytest.raises(Invalid) as err:
         integrations._key_args({"t": [{"owner": "owner", "iid": "n"}]}, "x")
-    assert "{project, iid[, group]} or {owner, repo, iid} or {url}" in str(err.value)
+    assert "{project, iid[, group]} or {owner, repo, iid[, fallback]} or {url}" in str(err.value)
 
 
-MESSAGE = "key_args entries must be a path or {project, iid[, group]} or {owner, repo, iid} or {url}"
+MESSAGE = "key_args entries must be a path or {project, iid[, group]} or {owner, repo, iid[, fallback]} or {url}"
 BASE = {"id": "t", "level": "known", "recognise": ["t"], "install": "i"}
 
 

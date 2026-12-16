@@ -427,7 +427,9 @@ trackers:
           the token in GITHUB_PERSONAL_ACCESS_TOKEN and, for Enterprise Server, GITHUB_HOST=https://<host>. Use a
           fine-grained token. An empty token variable shows up as "Authorization header is badly formatted": set
           the variable and restart Claude Code. The default toolsets (context, repos, issues, pull_requests, users)
-          are enough for Evisay.
+          are enough for Evisay. The deprecated @modelcontextprotocol/server-github is recognised as this server
+          too (any name or command containing "github"): the tools it shares with GitHub's server are read by this
+          map, and every other tool of it counts as a tracker write. Prefer GitHub's own server.
         recognise: [github, "api.githubcopilot.com/mcp", github-mcp-server]
         verified_version: "2.3.0"
         tools:
@@ -513,16 +515,4 @@ trackers:
                       update_pull_request_draft_state, update_pull_request_state, update_pull_request_title,
                       update_secret_scanning_alert]
         unlisted_tools: []
-        limits: {upload_bytes: null}
-      - id: modelcontextprotocol-github
-        label: GitHub MCP server (modelcontextprotocol, deprecated)
-        level: known
-        official: false
-        install: >-
-          The deprecated @modelcontextprotocol/server-github (npx -y @modelcontextprotocol/server-github, with a
-          token in GITHUB_PERSONAL_ACCESS_TOKEN). Evisay has no verified map for it: setup maps it the "Other" way
-          for you to approve. Prefer GitHub's own MCP server.
-        recognise: ["@modelcontextprotocol/server-github", server-github]
-        tools: {}
-        write_tools: []
         limits: {upload_bytes: null}

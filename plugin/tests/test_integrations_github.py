@@ -109,12 +109,18 @@ def test_github_install_text_and_the_deprecated_server():
     for part in ("https://api.githubcopilot.com/mcp/", "Authorization", "GITHUB_PERSONAL_ACCESS_TOKEN", "GITHUB_HOST",
                  "ghcr.io/github/github-mcp-server", "badly formatted"):
         assert part in s["install"], part
-    d = _github("modelcontextprotocol-github")
-    assert d["level"] == "known" and d["official"] is False
-    assert d["recognise"] == ["@modelcontextprotocol/server-github", "server-github"]
-    assert "deprecated" in d["install"] and "Other" in d["install"]
-    assert d["tools"] == {} and d["read_tools"] == [] and d["key_args"] == {} and d["create_tools"] == {}
-    assert d["scope_tools"] == [] and d["unlisted_tools"] == []
+    assert "@modelcontextprotocol/server-github" in s["install"] and "deprecated" in s["install"]
+    # the deprecated server has no entry of its own: `github` recognises it, so it could never be the first match
+    assert [x["id"] for x in integrations.servers("trackers", "github")] == ["github-mcp"]
+
+
+def test_the_deprecated_server_is_matched_as_githubs_and_its_other_tools_are_writes(github):
+    found = integrations.match("trackers", [("github", "npx -y @modelcontextprotocol/server-github")])
+    assert [(f["tool"], f["server_id"]) for f in found] == [("github", "github-mcp")]
+    for tool in ("get_issue", "update_issue"):  # tools only the deprecated server has
+        out = c(tool, owner="o", repo="r", issue_number=5)
+        assert out["kind"] == "write" and out["keys"] == ["o/r#5"], tool
+    assert c("add_issue_comment", owner="o", repo="r", issue_number=5)["keys"] == ["o/r#5"]  # one both servers have
 
 
 def test_mapped_tracker_types_include_github():
@@ -126,12 +132,15 @@ def test_a_type_without_a_catalog_map_is_still_refused(qa_home):
     for tool in ("jira", "youtrack"):
         with pytest.raises(Invalid, match=r"only for trackers with a catalog map \(azure, gitlab, github\)"):
             integrations.save_custom("trackers", tool, "my-server", {"fetch_issue": "get_issue"}, ["get_issue"])
+    assert "trackers" not in ((config.load().get("integrations") or {}).get("custom") or {})
 
 
 def test_the_verified_map_needs_only_the_contract_tools():
+    """The fixture has no toolset field: a sample of everyday tools (the contract's and a few others) stands in for
+    one connection's listing."""
     contract = ["issue_read", "search_issues", "add_issue_comment", "issue_write", "search_repositories"]
-    default_toolsets = contract + ["list_issues", "get_me", "create_pull_request", "get_file_contents"]
-    out = integrations.compare_tools("trackers", "github-mcp", default_toolsets)
+    sample = contract + ["list_issues", "get_me", "create_pull_request", "get_file_contents"]
+    out = integrations.compare_tools("trackers", "github-mcp", sample)
     assert out["matches"] is True and out["required_missing"] == [] and "issue_read" not in out["missing"]
     assert integrations.compare_tools("trackers", "github-mcp", [n for n in contract if n != "issue_read"])[
         "required_missing"] == ["issue_read"]
@@ -175,6 +184,7 @@ def test_a_create_with_a_parent_is_a_write_on_the_parent(github, tool):
     assert out["keys"] == ["x/y#3"]
     out = c(tool, parent_owner="X", parent_issue_number=3, **base)
     assert out["kind"] == "write" and out["unreadable"] is True
+    assert out["hint"] == "pass parent_owner and parent_repo together (as text), or neither"
     assert c(tool, **base)["kind"] == "create"
 
 
@@ -191,6 +201,9 @@ def test_a_dependency_writes_both_ends(github):
     assert out["keys"] == ["o/r#5", "x/y#2"]
     out = c("issue_dependency_write", related_repo="Y", related_issue_number=2, **kw)
     assert out["unreadable"] is True
+    assert out["hint"] == "pass related_owner and related_repo together (as text), or neither"
+    out = c("issue_dependency_write", related_issue_number=2, **{**kw, "repo": None})  # the call's own pair is half
+    assert out["unreadable"] is True and out["hint"] == HINT
     active.remember("ACME", "github", None)
     out = c("issue_dependency_write", **{**kw, "owner": None, "repo": None}, related_issue_number=2)
     assert out["unreadable"] is True
