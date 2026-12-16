@@ -2312,6 +2312,41 @@ def test_run_manually_from_the_tests_page_and_an_execution(seeded, svc):
     assert "Run manually" in exec_page["buttons"]
 
 
+def test_settings_page_apps_addresses_rules_and_add_login(seeded, svc):
+    """Settings lists the apps (kind, driver), each environment's app addresses and rules, and offers Add app…,
+    Set address…, Add rule… and Add login…; each posts what the user entered."""
+    p = svc.get_project("ACME")
+    settings = {**p.settings, "apps": {"web": {"kind": "web", "driver": "cli", "description": ""},
+                                       "admin": {"kind": "desktop", "driver": "flaui", "description": "Windows client"}}}
+    settings["environments"]["staging"] = {"url": "https://staging.invalid", "apps": {"admin": {"build": "1.2.3"}},
+                                           "rules": [{"id": "reserve", "when": "before", "do": "Reserve the stand",
+                                                      "for": {"kinds": ["run"]}}]}
+    svc.update_project_settings("ACME", p.settings_version, settings)
+    v = svc.get_project("ACME").settings_version
+    ok = {"ok": True, "project": {}}
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/settings", "actions": [
+            {"click": "Add app…"}, {"wait": 100}, {"type": ["App name", "mobile"]},
+            {"choose": ["Kind", "web"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150},
+            {"click": "Add rule…"}, {"wait": 100}, {"type": ["Rule id", "vpn"]}, {"choose": ["When", "while"]},
+            {"type": ["What to do", "Stay on the VPN"]}, {"choose": ["For", "personal"]}, {"wait": 50},
+            {"click": "Save"}, {"wait": 150},
+            {"click": "Add login…"}, {"wait": 100}, {"type": ["Login name", "shop-admin"]},
+            {"choose": ["Type", "login_totp"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150}]},
+    ], canned={"POST /api/p/ACME/settings/app": ok, "POST /api/p/ACME/settings/environment/rule": ok,
+               "POST /api/p/ACME/settings/login": {"ok": True, "login": {}}})
+    (page,) = result["steps"]
+    for want in ("Apps", "admin", "desktop", "FlaUI", "Windows client", "web", "Playwright CLI", "1.2.3",
+                 "Reserve the stand", "before", "team"):
+        assert want in page["text"], want
+    bodies = {p_["path"].rsplit("/settings/", 1)[1]: p_["body"] for p_ in result["posts"]}
+    assert bodies["app"] == {"base_version": v, "name": "mobile", "kind": "web", "driver": "", "description": ""}
+    rule = bodies["environment/rule"]
+    assert {k: rule[k] for k in ("env", "level", "id", "when", "do")} == {
+        "env": "local", "level": "personal", "id": "vpn", "when": "while", "do": "Stay on the VPN"}
+    assert bodies["login"] == {"alias": "shop-admin", "type": "login_totp", "description": "", "purpose": ""}
+
+
 def test_settings_page_sets_up_test_management_and_shows_only_the_trackers_fields(seeded, svc):
     """Without test management the section is still there, with Set up…; the form posts tool, server, project and
     evidence. The tracker form shows only the fields of the chosen type, each with what it is for."""

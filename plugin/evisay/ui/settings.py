@@ -9,9 +9,11 @@ from __future__ import annotations
 import copy
 import re
 
-from evisay import config, integrations, secrets, trackers
+from evisay import apps as apps_mod
+from evisay import config, env_rules, integrations, secrets, trackers
+from evisay.service.credentials import DEFAULT_FIELDS
 from evisay.tm import settings as tm_settings
-from evisay.errors import Invalid
+from evisay.errors import Invalid, NotFound
 from evisay.service.exploration import EXPLORATION_FLAGS, origin_of
 
 ENV_NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -22,13 +24,22 @@ MACHINE_SETTINGS = ("browser_driver", "user.name", "user.email", "ui.base_url",
                     *(f"agents.{a}.{x}" for a in AGENTS for x in ("model", "effort")))
 
 
-def _env_rows(svc, settings: dict) -> list[dict]:
+def _env_rows(svc, project: str, settings: dict) -> list[dict]:
+    """Each environment: url, exploration flag, every app's address there, and its rules (team and only-me)."""
+    default = apps_mod.default_app(settings)
     rows = []
     for name, value in sorted((settings.get("environments") or {}).items()):
         url, flag = (value.get("url"), value.get("exploration")) if isinstance(value, dict) else (value, None)
-        apps = sorted((value.get("apps") or {}) if isinstance(value, dict) else {})
+        addresses = {default: {"url": url}} if url else {}
+        addresses.update((value.get("apps") or {}) if isinstance(value, dict) else {})
+        try:
+            rules = env_rules.merge((value.get("rules") or []) if isinstance(value, dict) else [],
+                                    config.local_env_rules(project, name))
+        except Invalid as e:  # a broken rule list is shown, not hidden
+            rules = [{"id": "?", "when": "?", "do": f"the rules of {name} cannot be read: {e.message}", "level": "?"}]
         rows.append({"name": name, "url": url, "exploration": flag or svc._default_exploration_flag(name),
-                     "exploration_set": bool(flag), "apps": apps})
+                     "exploration_set": bool(flag), "apps": sorted(addresses), "addresses": addresses,
+                     "rules": rules})
     return rows
 
 
@@ -93,9 +104,17 @@ def show(svc, project: str) -> dict:
     tm_choices = {"tools": list(integrations.tools(tm_settings.CATEGORY)),
                   "servers": {t: tm_settings._server_ids(t) for t in integrations.tools(tm_settings.CATEGORY)},
                   "evidence": {k: list(v) for k, v in tm_settings.EVIDENCE_CHOICES.items()}}
-    return {"settings_version": p.settings_version, "environments": _env_rows(svc, settings), "tracker": tracker,
-            "test_management": tm, "tm_choices": tm_choices, "apps": settings.get("apps") or {}, "secrets": rows, "machine": _machine_view(),
-            "exploration_flags": list(EXPLORATION_FLAGS)}
+    cfg = config.load()
+    app_rows = [{"name": n, **a, "default": n == apps_mod.default_app(settings),
+                 "effective_driver": apps_mod.effective_driver(cfg, settings, n)}
+                for n, a in apps_mod.apps_of(settings).items()]
+    return {"settings_version": p.settings_version, "environments": _env_rows(svc, project, settings),
+            "tracker": tracker, "test_management": tm, "tm_choices": tm_choices, "apps": app_rows,
+            "app_choices": {"kinds": list(apps_mod.KINDS), "drivers": {k: list(v) for k, v in apps_mod.DRIVERS.items()},
+                            "driver_names": dict(apps_mod.DRIVER_NAMES)},
+            "rule_choices": {"when": list(env_rules.WHEN), "kinds": list(env_rules.KINDS)},
+            "login_types": {t: list(f) for t, f in DEFAULT_FIELDS.items()},
+            "secrets": rows, "machine": _machine_view(), "exploration_flags": list(EXPLORATION_FLAGS)}
 
 
 def _int(b: dict, name: str) -> int:
@@ -260,3 +279,136 @@ def save_test_management(svc, b: dict, project: str) -> dict:
     updated = svc.update_project_settings(project, _int(b, "base_version"), after)
     integrations.remember_tm_server(updated.settings)
     return {"project": updated.to_dict()}
+
+
+# ---- apps, each environment's app addresses, environment rules, logins ----
+
+def _save_settings(svc, project: str, base_version: int, settings: dict) -> dict:
+    return {"project": svc.update_project_settings(project, base_version, settings).to_dict()}
+
+
+def save_app(svc, b: dict, project: str) -> dict:
+    """Add an app (name and kind) or change one's driver and description; the kind of an app stays as it was."""
+    name = _str(b, "name")
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    found = apps_mod.apps_of(settings)
+    entry = dict(found.get(name) or {"kind": _str(b, "kind")})
+    if "driver" in b:
+        entry["driver"] = _str(b, "driver") or None
+    if "description" in b:
+        entry["description"] = _str(b, "description")
+    found[name] = apps_mod.validate_app(name, entry)
+    settings["apps"] = found
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
+def remove_app(svc, b: dict, project: str) -> dict:
+    name = _str(b, "name")
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    found = apps_mod.apps_of(settings)
+    apps_mod.check_removable(svc, project, found, name)
+    del found[name]
+    settings["apps"] = found
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
+def _env_entry(settings: dict, project: str, env: str) -> dict:
+    envs = settings.setdefault("environments", {})
+    if env not in envs:
+        raise NotFound(f"environment '{env}' is not set for {project}")
+    value = envs[env]
+    return dict(value) if isinstance(value, dict) else {"url": value}
+
+
+def save_app_address(svc, b: dict, project: str) -> dict:
+    """An app's address in one environment: a url for a web app, a build (and optionally a server) for a desktop app.
+    The default web app's address is the environment's own url."""
+    env, app = _str(b, "env"), _str(b, "app")
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    known = apps_mod.apps_of(settings)
+    if app not in known:
+        raise NotFound(f"the project has no app {app}; known: {', '.join(known)}")
+    kind = known[app]["kind"]
+    url, build, server = _str(b, "url"), _str(b, "build"), _str(b, "server")
+    if kind == "web" and (not url or build or server):
+        raise Invalid(f"{app} is a web app: give its url")
+    if kind == "desktop" and (not build or url):
+        raise Invalid(f"{app} is a desktop app: give its build (a path or a version) and, if it needs one, its server")
+    if url and not re.match(r"^https?://", url):
+        raise Invalid(f"the url of {app} must start with http:// or https://")
+    entry = _env_entry(settings, project, env)
+    if app == apps_mod.default_app(settings) and kind == "web":
+        entry["url"] = url
+    else:
+        entry.setdefault("apps", {})[app] = {"url": url} if kind == "web" else \
+            {k: v for k, v in (("build", build), ("server", server)) if v}
+    settings["environments"][env] = entry
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
+def _level(b: dict) -> str:
+    level = _str(b, "level")
+    if level not in ("team", "personal"):
+        raise Invalid("level must be team (in the project) or personal (only you, on this machine)")
+    return level
+
+
+def save_rule(svc, b: dict, project: str) -> dict:
+    """Add a before or while rule to an environment, for the team (in the project) or only for me (local config)."""
+    env, level = _str(b, "env"), _level(b)
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    entry = _env_entry(settings, project, env)
+    scope = {}
+    for key in ("kinds", "areas", "roles"):
+        values = b.get(key) or []
+        if not isinstance(values, list):
+            raise Invalid(f"{key} must be a list")
+        if values:
+            scope[key] = values
+    rule = {"id": _str(b, "id"), "when": _str(b, "when"), "do": _str(b, "do"), "for": scope}
+    if _str(b, "undo"):
+        rule["undo"] = _str(b, "undo")
+    rule = env_rules.validate(rule)
+    team = list(entry.get("rules") or [])
+    personal = config.local_env_rules(project, env)
+    if any(r.get("id") == rule["id"] for r in (team if level == "team" else personal)):
+        raise Invalid(f"environment {env} already has a rule {rule['id']}", code="rule_id_taken")
+    if level == "team":
+        env_rules.merge(team + [rule], personal)
+        entry["rules"] = team + [rule]
+        settings["environments"][env] = entry
+        return _save_settings(svc, project, _int(b, "base_version"), settings)
+    env_rules.merge(team, personal + [rule])
+    config.set_local_env_rules(project, env, personal + [rule])
+    return {"rule": {**rule, "level": "personal"}}
+
+
+def remove_rule(svc, b: dict, project: str) -> dict:
+    env, level, rid = _str(b, "env"), _level(b), _str(b, "id")
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    entry = _env_entry(settings, project, env)
+    current = list(entry.get("rules") or []) if level == "team" else config.local_env_rules(project, env)
+    kept = [r for r in current if r.get("id") != rid]
+    if len(kept) == len(current):
+        raise NotFound(f"environment {env} has no {level} rule {rid}")
+    if level == "personal":
+        config.set_local_env_rules(project, env, kept)
+        return {"removed": rid}
+    if kept:
+        entry["rules"] = kept
+    else:
+        entry.pop("rules", None)
+    settings["environments"][env] = entry
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
+def add_login(svc, b: dict, project: str) -> dict:
+    """Register a login (or another credential): its name, type and what it is for. Values are set afterwards, per
+    field, and stay on this machine."""
+    cred = svc.add_credential(project, _str(b, "alias"), _str(b, "type"), _str(b, "description"), _str(b, "purpose"))
+    return {"login": cred.to_dict()}
+
+
+def remove_login(svc, b: dict, project: str) -> dict:
+    svc.remove_credential(project, _str(b, "alias"))
+    return {"removed": _str(b, "alias")}

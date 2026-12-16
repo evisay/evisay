@@ -59,6 +59,23 @@ def tests_using_app(svc, project: str, app: str) -> list[str]:
     return [r["key"] for r in rows]
 
 
+def check_removable(svc, project: str, found: dict, name: str) -> None:
+    """Refuse removing an app that is unknown, the last one, the default one, or acted on by test steps (CLI and UI)."""
+    from evisay.errors import NotFound
+
+    if name not in found:
+        raise NotFound(f"the project has no app {name}")
+    if len(found) == 1:
+        raise Invalid("a project keeps at least one app")
+    if name == default_app({"apps": found}):
+        raise Invalid(f"{name} is the default app: steps without an app act on it and each environment's url is "
+                      "its address, so it cannot be removed")
+    using = tests_using_app(svc, project, name)
+    if using:
+        more = f" and {len(using) - 5} more" if len(using) > 5 else ""
+        raise Invalid(f"test steps still act on {name}: {', '.join(using[:5])}{more}", code="app_in_use")
+
+
 def effective_driver(cfg: dict, settings: dict | None, app: str) -> str | None:
     """A web app: the personal browser_driver first (as before apps existed), then the app's driver, then the project's
     browser_driver. A desktop app: its own driver (none exist yet)."""
