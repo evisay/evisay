@@ -1,0 +1,15 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "closedByPullRequestsReferences": {"nodes": [
+          {"number": 8, "url": "https://github.com/acme/notes/pull/8", "repository": {"nameWithOwner": "acme/notes"}},
+          {"number": 10, "url": "https://github.com/Acme/Notes/pull/10", "repository": {"nameWithOwner": "Acme/Notes"}}
+        ]},
+        "linkedBranches": {"nodes": [
+          {"ref": {"name": "5-fix-checkout", "repository": {"nameWithOwner": "acme/notes"}}}
+        ]}
+      }
+    }
+  }
+}

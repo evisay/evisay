@@ -102,6 +102,11 @@ def test_gitlab_url_quotes_every_path_segment():
     assert url == "https://h.example/org/a%20b/c%25d/-/issues/e%21f%3Fg"
 
 
+def test_github_url_quotes_every_path_segment():
+    url = trackers.get("github").keys.url("https://h.example/org", "a b/c%d#e!f?g")
+    assert url == "https://h.example/a%20b/c%25d/issues/e%21f%3Fg"
+
+
 @pytest.mark.parametrize("name", trackers.names())
 def test_every_format_names_an_example(name):
     assert isinstance(trackers.get(name).keys.example, str) and trackers.get(name).keys.example

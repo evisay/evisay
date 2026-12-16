@@ -39,13 +39,13 @@ def graphql_url(api: str) -> str:
 
 class GitHubAPI:
     def __init__(self, token: str, repo: str, api: str = _DEFAULT_API,
-                 transport: httpx.BaseTransport | None = None):
+                 transport: httpx.BaseTransport | None = None, api_version: str = "2022-11-28"):
         self.repo = repo
         self.api = api.rstrip("/")
         self._client = httpx.Client(
             base_url=self.api, transport=transport, timeout=30,
             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-                     "X-GitHub-Api-Version": "2022-11-28"})
+                     "X-GitHub-Api-Version": api_version})
 
     def _send(self, method: str, url: str, allow: tuple[int, ...] = (), **kwargs) -> httpx.Response:
         # Errors name the method, path and HTTP status only: never the request headers (the token).

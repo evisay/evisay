@@ -27,6 +27,11 @@
 #                                  through a vendor CLI); gate_present is the usual predicate
 #   need_key: true               — a gate_present `bash` rule whose command names no readable key is refused in the
 #                                  main session (without it such a command passes: not a write to a known story)
+#   cli: create                  — for a tracker whose key format parses CLI lines (`cli_keys`, GitHub's): the rule
+#                                  applies only to a line the parser reads as creating an issue
+# When every tracker a `bash` rule names has a key format that parses CLI lines, the parser decides: the rule's
+# patterns are matched also against the line with its quoting removed, a line the parser reads as writing to no issue
+# is outside the rule (any predicate), and a line it cannot read gets need_key's refusal for every profile.
 #
 # If Evisay's database cannot be reached, every call in a gated group (tracker_write, and any
 # tool named by a `require` rule) is blocked; nothing else is affected. No gate state is cached.
@@ -94,7 +99,8 @@ bash_patterns:
   secret_fill: '\b(?:evisay|assay)["'']?\s+secret\s+(fill|code|name)\b'
   # Only the test-executor records an observed flag state (the run it executed is the evidence).
   flag_set: '\b(?:evisay|assay)["'']?\s+flag\s+set\b'
-  repo_write: '\bgit\b[^|;&]*?\s(commit|push|checkout|switch|reset|merge|rebase|clean|stash|apply|am|cherry-pick|revert|restore|rm|mv|add|tag|pull|init|clone|update-ref|config|gc|notes|worktree|submodule|replace|filter-branch|branch\s+-[dDmMcCf])\b'
+  # Linear form (each command's first git, then the verb after it) of `\bgit\b[^|;&]*?\s(commit|…)\b`, same matches.
+  repo_write: '(?:^|(?<=[|;&]))(?=([^|;&]*?\bgit\b))\1[^|;&]*?\s(commit|push|checkout|switch|reset|merge|rebase|clean|stash|apply|am|cherry-pick|revert|restore|rm|mv|add|tag|pull|init|clone|update-ref|config|gc|notes|worktree|submodule|replace|filter-branch|branch\s+-[dDmMcCf])\b'
   gh_write: '\bgh\s+(?!(pr\s+(view|list|diff|checks|status)|issue\s+(view|list)|repo\s+view|search|auth\s+status|run\s+(view|list))\b)\S+'
   # Any Azure CLI command except the reads an analysis needs.
   az_write: '\baz\s+(?!(boards\s+(work-item\s+show|query)|repos\s+pr\s+(show|list)|pipelines\s+runs\s+(show|list)|account\s+show)\b)\S+'
@@ -116,11 +122,19 @@ bash_patterns:
   glab_api_issue_create: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=.*projects/[^\s''"/]+/issues(?:$|[\s''"?]))(?:(?=.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:POST)\b)|(?=.*(?<![\w-])(?:-[A-Za-z]*[fF]|--(?:raw-field|field|input|form)\b))(?:(?!.*(?<![\w-])(?:-[A-Za-z]*X|--method)[=\s]*[''"]?(?i:GET|HEAD|PUT|PATCH|DELETE)\b)|(?=.*\bglab\b)))'
   # a GraphQL mutation on work items, issues or notes: the issue cannot be read from it
   glab_api_graphql_write: '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?=.*\bapi\b)(?=.*\bgraphql\b)(?=.*(?i:mutation))(?=.*(?i:workitem|issue|note))'
+  # GitHub's CLI in a GitHub-tracker project: any line with the word gh, in any case (the subcommand or the issue may
+  # be hidden: `gh $CMD close 5`, `echo issue close 5 | xargs gh`). The parser decides: these rules are matched also
+  # against a copy of the line with its quoting removed (`g''h iss''ue cl""ose 5`), and GitHubKeys.cli_keys reads the
+  # line as the shell would; a line it reads as writing to no issue is not touched by the rules, what it cannot read
+  # is refused.
+  gh_any: '(?i)\bgh\b'
 
 # Azure Boards and GitLab MCP servers are not gated by the tool globs above: the hook classifies each call from the
 # catalog's tracker map (integrations.tracker_classify). A key write needs the tracker_write gate of each work item
-# or issue it names (the message is main.require's tracker_write message); subagents never create, scope-write or
-# key-write there.
+# or issue it names (the message is main.require's tracker_write message). A subagent never creates or key-writes
+# work items or issues there (on another vendor's server than its project's tracker: only for a tool that vendor's map
+# names); its repository writes (pull and merge requests, branches, pipelines: the map's scope tools) pass, except for
+# tech-analyst and when EVISAY_CI=1.
 
 profiles:
   main:
@@ -157,6 +171,19 @@ profiles:
         trackers: [gitlab]
         predicate: deny
         message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
+      # GitHub's CLI: each issue the line writes to needs its approval; a line the parser cannot read is refused; a
+      # create goes through bug triage (`cli: create`: the rule applies only to a line the parser reads as a create).
+      - bash: [$gh_any]
+        trackers: [github]
+        predicate: gate_present
+        gate: tracker_write
+        need_key: true
+        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
+      - bash: [$gh_any]
+        trackers: [github]
+        cli: create
+        predicate: deny
+        message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
 
   # Merged into every profile, main included, when EVISAY_CI=1: the CI Claude run only drafts; the action's own
   # steps (`evisay ci publish`, `evisay ci outdated`, `evisay ci react`) post, outside the hook. The action's own step
@@ -165,6 +192,13 @@ profiles:
     deny_bash: [$approve, $gh_write, $az_write, $glab_write, '\b(?:evisay|assay)["'']?\s+pr\s+discussion\b']
 
   _subagent:
+    # in a GitHub-tracker project (the subagent's bound project's tracker): gh issue writes, creates and lines the
+    # parser cannot read are the main session's; reads pass; elsewhere gh is decided as before
+    require:
+      - bash: [$gh_any]
+        trackers: [github]
+        predicate: deny
+        message: "Writing to GitHub issues is reserved for the main session: return the request to it."
     deny_tools: [$tracker_write, $real_browser, $desktop_risky, mcp__*__browser_run_code_unsafe,
                  mcp__*__createConfluenceContent, mcp__*__updateConfluenceContent]
     deny_bash:
@@ -173,8 +207,10 @@ profiles:
       - '\baz\s+boards\s+work-item\s+(update|create|delete)\b'
       - $az_write
       - $glab_write
-      - '\bglab\b[^|;&\n]*\bissue\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del|create|new)\b'
-      - '\bglab\b[^|;&\n]*\bincident\b[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del)\b'
+      # Linear forms (each command's first glab, then its first issue/incident after it, then the verb) of
+      # `\bglab\b[^|;&\n]*\bissue\b[^|;&\n]*\b(?:note|…)\b` and the incident one, with the same matches.
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\bglab\b))\1(?=([^|;&\n]*?\bissue\b))\2[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del|create|new)\b'
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\bglab\b))\1(?=([^|;&\n]*?\bincident\b))\2[^|;&\n]*\b(?:note|comment|update|close|reopen|open|delete|del)\b'
       - '\b(?:evisay|assay)["'']?\s+area\s+(retire|merge|accept|dismiss|revise)\b'
       - '\b(?:evisay|assay)["'']?\s+test\s+area-(add|remove|move)\b'
       - '\b(?:evisay|assay)["'']?\s+(dispatch\s+(?!bind\b)|session\s+(init|set|close|cancel))'
@@ -183,15 +219,21 @@ profiles:
       - '\b(?:evisay|assay)["'']?\s+trial\s+(start|finish)\b'
       - '\b(?:evisay|assay)["'']?\s+anomaly\s+(dismiss|reopen|bug)\b'
       # a subagent may only build an import plan: a literal --plan, and no quoting or substitution that could hide a flag
-      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b(?![^|;&\n]*\s--plan(?=\s|$))'
-      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
-      - '\b(?:evisay|assay)["'']?\s+run\s+start\b(?![^|;&\n]*\s--(execution|trial)\b)'
+      # Written to run in linear time, with the same matches as the plain forms (`H(?![^|;&\n]*T)` and
+      # `H[^|;&\n]*X`; tests/test_linear_patterns.py keeps those and compares). "Without T after it": only the last
+      # head of a command is tried (a later head on the same line of that command has less after it). "With X after
+      # it": the first head of each command, plus, as a second pattern, any head that spans a line break.
+      - '\b(?:evisay|assay)["'']?\s+tm\s+import\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+tm[^\S\n]+import\b)(?![^|;&\n]*\s--plan(?=\s|$))'
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+tm[^\S\n]+import\b))\1[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
+      - '\b(?:evisay|assay)["'']?(?:[^\S\n]*\n\s*tm\s+|[^\S\n]+tm[^\S\n]*\n\s*)import\b[^|;&\n]*(["''`#<>]|\$\(|\s--ap)'
+      - '\b(?:evisay|assay)["'']?\s+run\s+start\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+run[^\S\n]+start\b)(?![^|;&\n]*\s--(execution|trial)\b)'
       - '\b(?:evisay|assay)["'']?\s+(project\s+set|config\s+set|integrations\s+save-custom|tm\s+(link|unlink|done|sync-set))\b'
-      - '\b(?:evisay|assay)["'']?\s+flag\s+set\b(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
+      - '\b(?:evisay|assay)["'']?\s+flag\s+set\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+flag[^\S\n]+set\b)(?![^|;&\n]*\s--observed-run[\s=]+[0-9a-fA-F-]{4,})'
       - '\b(?:evisay|assay)["'']?\s+secret\s+(set|forget|env|capture-totp)\b'
       - '\b(?:evisay|assay)["'']?\s+(db\s+use|backup|restore)\b'
-      - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*\s--dry-run(?=\s|$))'
-      - '\b(?:evisay|assay)["'']?\s+import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
+      - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+import\b)(?![^|;&\n]*\s--dry-run(?=\s|$))'
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+import\b))\1[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
+      - '\b(?:evisay|assay)["'']?[^\S\n]*\n\s*import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
       - '\b(?:evisay|assay)["'']?\s+(project\s+(archive|unarchive)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
       - '\b(?:evisay|assay)["'']?\s+credential\s+(add|remove)\b'
       - '\b(?:evisay|assay)["'']?\s+evidence\s+attach\b'
@@ -211,17 +253,25 @@ profiles:
       - '\bosascript\b'
       # The Windows driver's own servers, and PowerShell UI Automation or synthetic keys (best effort, as above).
       - '(?i)flaui|winpilot'
-      - '(?i)\b(powershell|pwsh)(\.exe)?\b[^|;&\n]*(UIAutomation|SendKeys|SendWait|SetForegroundWindow)'
+      # Linear form (as the state/browser one below) of `\b(powershell|pwsh)(\.exe)?\b[^|;&\n]*(UIAutomation|…)`,
+      # with the same matches: the first such word of each command, then the name later in that command.
+      - '(?i)(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:powershell|pwsh)\b))\1[^|;&\n]*(UIAutomation|SendKeys|SendWait|SetForegroundWindow)'
       - 'python[0-9.]*\s+(-c\b|-\s|-$|<<)'
       - '\bpsql\b'
       - 'active-agent\.json'
       - 'state/agents\b'
       - 'secrets\.yml'
-      - '\b(cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b[^|;&]*state/browser'
-      - '\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
+      # A reader of a saved browser session: one of these words, then state/browser later in the same command (no
+      # `|`, `;` or `&` between). Written to run in linear time: it starts only where a command starts, finds the
+      # first such word there once (the lookahead and \1 do not backtrack), then looks for state/browser after it.
+      # It matches exactly the lines that `\b(cat|…|tar)\b[^|;&]*state/browser` matches.
+      - '(?:^|(?<=[|;&]))(?=([^|;&]*?\b(?:cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b))\1[^|;&]*state/browser'
+      # Linear form of `\bplaywright-cli\b[^|;&]*\s(cookie-(list|get)|…|state-save)\b`, with the same matches.
+      - '(?:^|(?<=[|;&]))(?=([^|;&]*?\bplaywright-cli\b))\1[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
       - '\b(?:evisay|assay)["'']?\s+ui\b'
       - '\b(?:evisay|assay)\.ui\.server\b'
-      - '\b(curl|wget|nc)\b[^|;&\n]*(127\.0\.0\.1|localhost)'
+      # Linear form of `\b(curl|wget|nc)\b[^|;&\n]*(127\.0\.0\.1|localhost)`, with the same matches.
+      - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:curl|wget|nc)\b))\1[^|;&\n]*(127\.0\.0\.1|localhost)'
 
   subagent-unknown:
     deny_tools: [$browser, $desktop]

@@ -18,7 +18,7 @@ Evisay runs inside Claude Code on your machine. Setup takes a few minutes.
 
 Claude Code asks for:
 
-- your tracker (YouTrack, Jira, Azure Boards or GitLab), and whether Evisay reaches it with a token or through the tracker's MCP server;
+- your tracker (YouTrack, Jira, Azure Boards, GitLab or GitHub Issues), and whether Evisay reaches it with a token or through the tracker's MCP server;
 - its URL and token, and your project;
 - your browser driver (Playwright MCP or Playwright CLI, whichever your company approves);
 - your test environments, as `name=url` pairs.
@@ -27,7 +27,7 @@ On the next start Evisay installs itself in the background: a private Python env
 database (`pgserver`) under `~/.evisay/`. Run `/evisay:setup` to finish anything still missing, such as the browser
 driver install. Your install answers are kept, so it never asks for them again, even after a failed first install.
 
-If Claude Code already reaches your tracker through its MCP server (YouTrack's, the Atlassian plugin for Jira, Microsoft's Azure DevOps server, or GitLab's own),
+If Claude Code already reaches your tracker through its MCP server (YouTrack's, the Atlassian plugin for Jira, Microsoft's Azure DevOps server, or GitLab's or GitHub's own),
 Evisay uses that and needs no token. Change your answers with `/plugin configure evisay@evisay`. That form is Claude Code's: after a reinstall it can come up
 empty although Evisay still has your answers. Fill in only what you want to change; the fields you leave blank keep
 their values.
@@ -41,6 +41,11 @@ and press Enter. On macOS and Linux, Evisay keeps that command at `~/.local/bin/
 new version at once, without a new Claude Code session; a file there that Evisay did not write is left alone. If `~/.local/bin` is not on
 your `PATH`, `evisay setup check` (and `/evisay:setup`) gives you the line to add to `~/.zprofile` (zsh) or `~/.bashrc`
 (bash). Set `EVISAY_LAUNCHER_DIR` to put the command in another folder.
+
+For GitHub Issues the alias is `github`: `evisay secret set github`. The token is a fine-grained personal access token
+with **Issues: Read and write** (and **Pull requests: Read**) on the repository, or a classic token with the `repo`
+scope. GitHub's own MCP server reads a separate token, the one in the environment variable
+`GITHUB_PERSONAL_ACCESS_TOKEN`, which you set in your own environment.
 
 **Logging in with the Playwright MCP driver.** Evisay keeps a copy of your stored credential fields (passwords and
 usernames, not tokens or authenticator keys) in `~/.evisay/playwright-mcp-secrets.env` (mode 0600), the format

@@ -15,7 +15,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 from evisay import config, paths, plugin_config
 from evisay.errors import Invalid, SchemaMismatch, Unavailable
@@ -180,20 +180,36 @@ def with_run_host(name: str, conn: dict | None, env: Mapping[str, str] | None = 
     return conn
 
 
+def _host_token(host: str, env: Mapping[str, str]) -> tuple[str | None, bool]:
+    """The tracker's token from the host's: on GitHub the job's own token (Bearer is GitHub's only form, so no flag;
+    none found is no token, the project's own secret then stands), elsewhere `host_token`."""
+    if host != "github":
+        return host_token(host, env)
+    try:
+        return github_token(env), False
+    except Invalid:
+        return None, False
+
+
 def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_sha: str, started: str,
              host: str = "github", host_url: str | None = None) -> dict:
     from evisay import trackers
 
     opts = plugin_config.read_options(env)
     pipeline_token, bearer = None, False  # the host token the tracker uses, and whether it goes with Bearer
-    same_vendor = host != "github" and (opts.get("tracker") or "").lower() == host
+    same_vendor = (opts.get("tracker") or "").lower() == host  # GitHub issues on GitHub too
     if same_vendor:
         if host_url and not opts.get("tracker_url"):
             opts["tracker_url"] = host_url
-        if host == "gitlab" and not opts.get("tracker_repo"):
-            opts["tracker_repo"] = unquote(repo)  # the merge request's project is where the issues live
+        api_url = (env.get("GITHUB_API_URL") or "").strip().rstrip("/")
+        api_host = (urlsplit(api_url).hostname or "").lower() if api_url else ""
+        if (host == "github" and not opts.get("tracker_url") and api_url and api_url != "https://api.github.com"
+                and not api_host.endswith(".ghe.com")):  # *.ghe.com is not supported: leave the URL unset
+            opts["tracker_url"] = api_url  # a GitHub Enterprise Server runner names its own API
+        if host in ("gitlab", "github") and not opts.get("tracker_repo"):
+            opts["tracker_repo"] = unquote(repo)  # the pull request's repository is where the issues live
         if not opts.get("tracker_token"):
-            pipeline_token, bearer = host_token(host, env)
+            pipeline_token, bearer = _host_token(host, env)
     try:
         has_default_url = trackers.get((opts.get("tracker") or "youtrack").lower()).default_base_url is not None
     except Invalid:  # an unknown tracker type is reported later, where it is used
@@ -228,10 +244,10 @@ def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_s
                 secrets.provider().set(tracker["token_alias"], opts["tracker_token"])
             else:
                 notes.append("shared project has no tracker token alias")
-        elif host != "github" and tracker.get("type") == host:  # the shared tracker is the host's vendor
+        elif tracker.get("type") == host:  # the shared tracker is the host's vendor
             from evisay import secrets
 
-            shared_token, shared_bearer = host_token(host, env)
+            shared_token, shared_bearer = _host_token(host, env)
             if shared_token:
                 secrets.provider().set(tracker.get("token_alias") or host, shared_token)
                 if shared_bearer:
@@ -664,9 +680,10 @@ def github_token(env=None) -> str:
     import subprocess
 
     env = os.environ if env is None else env
-    token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN")
-    if token:
-        return token
+    for var in ("GITHUB_TOKEN", "GH_TOKEN"):
+        token = (env.get(var) or "").strip()
+        if token:
+            return token
     try:
         done = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):

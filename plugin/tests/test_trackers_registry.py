@@ -23,9 +23,18 @@ def test_unknown_tracker_message_lists_every_registered_name():
     assert "(supported: youtrack, jira, azure)" in str(exc.value)
 
 
+@pytest.mark.skip(reason="replaced by test_unknown_tracker_message_lists_github: github is now registered")
 def test_unknown_tracker_message_lists_gitlab():
     supported = ", ".join(trackers.names())
     with pytest.raises(Invalid) as exc:
         trackers.get("linear")
     assert str(exc.value) == f"tracker type 'linear' is not supported yet (supported: {supported})"
     assert "(supported: youtrack, jira, azure, gitlab)" in str(exc.value)
+
+
+def test_unknown_tracker_message_lists_github():
+    supported = ", ".join(trackers.names())
+    with pytest.raises(Invalid) as exc:
+        trackers.get("linear")
+    assert str(exc.value) == f"tracker type 'linear' is not supported yet (supported: {supported})"
+    assert "(supported: youtrack, jira, azure, gitlab, github)" in str(exc.value)

@@ -58,6 +58,8 @@ def _dispatch_session(svc, args, project, params):
         return svc.open_session(project, pr_subject(params["change"], params.get("repo")), flow="pr", mode="pr", subject_kind="pr").key
     if args.agent == "test-reviewer" and args.mode == "pairs":  # about the project's marks, not a story: no session
         return None
+    from evisay.cli.session import _lookup
+
     ref = args.key
     if args.agent == "explorer" and args.mode == "survey":
         try:  # an exploration's own session, which for a story's exploration is the story's
@@ -65,7 +67,7 @@ def _dispatch_session(svc, args, project, params):
         except (Invalid, NotFound):
             pass
     try:
-        session = svc.get_session(ref, project)
+        session = _lookup(args, ref, lambda r: svc.get_session(r, project))
         if session.lifecycle != "open":
             if session.subject_kind == "story" and session.lifecycle == "closed":
                 # A story keeps one session for its life: session init reopens it; --new would make a second.
@@ -353,9 +355,10 @@ def check(args):
                              f"evisay project set {out['project']} tracker.access mcp --base-version N")
             elif out["tracker"] == "missing_token":
                 hints.append(f"tracker token: evisay secret set {alias} (paste the token on stdin)")
-            if tracker["type"] == "gitlab" and not tracker.get("default_repo"):
+            if tracker["type"] in ("gitlab", "github") and not tracker.get("default_repo"):
+                form = "owner/repo" if tracker["type"] == "github" else "group/project"
                 hints.append("tracker: `#12` and bug filing need tracker.default_repo "
-                             f"(evisay project set {out['project']} tracker.default_repo group/project --base-version N)")
+                             f"(evisay project set {out['project']} tracker.default_repo {form} --base-version N)")
         else:
             hints.append("tracker: evisay project set KEY tracker.type youtrack, tracker.base_url, tracker.token_alias")
     if not out["browser_driver"]:

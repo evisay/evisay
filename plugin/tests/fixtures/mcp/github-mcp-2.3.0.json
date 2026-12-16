@@ -1,0 +1,5007 @@
+{
+ "source": "tool schema snapshots (pkg/github/__toolsnaps__) of github/github-mcp-server v2.3.0, taken 2026-12-16; every tool the server can register, feature-flagged ones included - a superset of what one connection lists",
+ "version": "2.3.0",
+ "tools": [
+  {
+   "name": "actions_get",
+   "args": [
+    "method",
+    "owner",
+    "repo",
+    "resource_id"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "resource_id"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "get_workflow",
+     "get_workflow_run",
+     "get_workflow_job",
+     "download_workflow_run_artifact",
+     "get_workflow_run_usage",
+     "get_workflow_run_logs_url"
+    ]
+   },
+   "arg_types": {
+    "method": "string",
+    "owner": "string",
+    "repo": "string",
+    "resource_id": "string"
+   }
+  },
+  {
+   "name": "actions_list",
+   "args": [
+    "method",
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "resource_id",
+    "workflow_jobs_filter",
+    "workflow_runs_filter"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "list_workflows",
+     "list_workflow_runs",
+     "list_workflow_jobs",
+     "list_workflow_run_artifacts"
+    ]
+   },
+   "arg_types": {
+    "method": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string",
+    "resource_id": "string",
+    "workflow_jobs_filter": "object",
+    "workflow_runs_filter": "object"
+   }
+  },
+  {
+   "name": "actions_run_trigger",
+   "args": [
+    "inputs",
+    "method",
+    "owner",
+    "ref",
+    "repo",
+    "run_id",
+    "workflow_id"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "run_workflow",
+     "rerun_workflow_run",
+     "rerun_failed_jobs",
+     "cancel_workflow_run",
+     "delete_workflow_run_logs"
+    ]
+   },
+   "arg_types": {
+    "inputs": "object",
+    "method": "string",
+    "owner": "string",
+    "ref": "string",
+    "repo": "string",
+    "run_id": "number",
+    "workflow_id": "string"
+   }
+  },
+  {
+   "name": "add_comment_to_pending_review",
+   "args": [
+    "body",
+    "line",
+    "owner",
+    "path",
+    "pullNumber",
+    "repo",
+    "side",
+    "startLine",
+    "startSide",
+    "subjectType"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "path",
+    "body",
+    "subjectType"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "side": [
+     "LEFT",
+     "RIGHT"
+    ],
+    "startSide": [
+     "LEFT",
+     "RIGHT"
+    ],
+    "subjectType": [
+     "FILE",
+     "LINE"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "line": "number",
+    "owner": "string",
+    "path": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "side": "string",
+    "startLine": "number",
+    "startSide": "string",
+    "subjectType": "string"
+   }
+  },
+  {
+   "name": "add_issue_comment",
+   "args": [
+    "body",
+    "comment_id",
+    "issue_number",
+    "owner",
+    "reaction",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "reaction": [
+     "+1",
+     "-1",
+     "laugh",
+     "confused",
+     "heart",
+     "hooray",
+     "rocket",
+     "eyes"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "comment_id": "integer",
+    "issue_number": "number",
+    "owner": "string",
+    "reaction": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "add_issue_comment_reaction",
+   "args": [
+    "comment_id",
+    "content",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "content"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "content": [
+     "+1",
+     "-1",
+     "laugh",
+     "confused",
+     "heart",
+     "hooray",
+     "rocket",
+     "eyes"
+    ]
+   },
+   "arg_types": {
+    "comment_id": "number",
+    "content": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "add_issue_reaction",
+   "args": [
+    "content",
+    "issue_number",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "content"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "content": [
+     "+1",
+     "-1",
+     "laugh",
+     "confused",
+     "heart",
+     "hooray",
+     "rocket",
+     "eyes"
+    ]
+   },
+   "arg_types": {
+    "content": "string",
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "add_pull_request_review_comment",
+   "args": [
+    "body",
+    "line",
+    "owner",
+    "path",
+    "pullNumber",
+    "repo",
+    "side",
+    "startLine",
+    "startSide",
+    "subjectType"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "path",
+    "body",
+    "subjectType"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "side": [
+     "LEFT",
+     "RIGHT"
+    ],
+    "startSide": [
+     "LEFT",
+     "RIGHT"
+    ],
+    "subjectType": [
+     "FILE",
+     "LINE"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "line": "number",
+    "owner": "string",
+    "path": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "side": "string",
+    "startLine": "number",
+    "startSide": "string",
+    "subjectType": "string"
+   }
+  },
+  {
+   "name": "add_pull_request_review_comment_reaction",
+   "args": [
+    "comment_id",
+    "content",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "content"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "content": [
+     "+1",
+     "-1",
+     "laugh",
+     "confused",
+     "heart",
+     "hooray",
+     "rocket",
+     "eyes"
+    ]
+   },
+   "arg_types": {
+    "comment_id": "number",
+    "content": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "add_reply_to_pull_request_comment",
+   "args": [
+    "body",
+    "commentId",
+    "owner",
+    "pullNumber",
+    "reaction",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "commentId"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "reaction": [
+     "+1",
+     "-1",
+     "laugh",
+     "confused",
+     "heart",
+     "hooray",
+     "rocket",
+     "eyes"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "commentId": "number",
+    "owner": "string",
+    "pullNumber": "number",
+    "reaction": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "add_sub_issue",
+   "args": [
+    "issue_number",
+    "owner",
+    "replace_parent",
+    "repo",
+    "sub_issue_id"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "sub_issue_id"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "issue_number": "number",
+    "owner": "string",
+    "replace_parent": "boolean",
+    "repo": "string",
+    "sub_issue_id": "number"
+   }
+  },
+  {
+   "name": "assign_copilot_to_issue",
+   "args": [
+    "base_ref",
+    "custom_instructions",
+    "issue_number",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number"
+   ],
+   "annotations": {
+    "idempotentHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "base_ref": "string",
+    "custom_instructions": "string",
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "assign_copilot_to_issue_with_intent",
+   "args": [
+    "base_ref",
+    "confidence",
+    "custom_instructions",
+    "is_suggestion",
+    "issue_number",
+    "owner",
+    "rationale",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "rationale",
+    "confidence",
+    "is_suggestion"
+   ],
+   "annotations": {
+    "idempotentHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "confidence": [
+     "LOW",
+     "MEDIUM",
+     "HIGH"
+    ]
+   },
+   "arg_types": {
+    "base_ref": "string",
+    "confidence": "string",
+    "custom_instructions": "string",
+    "is_suggestion": "boolean",
+    "issue_number": "number",
+    "owner": "string",
+    "rationale": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "create_automation",
+   "args": [
+    "continuous_history",
+    "enabled",
+    "model",
+    "name",
+    "owner",
+    "prompt",
+    "reasoning_effort",
+    "repo",
+    "require_actor_write_permission",
+    "tools",
+    "triggers",
+    "type"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "name",
+    "prompt"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "type": [
+     "personal",
+     "shared"
+    ]
+   },
+   "arg_types": {
+    "continuous_history": "boolean",
+    "enabled": "boolean",
+    "model": "string",
+    "name": "string",
+    "owner": "string",
+    "prompt": "string",
+    "reasoning_effort": "string",
+    "repo": "string",
+    "require_actor_write_permission": "boolean",
+    "tools": "array",
+    "triggers": "object",
+    "type": "string"
+   }
+  },
+  {
+   "name": "create_branch",
+   "args": [
+    "branch",
+    "from_branch",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "branch"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "branch": "string",
+    "from_branch": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "create_gist",
+   "args": [
+    "content",
+    "description",
+    "filename",
+    "public"
+   ],
+   "required": [
+    "filename",
+    "content"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "content": "string",
+    "description": "string",
+    "filename": "string",
+    "public": "boolean"
+   }
+  },
+  {
+   "name": "create_issue",
+   "args": [
+    "body",
+    "owner",
+    "parent_issue_number",
+    "parent_owner",
+    "parent_repo",
+    "repo",
+    "title"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "title"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "body": "string",
+    "owner": "string",
+    "parent_issue_number": "number",
+    "parent_owner": "string",
+    "parent_repo": "string",
+    "repo": "string",
+    "title": "string"
+   }
+  },
+  {
+   "name": "create_or_update_file",
+   "args": [
+    "allow_symlink_write",
+    "branch",
+    "content",
+    "message",
+    "owner",
+    "path",
+    "repo",
+    "sha"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "path",
+    "content",
+    "message",
+    "branch"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "allow_symlink_write": "boolean",
+    "branch": "string",
+    "content": "string",
+    "message": "string",
+    "owner": "string",
+    "path": "string",
+    "repo": "string",
+    "sha": "string"
+   }
+  },
+  {
+   "name": "create_pull_request",
+   "args": [
+    "base",
+    "body",
+    "draft",
+    "head",
+    "maintainer_can_modify",
+    "owner",
+    "repo",
+    "reviewers",
+    "title"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "title",
+    "head",
+    "base"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "base": "string",
+    "body": "string",
+    "draft": "boolean",
+    "head": "string",
+    "maintainer_can_modify": "boolean",
+    "owner": "string",
+    "repo": "string",
+    "reviewers": "array",
+    "title": "string"
+   }
+  },
+  {
+   "name": "create_pull_request_review",
+   "args": [
+    "body",
+    "commitID",
+    "event",
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "event": [
+     "APPROVE",
+     "REQUEST_CHANGES",
+     "COMMENT"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "commitID": "string",
+    "event": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "create_repository",
+   "args": [
+    "autoInit",
+    "description",
+    "name",
+    "organization",
+    "private"
+   ],
+   "required": [
+    "name"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "autoInit": "boolean",
+    "description": "string",
+    "name": "string",
+    "organization": "string",
+    "private": "boolean"
+   }
+  },
+  {
+   "name": "create_repository_ruleset",
+   "args": [
+    "bypass_actors",
+    "conditions",
+    "enforcement",
+    "enterprise",
+    "level",
+    "name",
+    "org",
+    "owner",
+    "repo",
+    "rules",
+    "target"
+   ],
+   "required": [
+    "level",
+    "name",
+    "enforcement",
+    "rules"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "enforcement": [
+     "disabled",
+     "active",
+     "evaluate"
+    ],
+    "level": [
+     "repository",
+     "organization",
+     "enterprise"
+    ],
+    "target": [
+     "branch",
+     "tag",
+     "push",
+     "repository"
+    ]
+   },
+   "arg_types": {
+    "bypass_actors": "array",
+    "conditions": "object",
+    "enforcement": "string",
+    "enterprise": "string",
+    "level": "string",
+    "name": "string",
+    "org": "string",
+    "owner": "string",
+    "repo": "string",
+    "rules": "array",
+    "target": "string"
+   }
+  },
+  {
+   "name": "custom_properties_read",
+   "args": [
+    "enterprise",
+    "level",
+    "org",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "level"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "level": [
+     "repository",
+     "organization",
+     "enterprise"
+    ]
+   },
+   "arg_types": {
+    "enterprise": "string",
+    "level": "string",
+    "org": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "custom_properties_write",
+   "args": [
+    "enterprise",
+    "level",
+    "org",
+    "owner",
+    "properties",
+    "repo"
+   ],
+   "required": [
+    "level",
+    "properties"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "level": [
+     "repository",
+     "organization",
+     "enterprise"
+    ]
+   },
+   "arg_types": {
+    "enterprise": "string",
+    "level": "string",
+    "org": "string",
+    "owner": "string",
+    "properties": "array",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "delete_automation",
+   "args": [
+    "automation_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "automation_id"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "automation_id": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "delete_file",
+   "args": [
+    "branch",
+    "message",
+    "owner",
+    "path",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "path",
+    "message",
+    "branch"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "branch": "string",
+    "message": "string",
+    "owner": "string",
+    "path": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "delete_pending_pull_request_review",
+   "args": [
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "delete_repository",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "discussion_comment_write",
+   "args": [
+    "body",
+    "commentNodeID",
+    "discussionNumber",
+    "method",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "method"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "add",
+     "reply",
+     "update",
+     "delete",
+     "mark_answer",
+     "unmark_answer"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "commentNodeID": "string",
+    "discussionNumber": "number",
+    "method": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "dismiss_notification",
+   "args": [
+    "state",
+    "threadID"
+   ],
+   "required": [
+    "threadID",
+    "state"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "state": [
+     "read",
+     "done"
+    ]
+   },
+   "arg_types": {
+    "state": "string",
+    "threadID": "string"
+   }
+  },
+  {
+   "name": "find_duplicate",
+   "args": [
+    "confidence_threshold",
+    "issue_number",
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "confidence_threshold": "number",
+    "issue_number": "number",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   },
+   "feature_flag": "duplicate_detection"
+  },
+  {
+   "name": "fork_repository",
+   "args": [
+    "organization",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "organization": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_automation",
+   "args": [
+    "automation_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "automation_id"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "automation_id": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_automation_revision",
+   "args": [
+    "automation_id",
+    "owner",
+    "repo",
+    "revision_id"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "automation_id",
+    "revision_id"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "automation_id": "string",
+    "owner": "string",
+    "repo": "string",
+    "revision_id": "string"
+   }
+  },
+  {
+   "name": "get_automations_configuration_for_repository",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_code_quality_finding",
+   "args": [
+    "findingNumber",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "findingNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "findingNumber": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_code_scanning_alert",
+   "args": [
+    "alertNumber",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "alertNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "alertNumber": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_commit",
+   "args": [
+    "detail",
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "sha"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "sha"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "detail": [
+     "none",
+     "stats",
+     "full_patch"
+    ]
+   },
+   "arg_types": {
+    "detail": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string",
+    "sha": "string"
+   }
+  },
+  {
+   "name": "get_dependabot_alert",
+   "args": [
+    "alertNumber",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "alertNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "alertNumber": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_discussion",
+   "args": [
+    "discussionNumber",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "discussionNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "discussionNumber": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_discussion_comments",
+   "args": [
+    "after",
+    "discussionNumber",
+    "includeReplies",
+    "owner",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "discussionNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "after": "string",
+    "discussionNumber": "number",
+    "includeReplies": "boolean",
+    "owner": "string",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_file_blame",
+   "args": [
+    "after",
+    "end_line",
+    "owner",
+    "path",
+    "perPage",
+    "ref",
+    "repo",
+    "start_line"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "path"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "after": "string",
+    "end_line": "number",
+    "owner": "string",
+    "path": "string",
+    "perPage": "number",
+    "ref": "string",
+    "repo": "string",
+    "start_line": "number"
+   }
+  },
+  {
+   "name": "get_file_contents",
+   "args": [
+    "fields",
+    "owner",
+    "path",
+    "ref",
+    "repo",
+    "sha"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "fields": "array",
+    "owner": "string",
+    "path": "string",
+    "ref": "string",
+    "repo": "string",
+    "sha": "string"
+   }
+  },
+  {
+   "name": "get_gist",
+   "args": [
+    "gist_id"
+   ],
+   "required": [
+    "gist_id"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "gist_id": "string"
+   }
+  },
+  {
+   "name": "get_global_security_advisory",
+   "args": [
+    "ghsaId"
+   ],
+   "required": [
+    "ghsaId"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "ghsaId": "string"
+   }
+  },
+  {
+   "name": "get_job_logs",
+   "args": [
+    "failed_only",
+    "job_id",
+    "owner",
+    "repo",
+    "return_content",
+    "run_id",
+    "tail_lines"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "failed_only": "boolean",
+    "job_id": "number",
+    "owner": "string",
+    "repo": "string",
+    "return_content": "boolean",
+    "run_id": "number",
+    "tail_lines": "number"
+   },
+   "variants": [
+    "get_job_logs",
+    "get_job_logs_actions"
+   ]
+  },
+  {
+   "name": "get_label",
+   "args": [
+    "name",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "name"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "name": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_latest_release",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_me",
+   "args": [],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {}
+  },
+  {
+   "name": "get_notification_details",
+   "args": [
+    "notificationID"
+   ],
+   "required": [
+    "notificationID"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "notificationID": "string"
+   }
+  },
+  {
+   "name": "get_release_by_tag",
+   "args": [
+    "owner",
+    "repo",
+    "tag"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "tag"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string",
+    "tag": "string"
+   }
+  },
+  {
+   "name": "get_repository_tree",
+   "args": [
+    "owner",
+    "path_filter",
+    "recursive",
+    "repo",
+    "tree_sha"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "path_filter": "string",
+    "recursive": "boolean",
+    "repo": "string",
+    "tree_sha": "string"
+   }
+  },
+  {
+   "name": "get_secret_scanning_alert",
+   "args": [
+    "alertNumber",
+    "hide_secret",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "alertNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "alertNumber": "number",
+    "hide_secret": "boolean",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "get_tag",
+   "args": [
+    "owner",
+    "repo",
+    "tag"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "tag"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string",
+    "tag": "string"
+   }
+  },
+  {
+   "name": "get_team_members",
+   "args": [
+    "org",
+    "team_slug"
+   ],
+   "required": [
+    "org",
+    "team_slug"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "org": "string",
+    "team_slug": "string"
+   }
+  },
+  {
+   "name": "get_teams",
+   "args": [
+    "user"
+   ],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "user": "string"
+   }
+  },
+  {
+   "name": "hide_issue_comment",
+   "args": [
+    "classifier",
+    "comment_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "classifier"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "classifier": [
+     "SPAM",
+     "ABUSE",
+     "OFF_TOPIC",
+     "OUTDATED",
+     "DUPLICATE",
+     "RESOLVED",
+     "LOW_QUALITY"
+    ]
+   },
+   "arg_types": {
+    "classifier": "string",
+    "comment_id": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "hide_pull_request_review",
+   "args": [
+    "classifier",
+    "owner",
+    "pullNumber",
+    "repo",
+    "review_id"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "review_id",
+    "classifier"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "classifier": [
+     "SPAM",
+     "ABUSE",
+     "OFF_TOPIC",
+     "OUTDATED",
+     "DUPLICATE",
+     "RESOLVED",
+     "LOW_QUALITY"
+    ]
+   },
+   "arg_types": {
+    "classifier": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "review_id": "number"
+   }
+  },
+  {
+   "name": "hide_pull_request_review_comment",
+   "args": [
+    "classifier",
+    "comment_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "classifier"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "classifier": [
+     "SPAM",
+     "ABUSE",
+     "OFF_TOPIC",
+     "OUTDATED",
+     "DUPLICATE",
+     "RESOLVED",
+     "LOW_QUALITY"
+    ]
+   },
+   "arg_types": {
+    "classifier": "string",
+    "comment_id": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "issue_artifact_read",
+   "args": [
+    "artifact_number",
+    "issue_number",
+    "method",
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "type"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "method"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "list",
+     "get"
+    ],
+    "type": [
+     "generic",
+     "link",
+     "plan",
+     "embedded_html"
+    ]
+   },
+   "arg_types": {
+    "artifact_number": "integer",
+    "issue_number": "integer",
+    "method": "string",
+    "owner": "string",
+    "page": "integer",
+    "perPage": "integer",
+    "repo": "string",
+    "type": "string"
+   },
+   "feature_flag": "issue_artifacts"
+  },
+  {
+   "name": "issue_artifact_write",
+   "args": [
+    "artifact_number",
+    "body",
+    "issue_number",
+    "method",
+    "name",
+    "owner",
+    "repo",
+    "type"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "method"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "create",
+     "update",
+     "delete"
+    ],
+    "type": [
+     "generic",
+     "link",
+     "plan",
+     "embedded_html"
+    ]
+   },
+   "arg_types": {
+    "artifact_number": "integer",
+    "body": "string",
+    "issue_number": "integer",
+    "method": "string",
+    "name": "string",
+    "owner": "string",
+    "repo": "string",
+    "type": "string"
+   },
+   "feature_flag": "issue_artifacts"
+  },
+  {
+   "name": "issue_dependency_read",
+   "args": [
+    "issue_number",
+    "method",
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "issue_number"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "get_blocked_by",
+     "get_blocking"
+    ]
+   },
+   "arg_types": {
+    "issue_number": "number",
+    "method": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   },
+   "feature_flag": "issue_dependencies"
+  },
+  {
+   "name": "issue_dependency_write",
+   "args": [
+    "issue_number",
+    "method",
+    "owner",
+    "related_issue_number",
+    "related_owner",
+    "related_repo",
+    "repo",
+    "type"
+   ],
+   "required": [
+    "method",
+    "type",
+    "owner",
+    "repo",
+    "issue_number",
+    "related_issue_number"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "add",
+     "remove"
+    ],
+    "type": [
+     "blocked_by",
+     "blocking"
+    ]
+   },
+   "arg_types": {
+    "issue_number": "number",
+    "method": "string",
+    "owner": "string",
+    "related_issue_number": "number",
+    "related_owner": "string",
+    "related_repo": "string",
+    "repo": "string",
+    "type": "string"
+   },
+   "feature_flag": "issue_dependencies"
+  },
+  {
+   "name": "issue_read",
+   "args": [
+    "issue_number",
+    "method",
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "issue_number"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "get",
+     "get_comments",
+     "get_sub_issues",
+     "get_parent",
+     "get_labels"
+    ]
+   },
+   "arg_types": {
+    "issue_number": "number",
+    "method": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "issue_write",
+   "args": [
+    "assignees",
+    "body",
+    "duplicate_of",
+    "issue_fields",
+    "issue_number",
+    "labels",
+    "method",
+    "milestone",
+    "owner",
+    "parent_issue_number",
+    "parent_owner",
+    "parent_repo",
+    "repo",
+    "state",
+    "state_reason",
+    "title",
+    "type"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "create",
+     "update"
+    ],
+    "state": [
+     "open",
+     "closed"
+    ],
+    "state_reason": [
+     "completed",
+     "not_planned",
+     "duplicate"
+    ]
+   },
+   "arg_types": {
+    "assignees": "array",
+    "body": "string",
+    "duplicate_of": "number",
+    "issue_fields": "array",
+    "issue_number": "number",
+    "labels": "array",
+    "method": "string",
+    "milestone": "number",
+    "owner": "string",
+    "parent_issue_number": "number",
+    "parent_owner": "string",
+    "parent_repo": "string",
+    "repo": "string",
+    "state": "string",
+    "state_reason": "string",
+    "title": "string"
+   }
+  },
+  {
+   "name": "label_write",
+   "args": [
+    "color",
+    "description",
+    "method",
+    "name",
+    "new_name",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "name"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "create",
+     "update",
+     "delete"
+    ]
+   },
+   "arg_types": {
+    "color": "string",
+    "description": "string",
+    "method": "string",
+    "name": "string",
+    "new_name": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_automation_revisions",
+   "args": [
+    "automation_id",
+    "cursor",
+    "owner",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "automation_id"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "automation_id": "string",
+    "cursor": "string",
+    "owner": "string",
+    "perPage": "integer",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_automations",
+   "args": [
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "type"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "type": [
+     "personal",
+     "shared"
+    ]
+   },
+   "arg_types": {
+    "owner": "string",
+    "page": "integer",
+    "perPage": "integer",
+    "repo": "string",
+    "type": "string"
+   }
+  },
+  {
+   "name": "list_available_automation_tools",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_available_automation_triggers",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_branches",
+   "args": [
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_code_scanning_alerts",
+   "args": [
+    "owner",
+    "page",
+    "perPage",
+    "ref",
+    "repo",
+    "severity",
+    "state",
+    "tool_name"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "severity": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "warning",
+     "note",
+     "error"
+    ],
+    "state": [
+     "open",
+     "closed",
+     "dismissed",
+     "fixed"
+    ]
+   },
+   "arg_types": {
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "ref": "string",
+    "repo": "string",
+    "severity": "string",
+    "state": "string",
+    "tool_name": "string"
+   }
+  },
+  {
+   "name": "list_commits",
+   "args": [
+    "author",
+    "fields",
+    "owner",
+    "page",
+    "path",
+    "perPage",
+    "repo",
+    "sha",
+    "since",
+    "until"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "author": "string",
+    "fields": "array",
+    "owner": "string",
+    "page": "number",
+    "path": "string",
+    "perPage": "number",
+    "repo": "string",
+    "sha": "string",
+    "since": "string",
+    "until": "string"
+   }
+  },
+  {
+   "name": "list_dependabot_alerts",
+   "args": [
+    "after",
+    "owner",
+    "perPage",
+    "repo",
+    "severity",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "severity": [
+     "low",
+     "medium",
+     "high",
+     "critical"
+    ],
+    "state": [
+     "open",
+     "fixed",
+     "dismissed",
+     "auto_dismissed"
+    ]
+   },
+   "arg_types": {
+    "after": "string",
+    "owner": "string",
+    "perPage": "number",
+    "repo": "string",
+    "severity": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "list_discussion_categories",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_discussions",
+   "args": [
+    "after",
+    "category",
+    "direction",
+    "orderBy",
+    "owner",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "direction": [
+     "ASC",
+     "DESC"
+    ],
+    "orderBy": [
+     "CREATED_AT",
+     "UPDATED_AT"
+    ]
+   },
+   "arg_types": {
+    "after": "string",
+    "category": "string",
+    "direction": "string",
+    "orderBy": "string",
+    "owner": "string",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_gists",
+   "args": [
+    "page",
+    "perPage",
+    "since",
+    "username"
+   ],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "page": "number",
+    "perPage": "number",
+    "since": "string",
+    "username": "string"
+   }
+  },
+  {
+   "name": "list_global_security_advisories",
+   "args": [
+    "affects",
+    "cveId",
+    "cwes",
+    "ecosystem",
+    "ghsaId",
+    "isWithdrawn",
+    "modified",
+    "published",
+    "severity",
+    "type",
+    "updated"
+   ],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "ecosystem": [
+     "actions",
+     "composer",
+     "erlang",
+     "go",
+     "maven",
+     "npm",
+     "nuget",
+     "other",
+     "pip",
+     "pub",
+     "rubygems",
+     "rust",
+     "swift"
+    ],
+    "severity": [
+     "unknown",
+     "low",
+     "medium",
+     "high",
+     "critical"
+    ],
+    "type": [
+     "reviewed",
+     "malware",
+     "unreviewed"
+    ]
+   },
+   "arg_types": {
+    "affects": "string",
+    "cveId": "string",
+    "cwes": "array",
+    "ecosystem": "string",
+    "ghsaId": "string",
+    "isWithdrawn": "boolean",
+    "modified": "string",
+    "published": "string",
+    "severity": "string",
+    "type": "string",
+    "updated": "string"
+   }
+  },
+  {
+   "name": "list_issue_fields",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_issue_types",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_issues",
+   "args": [
+    "after",
+    "direction",
+    "field_filters",
+    "fields",
+    "labels",
+    "orderBy",
+    "owner",
+    "perPage",
+    "repo",
+    "since",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "direction": [
+     "ASC",
+     "DESC"
+    ],
+    "orderBy": [
+     "CREATED_AT",
+     "UPDATED_AT",
+     "COMMENTS"
+    ],
+    "state": [
+     "OPEN",
+     "CLOSED"
+    ]
+   },
+   "arg_types": {
+    "after": "string",
+    "direction": "string",
+    "field_filters": "array",
+    "fields": "array",
+    "labels": "array",
+    "orderBy": "string",
+    "owner": "string",
+    "perPage": "number",
+    "repo": "string",
+    "since": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "list_label",
+   "args": [
+    "after",
+    "owner",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "after": "string",
+    "owner": "string",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_notifications",
+   "args": [
+    "before",
+    "filter",
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "since"
+   ],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "filter": [
+     "default",
+     "include_read_notifications",
+     "only_participating"
+    ]
+   },
+   "arg_types": {
+    "before": "string",
+    "filter": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string",
+    "since": "string"
+   }
+  },
+  {
+   "name": "list_org_repository_security_advisories",
+   "args": [
+    "direction",
+    "org",
+    "sort",
+    "state"
+   ],
+   "required": [
+    "org"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "direction": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "created",
+     "updated",
+     "published"
+    ],
+    "state": [
+     "triage",
+     "draft",
+     "published",
+     "closed"
+    ]
+   },
+   "arg_types": {
+    "direction": "string",
+    "org": "string",
+    "sort": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "list_pull_requests",
+   "args": [
+    "base",
+    "direction",
+    "fields",
+    "head",
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "sort",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "direction": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "created",
+     "updated",
+     "popularity",
+     "long-running"
+    ],
+    "state": [
+     "open",
+     "closed",
+     "all"
+    ]
+   },
+   "arg_types": {
+    "base": "string",
+    "direction": "string",
+    "fields": "array",
+    "head": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string",
+    "sort": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "list_releases",
+   "args": [
+    "fields",
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "fields": "array",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_repository_collaborators",
+   "args": [
+    "affiliation",
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "affiliation": [
+     "outside",
+     "direct",
+     "all"
+    ]
+   },
+   "arg_types": {
+    "affiliation": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "list_repository_security_advisories",
+   "args": [
+    "direction",
+    "owner",
+    "repo",
+    "sort",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "direction": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "created",
+     "updated",
+     "published"
+    ],
+    "state": [
+     "triage",
+     "draft",
+     "published",
+     "closed"
+    ]
+   },
+   "arg_types": {
+    "direction": "string",
+    "owner": "string",
+    "repo": "string",
+    "sort": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "list_secret_scanning_alerts",
+   "args": [
+    "hide_secret",
+    "owner",
+    "page",
+    "perPage",
+    "repo",
+    "resolution",
+    "secret_type",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "resolution": [
+     "false_positive",
+     "wont_fix",
+     "revoked",
+     "pattern_edited",
+     "pattern_deleted",
+     "used_in_tests"
+    ],
+    "state": [
+     "open",
+     "resolved"
+    ]
+   },
+   "arg_types": {
+    "hide_secret": "boolean",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string",
+    "resolution": "string",
+    "secret_type": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "list_starred_repositories",
+   "args": [
+    "direction",
+    "page",
+    "perPage",
+    "sort",
+    "username"
+   ],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "direction": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "created",
+     "updated"
+    ]
+   },
+   "arg_types": {
+    "direction": "string",
+    "page": "number",
+    "perPage": "number",
+    "sort": "string",
+    "username": "string"
+   }
+  },
+  {
+   "name": "list_tags",
+   "args": [
+    "owner",
+    "page",
+    "perPage",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "manage_notification_subscription",
+   "args": [
+    "action",
+    "notificationID"
+   ],
+   "required": [
+    "notificationID",
+    "action"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "action": [
+     "ignore",
+     "watch",
+     "delete"
+    ]
+   },
+   "arg_types": {
+    "action": "string",
+    "notificationID": "string"
+   }
+  },
+  {
+   "name": "manage_repository_notification_subscription",
+   "args": [
+    "action",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "action"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "action": [
+     "ignore",
+     "watch",
+     "delete"
+    ]
+   },
+   "arg_types": {
+    "action": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "mark_all_notifications_read",
+   "args": [
+    "lastReadAt",
+    "owner",
+    "repo"
+   ],
+   "required": [],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "lastReadAt": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "merge_pull_request",
+   "args": [
+    "commit_message",
+    "commit_title",
+    "expectedHeadSha",
+    "merge_method",
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "merge_method": [
+     "merge",
+     "squash",
+     "rebase"
+    ]
+   },
+   "arg_types": {
+    "commit_message": "string",
+    "commit_title": "string",
+    "expectedHeadSha": "string",
+    "merge_method": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "projects_get",
+   "args": [
+    "field_id",
+    "field_names",
+    "fields",
+    "item_id",
+    "method",
+    "owner",
+    "owner_type",
+    "project_number",
+    "status_update_id",
+    "view_id"
+   ],
+   "required": [
+    "method"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "get_project",
+     "get_project_field",
+     "get_project_item",
+     "get_project_status_update",
+     "get_project_view"
+    ],
+    "owner_type": [
+     "user",
+     "org"
+    ]
+   },
+   "arg_types": {
+    "field_id": "number",
+    "field_names": "array",
+    "fields": "array",
+    "item_id": "number",
+    "method": "string",
+    "owner": "string",
+    "owner_type": "string",
+    "project_number": "number",
+    "status_update_id": "string",
+    "view_id": "string"
+   }
+  },
+  {
+   "name": "projects_list",
+   "args": [
+    "after",
+    "before",
+    "field_names",
+    "fields",
+    "method",
+    "owner",
+    "owner_type",
+    "perPage",
+    "project_number",
+    "query"
+   ],
+   "required": [
+    "method",
+    "owner"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "list_projects",
+     "list_project_fields",
+     "list_project_items",
+     "list_project_status_updates",
+     "list_project_views"
+    ],
+    "owner_type": [
+     "user",
+     "org"
+    ]
+   },
+   "arg_types": {
+    "after": "string",
+    "before": "string",
+    "field_names": "array",
+    "fields": "array",
+    "method": "string",
+    "owner": "string",
+    "owner_type": "string",
+    "perPage": "number",
+    "project_number": "number",
+    "query": "string"
+   }
+  },
+  {
+   "name": "projects_write",
+   "args": [
+    "body",
+    "field_name",
+    "filter",
+    "issue_number",
+    "item_id",
+    "item_owner",
+    "item_repo",
+    "item_type",
+    "items",
+    "iteration_duration",
+    "iterations",
+    "layout",
+    "method",
+    "name",
+    "owner",
+    "owner_type",
+    "project_number",
+    "pull_request_number",
+    "start_date",
+    "status",
+    "target_date",
+    "title",
+    "updated_field",
+    "view_id",
+    "visible_field_names",
+    "visible_fields"
+   ],
+   "required": [
+    "method",
+    "owner"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "item_type": [
+     "issue",
+     "pull_request"
+    ],
+    "layout": [
+     "table",
+     "board",
+     "roadmap"
+    ],
+    "method": [
+     "add_project_item",
+     "update_project_item",
+     "update_project_items",
+     "delete_project_item",
+     "create_project_status_update",
+     "create_project_view",
+     "update_project_view",
+     "delete_project_view",
+     "create_project",
+     "create_iteration_field"
+    ],
+    "owner_type": [
+     "user",
+     "org"
+    ],
+    "status": [
+     "INACTIVE",
+     "ON_TRACK",
+     "AT_RISK",
+     "OFF_TRACK",
+     "COMPLETE"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "field_name": "string",
+    "issue_number": "number",
+    "item_id": "number",
+    "item_owner": "string",
+    "item_repo": "string",
+    "item_type": "string",
+    "items": "array",
+    "iteration_duration": "number",
+    "iterations": "array",
+    "layout": "string",
+    "method": "string",
+    "name": "string",
+    "owner": "string",
+    "owner_type": "string",
+    "project_number": "number",
+    "pull_request_number": "number",
+    "start_date": "string",
+    "status": "string",
+    "target_date": "string",
+    "title": "string",
+    "updated_field": "object",
+    "view_id": "string",
+    "visible_field_names": "array",
+    "visible_fields": "array"
+   }
+  },
+  {
+   "name": "pull_request_artifact_read",
+   "args": [
+    "commit_oid",
+    "method",
+    "owner",
+    "page",
+    "perPage",
+    "pull_number",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pull_number",
+    "method"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "list"
+    ]
+   },
+   "arg_types": {
+    "commit_oid": "string",
+    "method": "string",
+    "owner": "string",
+    "page": "integer",
+    "perPage": "integer",
+    "pull_number": "integer",
+    "repo": "string"
+   },
+   "feature_flag": "pull_request_artifacts"
+  },
+  {
+   "name": "pull_request_artifact_write",
+   "args": [
+    "body",
+    "commit_oid",
+    "method",
+    "name",
+    "name_key",
+    "owner",
+    "pull_number",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pull_number",
+    "method"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "method": [
+     "upsert",
+     "delete"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "commit_oid": "string",
+    "method": "string",
+    "name": "string",
+    "name_key": "string",
+    "owner": "string",
+    "pull_number": "integer",
+    "repo": "string"
+   },
+   "feature_flag": "pull_request_artifacts"
+  },
+  {
+   "name": "pull_request_read",
+   "args": [
+    "after",
+    "method",
+    "owner",
+    "page",
+    "perPage",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "get",
+     "get_diff",
+     "get_status",
+     "get_files",
+     "get_commits",
+     "get_review_comments",
+     "get_reviews",
+     "get_comments",
+     "get_check_runs"
+    ]
+   },
+   "arg_types": {
+    "after": "string",
+    "method": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "pull_request_review_write",
+   "args": [
+    "body",
+    "commitID",
+    "event",
+    "method",
+    "owner",
+    "pullNumber",
+    "repo",
+    "resolutionReason",
+    "threadId"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "event": [
+     "APPROVE",
+     "REQUEST_CHANGES",
+     "COMMENT"
+    ],
+    "method": [
+     "create",
+     "submit_pending",
+     "delete_pending",
+     "resolve_thread",
+     "unresolve_thread"
+    ],
+    "resolutionReason": [
+     "addressed",
+     "wont-fix",
+     "invalid"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "commitID": "string",
+    "event": "string",
+    "method": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "resolutionReason": "string",
+    "threadId": "string"
+   }
+  },
+  {
+   "name": "push_files",
+   "args": [
+    "branch",
+    "files",
+    "message",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "branch",
+    "files",
+    "message"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "branch": "string",
+    "files": "array",
+    "message": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "remove_issue_comment_reaction",
+   "args": [
+    "comment_id",
+    "owner",
+    "reaction_id",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "reaction_id"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "comment_id": "number",
+    "owner": "string",
+    "reaction_id": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "remove_issue_reaction",
+   "args": [
+    "issue_number",
+    "owner",
+    "reaction_id",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "reaction_id"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "issue_number": "number",
+    "owner": "string",
+    "reaction_id": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "remove_pull_request_review_comment_reaction",
+   "args": [
+    "comment_id",
+    "owner",
+    "reaction_id",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "reaction_id"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "comment_id": "number",
+    "owner": "string",
+    "reaction_id": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "remove_sub_issue",
+   "args": [
+    "issue_number",
+    "owner",
+    "repo",
+    "sub_issue_id"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "sub_issue_id"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string",
+    "sub_issue_id": "number"
+   }
+  },
+  {
+   "name": "repository_ruleset_read",
+   "args": [
+    "actor_name",
+    "branch",
+    "enterprise",
+    "evaluate_status",
+    "includes_parents",
+    "level",
+    "method",
+    "org",
+    "owner",
+    "page",
+    "perPage",
+    "ref",
+    "repo",
+    "repository_name",
+    "rule_suite_id",
+    "rule_suite_result",
+    "ruleset_id",
+    "time_period"
+   ],
+   "required": [
+    "level",
+    "method"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "evaluate_status": [
+     "all",
+     "active",
+     "evaluate"
+    ],
+    "level": [
+     "repository",
+     "organization",
+     "enterprise"
+    ],
+    "method": [
+     "get",
+     "list",
+     "get_rules_for_branch",
+     "list_rule_suites",
+     "get_rule_suite"
+    ],
+    "rule_suite_result": [
+     "pass",
+     "fail",
+     "bypass",
+     "all"
+    ],
+    "time_period": [
+     "hour",
+     "day",
+     "week",
+     "month"
+    ]
+   },
+   "arg_types": {
+    "actor_name": "string",
+    "branch": "string",
+    "enterprise": "string",
+    "evaluate_status": "string",
+    "includes_parents": "boolean",
+    "level": "string",
+    "method": "string",
+    "org": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "ref": "string",
+    "repo": "string",
+    "repository_name": "string",
+    "rule_suite_id": "number",
+    "rule_suite_result": "string",
+    "ruleset_id": "number",
+    "time_period": "string"
+   }
+  },
+  {
+   "name": "reprioritize_sub_issue",
+   "args": [
+    "after_id",
+    "before_id",
+    "issue_number",
+    "owner",
+    "repo",
+    "sub_issue_id"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "sub_issue_id"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "after_id": "number",
+    "before_id": "number",
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string",
+    "sub_issue_id": "number"
+   }
+  },
+  {
+   "name": "request_copilot_review",
+   "args": [
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "request_pull_request_reviewers",
+   "args": [
+    "owner",
+    "pullNumber",
+    "repo",
+    "reviewers"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "reviewers"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "reviewers": "array"
+   }
+  },
+  {
+   "name": "resolve_review_thread",
+   "args": [
+    "resolutionReason",
+    "threadID"
+   ],
+   "required": [
+    "threadID"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "resolutionReason": [
+     "addressed",
+     "wont-fix",
+     "invalid"
+    ]
+   },
+   "arg_types": {
+    "resolutionReason": "string",
+    "threadID": "string"
+   }
+  },
+  {
+   "name": "run_automation",
+   "args": [
+    "automation_id",
+    "context",
+    "event",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "automation_id",
+    "event"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "event": [
+     "manual"
+    ]
+   },
+   "arg_types": {
+    "automation_id": "string",
+    "context": "string",
+    "event": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "search_code",
+   "args": [
+    "fields",
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ]
+   },
+   "arg_types": {
+    "fields": "array",
+    "order": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "search_commits",
+   "args": [
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "author-date",
+     "committer-date"
+    ]
+   },
+   "arg_types": {
+    "order": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "search_issues",
+   "args": [
+    "fields",
+    "order",
+    "owner",
+    "page",
+    "perPage",
+    "query",
+    "repo",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "comments",
+     "reactions",
+     "reactions-+1",
+     "reactions--1",
+     "reactions-smile",
+     "reactions-thinking_face",
+     "reactions-heart",
+     "reactions-tada",
+     "interactions",
+     "created",
+     "updated"
+    ]
+   },
+   "arg_types": {
+    "fields": "array",
+    "order": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "repo": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "search_orgs",
+   "args": [
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "followers",
+     "repositories",
+     "joined"
+    ]
+   },
+   "arg_types": {
+    "order": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "search_pull_requests",
+   "args": [
+    "fields",
+    "order",
+    "owner",
+    "page",
+    "perPage",
+    "query",
+    "repo",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "comments",
+     "reactions",
+     "reactions-+1",
+     "reactions--1",
+     "reactions-smile",
+     "reactions-thinking_face",
+     "reactions-heart",
+     "reactions-tada",
+     "interactions",
+     "created",
+     "updated"
+    ]
+   },
+   "arg_types": {
+    "fields": "array",
+    "order": "string",
+    "owner": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "repo": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "search_repositories",
+   "args": [
+    "minimal_output",
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "stars",
+     "forks",
+     "help-wanted-issues",
+     "updated"
+    ]
+   },
+   "arg_types": {
+    "minimal_output": "boolean",
+    "order": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "search_users",
+   "args": [
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "required": [
+    "query"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "order": [
+     "asc",
+     "desc"
+    ],
+    "sort": [
+     "followers",
+     "repositories",
+     "joined"
+    ]
+   },
+   "arg_types": {
+    "order": "string",
+    "page": "number",
+    "perPage": "number",
+    "query": "string",
+    "sort": "string"
+   }
+  },
+  {
+   "name": "set_issue_fields",
+   "args": [
+    "fields",
+    "issue_number",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "fields"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "fields": "array",
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "star_repository",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "sub_issue_write",
+   "args": [
+    "after_id",
+    "before_id",
+    "issue_number",
+    "method",
+    "owner",
+    "replace_parent",
+    "repo",
+    "sub_issue_id"
+   ],
+   "required": [
+    "method",
+    "owner",
+    "repo",
+    "issue_number",
+    "sub_issue_id"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "after_id": "number",
+    "before_id": "number",
+    "issue_number": "number",
+    "method": "string",
+    "owner": "string",
+    "replace_parent": "boolean",
+    "repo": "string",
+    "sub_issue_id": "number"
+   }
+  },
+  {
+   "name": "submit_pending_pull_request_review",
+   "args": [
+    "body",
+    "event",
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "event"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "event": [
+     "APPROVE",
+     "REQUEST_CHANGES",
+     "COMMENT"
+    ]
+   },
+   "arg_types": {
+    "body": "string",
+    "event": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "ui_get",
+   "args": [
+    "method",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "method",
+    "owner"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": true
+   },
+   "enums": {
+    "method": [
+     "labels",
+     "assignees",
+     "milestones",
+     "issue_types",
+     "branches",
+     "issue_fields",
+     "reviewers"
+    ]
+   },
+   "arg_types": {
+    "method": "string",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "unhide_issue_comment",
+   "args": [
+    "comment_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "comment_id": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "unhide_pull_request_review",
+   "args": [
+    "owner",
+    "pullNumber",
+    "repo",
+    "review_id"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "review_id"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "review_id": "number"
+   }
+  },
+  {
+   "name": "unhide_pull_request_review_comment",
+   "args": [
+    "comment_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "comment_id": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "unresolve_review_thread",
+   "args": [
+    "threadID"
+   ],
+   "required": [
+    "threadID"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "threadID": "string"
+   }
+  },
+  {
+   "name": "unstar_repository",
+   "args": [
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_automation",
+   "args": [
+    "automation_id",
+    "continuous_history",
+    "enabled",
+    "model",
+    "name",
+    "owner",
+    "prompt",
+    "reasoning_effort",
+    "repo",
+    "require_actor_write_permission",
+    "tools",
+    "triggers"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "automation_id"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "automation_id": "string",
+    "continuous_history": "boolean",
+    "enabled": "boolean",
+    "model": "string",
+    "name": "string",
+    "owner": "string",
+    "prompt": "string",
+    "reasoning_effort": "string",
+    "repo": "string",
+    "require_actor_write_permission": "boolean",
+    "tools": "array",
+    "triggers": "object"
+   }
+  },
+  {
+   "name": "update_code_scanning_alert",
+   "args": [
+    "alertNumber",
+    "assignees",
+    "create_request",
+    "dismissed_comment",
+    "dismissed_reason",
+    "owner",
+    "repo",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "alertNumber"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "dismissed_reason": [
+     "false positive",
+     "won't fix",
+     "used in tests",
+     "mitigated",
+     null
+    ],
+    "state": [
+     "open",
+     "dismissed"
+    ]
+   },
+   "arg_types": {
+    "alertNumber": "integer",
+    "assignees": "array",
+    "create_request": "boolean",
+    "dismissed_comment": [
+     "string",
+     "null"
+    ],
+    "dismissed_reason": [
+     "string",
+     "null"
+    ],
+    "owner": "string",
+    "repo": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "update_dependabot_alert",
+   "args": [
+    "alertNumber",
+    "assignees",
+    "dismissed_comment",
+    "dismissed_reason",
+    "owner",
+    "repo",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "alertNumber"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "dismissed_reason": [
+     "fix_started",
+     "inaccurate",
+     "no_bandwidth",
+     "not_used",
+     "tolerable_risk"
+    ],
+    "state": [
+     "open",
+     "dismissed"
+    ]
+   },
+   "arg_types": {
+    "alertNumber": "integer",
+    "assignees": "array",
+    "dismissed_comment": "string",
+    "dismissed_reason": "string",
+    "owner": "string",
+    "repo": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "update_gist",
+   "args": [
+    "content",
+    "description",
+    "filename",
+    "gist_id"
+   ],
+   "required": [
+    "gist_id",
+    "filename",
+    "content"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "content": "string",
+    "description": "string",
+    "filename": "string",
+    "gist_id": "string"
+   }
+  },
+  {
+   "name": "update_issue_assignees",
+   "args": [
+    "assignees",
+    "issue_number",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "assignees"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "assignees": "array",
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_issue_body",
+   "args": [
+    "body",
+    "issue_number",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "body"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "body": "string",
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_issue_comment",
+   "args": [
+    "body",
+    "comment_id",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "comment_id",
+    "body"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "body": "string",
+    "comment_id": "integer",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_issue_labels",
+   "args": [
+    "issue_number",
+    "labels",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "labels"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "issue_number": "number",
+    "labels": "array",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_issue_milestone",
+   "args": [
+    "issue_number",
+    "milestone",
+    "owner",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "milestone"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "issue_number": "number",
+    "milestone": "integer",
+    "owner": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_issue_state",
+   "args": [
+    "confidence",
+    "duplicate_of",
+    "is_suggestion",
+    "issue_number",
+    "owner",
+    "rationale",
+    "repo",
+    "state",
+    "state_reason"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "state"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "confidence": [
+     "LOW",
+     "MEDIUM",
+     "HIGH"
+    ],
+    "state": [
+     "open",
+     "closed"
+    ],
+    "state_reason": [
+     "completed",
+     "not_planned",
+     "duplicate"
+    ]
+   },
+   "arg_types": {
+    "confidence": "string",
+    "duplicate_of": "number",
+    "is_suggestion": "boolean",
+    "issue_number": "number",
+    "owner": "string",
+    "rationale": "string",
+    "repo": "string",
+    "state": "string",
+    "state_reason": "string"
+   }
+  },
+  {
+   "name": "update_issue_title",
+   "args": [
+    "issue_number",
+    "owner",
+    "repo",
+    "title"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "title"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "issue_number": "number",
+    "owner": "string",
+    "repo": "string",
+    "title": "string"
+   }
+  },
+  {
+   "name": "update_issue_type",
+   "args": [
+    "confidence",
+    "is_suggestion",
+    "issue_number",
+    "issue_type",
+    "owner",
+    "rationale",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "issue_number",
+    "issue_type"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "confidence": [
+     "LOW",
+     "MEDIUM",
+     "HIGH"
+    ]
+   },
+   "arg_types": {
+    "confidence": "string",
+    "is_suggestion": "boolean",
+    "issue_number": "number",
+    "owner": "string",
+    "rationale": "string",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_pull_request",
+   "args": [
+    "base",
+    "body",
+    "draft",
+    "maintainer_can_modify",
+    "owner",
+    "pullNumber",
+    "repo",
+    "reviewers",
+    "state",
+    "title"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "state": [
+     "open",
+     "closed"
+    ]
+   },
+   "arg_types": {
+    "base": "string",
+    "body": "string",
+    "draft": "boolean",
+    "maintainer_can_modify": "boolean",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "reviewers": "array",
+    "state": "string",
+    "title": "string"
+   }
+  },
+  {
+   "name": "update_pull_request_body",
+   "args": [
+    "body",
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "body"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "body": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_pull_request_branch",
+   "args": [
+    "expectedHeadSha",
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber"
+   ],
+   "annotations": {
+    "idempotentHint": false,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "expectedHeadSha": "string",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_pull_request_draft_state",
+   "args": [
+    "draft",
+    "owner",
+    "pullNumber",
+    "repo"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "draft"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "draft": "boolean",
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string"
+   }
+  },
+  {
+   "name": "update_pull_request_state",
+   "args": [
+    "owner",
+    "pullNumber",
+    "repo",
+    "state"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "state"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "state": [
+     "open",
+     "closed"
+    ]
+   },
+   "arg_types": {
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "state": "string"
+   }
+  },
+  {
+   "name": "update_pull_request_title",
+   "args": [
+    "owner",
+    "pullNumber",
+    "repo",
+    "title"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "pullNumber",
+    "title"
+   ],
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {},
+   "arg_types": {
+    "owner": "string",
+    "pullNumber": "number",
+    "repo": "string",
+    "title": "string"
+   }
+  },
+  {
+   "name": "update_secret_scanning_alert",
+   "args": [
+    "alertNumber",
+    "assignee",
+    "owner",
+    "repo",
+    "resolution",
+    "resolution_comment",
+    "state",
+    "validity"
+   ],
+   "required": [
+    "owner",
+    "repo",
+    "alertNumber"
+   ],
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "enums": {
+    "resolution": [
+     "false_positive",
+     "wont_fix",
+     "revoked",
+     "used_in_tests",
+     null
+    ],
+    "state": [
+     "open",
+     "resolved"
+    ],
+    "validity": [
+     "active",
+     "inactive",
+     null
+    ]
+   },
+   "arg_types": {
+    "alertNumber": "integer",
+    "assignee": [
+     "string",
+     "null"
+    ],
+    "owner": "string",
+    "repo": "string",
+    "resolution": [
+     "string",
+     "null"
+    ],
+    "resolution_comment": [
+     "string",
+     "null"
+    ],
+    "state": "string",
+    "validity": [
+     "string",
+     "null"
+    ]
+   }
+  }
+ ]
+}

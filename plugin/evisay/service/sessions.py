@@ -254,26 +254,39 @@ class SessionsMixin(ServiceBase):
             out = [s for s in out if s.created_by == person]
         return out
 
-    def approve_gate(self, ref: str, gate: str, note: str | None = None, project: str | None = None) -> GateApproval:
+    def _gate_session_row(self, conn, ref: str, project: str | None, kind: str | None, prefer_kind: str | None):
+        """The session a gate belongs to. `kind` requires that subject kind; `prefer_kind` tries it first and, when no
+        session of that kind has the reference, resolves as without it (the error then is the usual one)."""
+        if prefer_kind and not kind:
+            try:
+                return self._session_row(conn, ref, project, kind=prefer_kind)
+            except NotFound:
+                pass
+        return self._session_row(conn, ref, project, kind=kind)
+
+    def approve_gate(self, ref: str, gate: str, note: str | None = None, project: str | None = None,
+                     kind: str | None = None, prefer_kind: str | None = None) -> GateApproval:
         if not GATE_RE.match(gate or ""):
             raise Invalid("gate names are lower-case letters, digits and underscores")
         with self.db.connect() as conn:
-            s = self._session_row(conn, ref, project)
+            s = self._gate_session_row(conn, ref, project, kind, prefer_kind)
             row = conn.execute("""insert into gate_approvals (session_id, gate, approver_id, note) values (%s,%s,%s,%s)
                                   returning created_at""", (s["id"], gate, self.actor.id, note)).fetchone()
         return GateApproval(gate, self.actor.name, note, row["created_at"])
 
-    def gate_status(self, ref: str, project: str | None = None, kind: str | None = None) -> dict[str, GateApproval]:
+    def gate_status(self, ref: str, project: str | None = None, kind: str | None = None,
+                    prefer_kind: str | None = None) -> dict[str, GateApproval]:
         with self.db.connect() as conn:
-            s = self._session_row(conn, ref, project, kind=kind)
+            s = self._gate_session_row(conn, ref, project, kind, prefer_kind)
             rows = conn.execute("""select g.*, u.name from gate_approvals g join users u on u.id = g.approver_id
                                    where g.session_id = %s and g.cleared_at is null order by g.created_at""",
                                 (s["id"],)).fetchall()
         return {r["gate"]: GateApproval(r["gate"], r["name"], r["note"], r["created_at"]) for r in rows}
 
-    def clear_gate(self, ref: str, gate: str, project: str | None = None) -> bool:
+    def clear_gate(self, ref: str, gate: str, project: str | None = None, kind: str | None = None,
+                   prefer_kind: str | None = None) -> bool:
         with self.db.connect() as conn:
-            s = self._session_row(conn, ref, project)
+            s = self._gate_session_row(conn, ref, project, kind, prefer_kind)
             n = conn.execute("""update gate_approvals set cleared_at = now()
                                 where session_id = %s and gate = %s and cleared_at is null""", (s["id"], gate)).rowcount
         return n > 0

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from itertools import islice
@@ -9,6 +10,7 @@ from itertools import islice
 from evisay.code_hosts import HostType, PullRequest, register
 from evisay.connectors import github_comments
 from evisay.errors import Invalid, Unavailable
+from evisay.trackers.github_keys import web_host
 from evisay.vendors.github import GitHubAPI
 
 TIMEOUT = 30  # the same as branches.TIMEOUT: the `gh pr list` call is the one branches makes
@@ -87,10 +89,13 @@ class GitHubHost:
 
     def _search_gh(self, repo: str, text: str) -> list[dict]:
         # The same call branches._pull_requests makes.
+        host = web_host(self.api)
+        # github.com: the call is unchanged. An Enterprise Server host is named for `gh`, which otherwise asks github.com.
+        extra = {} if host == "github.com" else {"env": {**os.environ, "GH_HOST": host}}
         try:
             out = subprocess.run([self.gh, "pr", "list", "--repo", repo, "--state", "all", "--search", text,
                                   "--limit", "50", "--json", "number,title,headRefName,baseRefName,state,url"],
-                                 capture_output=True, text=True, timeout=TIMEOUT)
+                                 capture_output=True, text=True, timeout=TIMEOUT, **extra)
             rows = json.loads(out.stdout) if out.returncode == 0 else None
         except (OSError, subprocess.TimeoutExpired, ValueError):
             rows = None

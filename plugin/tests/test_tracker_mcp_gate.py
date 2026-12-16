@@ -76,6 +76,9 @@ def test_reads_pass_including_read_actions(azure, svc, project):
     assert not d.allow and LABEL_DENY in d.message
 
 
+@pytest.mark.skip(reason="replaced by test_tracker_mcp_gate_repo_writes.py "
+                         "(test_jira_project_subagent_may_write_an_azure_pull_request_thread and the tech-analyst/CI "
+                         "tests): a subagent's repository writes are no longer tracker writes")
 def test_scope_tools_main_pass_subagent_denied(azure):
     call = mcp("repo_pull_request_thread_write", action="create", pullRequestId=7, content="hi")
     assert decide(call).allow

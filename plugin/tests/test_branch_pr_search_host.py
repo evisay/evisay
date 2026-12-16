@@ -1,5 +1,6 @@
 import dataclasses
 import functools
+import os
 
 import httpx
 import pytest
@@ -103,3 +104,30 @@ def test_story_changes_searches_the_projects_github_enterprise(svc, project, run
     out = run_cli("story", "changes", "ACME-12", "--project", "ACME")
     assert [c["number"] for c in out["changes"] if c["kind"] == "pull_request"] == [42]
     assert seen == ["https://ghe.acme.io/api/graphql"]
+
+
+def _gh_recorder(monkeypatch):
+    import json
+    import subprocess
+    calls = []
+
+    def run(args, **kw):
+        calls.append(kw)
+        return subprocess.CompletedProcess(args, 0, stdout=json.dumps([node(42, "Share", "feature/ACME-12")]), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return calls
+
+
+def test_gh_pr_list_gets_the_enterprise_host(monkeypatch):
+    calls = _gh_recorder(monkeypatch)
+    github_host.GitHubHost(None, api="https://ghe.example/api/v3", gh="/usr/bin/gh").search_pull_requests("acme/web", "x")
+    assert calls[0]["env"]["GH_HOST"] == "ghe.example"
+    assert calls[0]["env"]["PATH"] == os.environ["PATH"]  # the rest of the environment is kept
+
+
+def test_gh_pr_list_on_github_com_has_no_gh_host(monkeypatch):
+    calls = _gh_recorder(monkeypatch)
+    github_host.GitHubHost(None, gh="/usr/bin/gh").search_pull_requests("acme/web", "x")
+    github_host.GitHubHost(None, api="https://api.github.com", gh="/usr/bin/gh").search_pull_requests("acme/web", "x")
+    assert all("env" not in kw for kw in calls) and len(calls) == 2

@@ -407,7 +407,8 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     if opts.get("tracker_project"):
         tracker_settings["project"] = opts["tracker_project"]  # the Azure DevOps team project
     if opts.get("tracker_repo"):
-        tracker_settings["default_repo"] = opts["tracker_repo"]  # the GitLab default project, group/project
+        # the default project: GitLab group/project, GitHub owner/repo (lower-cased, as GitHub keys are)
+        tracker_settings["default_repo"] = opts["tracker_repo"].lower() if tracker == "github" else opts["tracker_repo"]
     svc = backend_factory()
     from evisay.errors import NotFound
 
@@ -428,7 +429,11 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
         for name, field in (("type", "tracker"), ("base_url", "tracker_url"), ("email", "tracker_email"),
                             ("project", "tracker_project"), ("default_repo", "tracker_repo")):
             if name in tracker_settings:
-                if conflict(field, saved_tracker.get(name), tracker_settings[name], project=key):
+                saved_value = saved_tracker.get(name)
+                if (name == "default_repo" and tracker == "github" and isinstance(saved_value, str)
+                        and saved_value.lower() == tracker_settings[name]):
+                    saved_value = tracker_settings[name]  # `evisay project set` keeps the case as typed: same repo
+                if conflict(field, saved_value, tracker_settings[name], project=key):
                     type_differs = type_differs or name == "type"
                 else:
                     merged[name] = tracker_settings[name]
@@ -454,7 +459,7 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     active.remember_settings(key, stored_settings)  # the hooks read the tracker from this record
     stored_tracker = stored_settings.get("tracker") or {}
     if (access == "api" and not stored_tracker.get("base_url")
-            and not (tracker in trackers.names() and trackers.get(tracker).default_base_url)):  # GitLab: gitlab.com
+            and not (tracker in trackers.names() and trackers.get(tracker).default_base_url)):  # GitLab: gitlab.com, GitHub: github.com
         missing.append("tracker_url")
     if (access == "api" and tracker in trackers.names() and trackers.get(tracker).needs_email
             and not stored_tracker.get("email")

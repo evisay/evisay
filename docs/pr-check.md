@@ -146,11 +146,11 @@ them the prepare step fails and the comment says the check could not complete. T
 | `database-url` | empty | Postgres URL of the shared Evisay database; empty means a throwaway database |
 | `tracker` | empty | tracker kind, for example `youtrack` or `jira` |
 | `tracker-access` | `api` | how Evisay reaches the tracker |
-| `tracker-url` | empty | tracker base URL; **required for the check to run** |
+| `tracker-url` | empty | tracker base URL; required for the check to run except for GitLab.com and GitHub.com, where empty means the default |
 | `tracker-email` | empty | tracker account email (Jira Cloud) |
 | `tracker-token` | empty | tracker API token; needed for API access |
 | `tracker-project` | empty | the tracker's project where the tracker needs one (the Azure DevOps team project for Azure Boards) |
-| `tracker-repo` | empty | the tracker's default project where the tracker has one (`group/project` for GitLab) |
+| `tracker-repo` | empty | the tracker's default project where the tracker has one (`group/project` for GitLab, `owner/repo` for GitHub; with GitHub Issues as the tracker it defaults to the pull request's repository) |
 | `project` | empty | Evisay project key; **required for the check to run** |
 | `max-turns` | `80` | maximum Claude Code turns |
 | `evisay-ref` | empty | git ref of Evisay to install instead of the action's own checkout |
@@ -184,6 +184,28 @@ Evisay never does. A team that wants "Needs QA or changes" to block can add **Ev
 The verdict is a commit status, not a check run: a commit status always shows as its own line in the pull request's
 checks, however many workflow runs the commit has. It needs `statuses: write` in the workflow permissions; without it
 the comment is still posted and the job shows the warning "Evisay verdict status skipped".
+
+### GitHub Issues as the tracker
+
+With `tracker: github` on GitHub, the check reads the story with the workflow's own token (`github-token`, which
+defaults to `github.token`); no separate tracker secret is needed. Give the job `issues: read`, next to the
+`pull-requests: write` it has today:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+```
+
+The tracker's default repository is the repository the pull request is in. Issues in another repository are read when the pull request names them in full (`owner/repo#12` or the issue URL); `tracker-repo` only sets the project's default repository.
+
+The workflow's token reaches only its own repository. Issues in another repository need a personal token (or a
+fine-grained token with Issues read access to it) in `tracker-token`, which wins over the workflow's token. Keep a personal
+`tracker-token` narrowly scoped: the check reads the keys written in the pull request's title, branch name and description
+(`owner/repo#12`, an issue URL, or `#12` in the pull request's own repository), which could name any issue that
+token can read. For GitHub Enterprise Server set `tracker-url` to the API address; on a Server runner it defaults to
+the runner's `GITHUB_API_URL` (not for `*.ghe.com`, which is not supported).
 
 ## Self-hosted runners
 

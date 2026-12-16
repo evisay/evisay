@@ -1,0 +1,780 @@
+# gh command corpus for plugin/tests/tools/gh_gate_compare.py: one command per line; `{NL}` stands for a newline
+# inside the command (heredocs, multi-line scripts). Lines starting with `#` are comments; `# section: <kind>` sets
+# the kind of the lines after it, which the comparison checks in a GitHub-tracker project:
+#   read    — writes to no issue: passes for the main session and subagents
+#   write   — writes to the issues after `  ==> ` (comma-separated, in order): the main session is gated on exactly
+#             those, subagents are refused
+#   refuse  — an issue write that cannot be read, or a create: refused to everyone
+# Default repository o/r; the tracker is github.com.
+
+# section: write  (every write verb in every way of naming the issue and the repository)
+gh issue comment 5 -b hi  ==> o/r#5
+gh issue comment '#5' -b hi  ==> o/r#5
+gh issue comment https://github.com/x/y/issues/5 -b hi  ==> x/y#5
+gh -R x/y issue comment 5 -b hi  ==> x/y#5
+gh issue comment 5 -b hi -R x/y  ==> x/y#5
+gh issue comment 5 -b hi --repo=x/y  ==> x/y#5
+gh issue comment 5 -b hi --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue comment 5 -b hi  ==> x/y#5
+gh issue -R x/y comment 5 -b hi  ==> x/y#5
+gh issue comment 5 -b hi | cat  ==> o/r#5
+gh issue comment 5 -b hi 2>&1  ==> o/r#5
+gh iss''ue comment 5 -b hi  ==> o/r#5
+gh issue edit 5 --add-label bug  ==> o/r#5
+gh issue edit '#5' --add-label bug  ==> o/r#5
+gh issue edit https://github.com/x/y/issues/5 --add-label bug  ==> x/y#5
+gh -R x/y issue edit 5 --add-label bug  ==> x/y#5
+gh issue edit 5 --add-label bug -R x/y  ==> x/y#5
+gh issue edit 5 --add-label bug --repo=x/y  ==> x/y#5
+gh issue edit 5 --add-label bug --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue edit 5 --add-label bug  ==> x/y#5
+gh issue -R x/y edit 5 --add-label bug  ==> x/y#5
+gh issue edit 5 --add-label bug | cat  ==> o/r#5
+gh issue edit 5 --add-label bug 2>&1  ==> o/r#5
+gh iss''ue edit 5 --add-label bug  ==> o/r#5
+gh issue close 5 -c done  ==> o/r#5
+gh issue close '#5' -c done  ==> o/r#5
+gh issue close https://github.com/x/y/issues/5 -c done  ==> x/y#5
+gh -R x/y issue close 5 -c done  ==> x/y#5
+gh issue close 5 -c done -R x/y  ==> x/y#5
+gh issue close 5 -c done --repo=x/y  ==> x/y#5
+gh issue close 5 -c done --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue close 5 -c done  ==> x/y#5
+gh issue -R x/y close 5 -c done  ==> x/y#5
+gh issue close 5 -c done | cat  ==> o/r#5
+gh issue close 5 -c done 2>&1  ==> o/r#5
+gh iss''ue close 5 -c done  ==> o/r#5
+gh issue reopen 5  ==> o/r#5
+gh issue reopen '#5'  ==> o/r#5
+gh issue reopen https://github.com/x/y/issues/5  ==> x/y#5
+gh -R x/y issue reopen 5  ==> x/y#5
+gh issue reopen 5 -R x/y  ==> x/y#5
+gh issue reopen 5 --repo=x/y  ==> x/y#5
+gh issue reopen 5 --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue reopen 5  ==> x/y#5
+gh issue -R x/y reopen 5  ==> x/y#5
+gh issue reopen 5 | cat  ==> o/r#5
+gh issue reopen 5 2>&1  ==> o/r#5
+gh iss''ue reopen 5  ==> o/r#5
+gh issue delete 5 --yes  ==> o/r#5
+gh issue delete '#5' --yes  ==> o/r#5
+gh issue delete https://github.com/x/y/issues/5 --yes  ==> x/y#5
+gh -R x/y issue delete 5 --yes  ==> x/y#5
+gh issue delete 5 --yes -R x/y  ==> x/y#5
+gh issue delete 5 --yes --repo=x/y  ==> x/y#5
+gh issue delete 5 --yes --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue delete 5 --yes  ==> x/y#5
+gh issue -R x/y delete 5 --yes  ==> x/y#5
+gh issue delete 5 --yes | cat  ==> o/r#5
+gh issue delete 5 --yes 2>&1  ==> o/r#5
+gh iss''ue delete 5 --yes  ==> o/r#5
+gh issue transfer 5 other/repo  ==> o/r#5
+gh issue transfer '#5' other/repo  ==> o/r#5
+gh issue transfer https://github.com/x/y/issues/5 other/repo  ==> x/y#5
+gh -R x/y issue transfer 5 other/repo  ==> x/y#5
+gh issue transfer 5 other/repo -R x/y  ==> x/y#5
+gh issue transfer 5 other/repo --repo=x/y  ==> x/y#5
+gh issue transfer 5 other/repo --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue transfer 5 other/repo  ==> x/y#5
+gh issue -R x/y transfer 5 other/repo  ==> x/y#5
+gh issue transfer 5 other/repo | cat  ==> o/r#5
+gh issue transfer 5 other/repo 2>&1  ==> o/r#5
+gh iss''ue transfer 5 other/repo  ==> o/r#5
+gh issue pin 5  ==> o/r#5
+gh issue pin '#5'  ==> o/r#5
+gh issue pin https://github.com/x/y/issues/5  ==> x/y#5
+gh -R x/y issue pin 5  ==> x/y#5
+gh issue pin 5 -R x/y  ==> x/y#5
+gh issue pin 5 --repo=x/y  ==> x/y#5
+gh issue pin 5 --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue pin 5  ==> x/y#5
+gh issue -R x/y pin 5  ==> x/y#5
+gh issue pin 5 | cat  ==> o/r#5
+gh issue pin 5 2>&1  ==> o/r#5
+gh iss''ue pin 5  ==> o/r#5
+gh issue unpin 5  ==> o/r#5
+gh issue unpin '#5'  ==> o/r#5
+gh issue unpin https://github.com/x/y/issues/5  ==> x/y#5
+gh -R x/y issue unpin 5  ==> x/y#5
+gh issue unpin 5 -R x/y  ==> x/y#5
+gh issue unpin 5 --repo=x/y  ==> x/y#5
+gh issue unpin 5 --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue unpin 5  ==> x/y#5
+gh issue -R x/y unpin 5  ==> x/y#5
+gh issue unpin 5 | cat  ==> o/r#5
+gh issue unpin 5 2>&1  ==> o/r#5
+gh iss''ue unpin 5  ==> o/r#5
+gh issue lock 5 -r spam  ==> o/r#5
+gh issue lock '#5' -r spam  ==> o/r#5
+gh issue lock https://github.com/x/y/issues/5 -r spam  ==> x/y#5
+gh -R x/y issue lock 5 -r spam  ==> x/y#5
+gh issue lock 5 -r spam -R x/y  ==> x/y#5
+gh issue lock 5 -r spam --repo=x/y  ==> x/y#5
+gh issue lock 5 -r spam --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue lock 5 -r spam  ==> x/y#5
+gh issue -R x/y lock 5 -r spam  ==> x/y#5
+gh issue lock 5 -r spam | cat  ==> o/r#5
+gh issue lock 5 -r spam 2>&1  ==> o/r#5
+gh iss''ue lock 5 -r spam  ==> o/r#5
+gh issue unlock 5  ==> o/r#5
+gh issue unlock '#5'  ==> o/r#5
+gh issue unlock https://github.com/x/y/issues/5  ==> x/y#5
+gh -R x/y issue unlock 5  ==> x/y#5
+gh issue unlock 5 -R x/y  ==> x/y#5
+gh issue unlock 5 --repo=x/y  ==> x/y#5
+gh issue unlock 5 --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue unlock 5  ==> x/y#5
+gh issue -R x/y unlock 5  ==> x/y#5
+gh issue unlock 5 | cat  ==> o/r#5
+gh issue unlock 5 2>&1  ==> o/r#5
+gh iss''ue unlock 5  ==> o/r#5
+gh issue develop 5 --name 5-fix  ==> o/r#5
+gh issue develop '#5' --name 5-fix  ==> o/r#5
+gh issue develop https://github.com/x/y/issues/5 --name 5-fix  ==> x/y#5
+gh -R x/y issue develop 5 --name 5-fix  ==> x/y#5
+gh issue develop 5 --name 5-fix -R x/y  ==> x/y#5
+gh issue develop 5 --name 5-fix --repo=x/y  ==> x/y#5
+gh issue develop 5 --name 5-fix --repo github.com/X/Y  ==> x/y#5
+GH_REPO=x/y gh issue develop 5 --name 5-fix  ==> x/y#5
+gh issue -R x/y develop 5 --name 5-fix  ==> x/y#5
+gh issue develop 5 --name 5-fix | cat  ==> o/r#5
+gh issue develop 5 --name 5-fix 2>&1  ==> o/r#5
+gh iss''ue develop 5 --name 5-fix  ==> o/r#5
+
+# section: write  (executable forms)
+GH issue close 5  ==> o/r#5
+GH issue comment 5 -b 'close 6'  ==> o/r#5
+"gh" issue close 5  ==> o/r#5
+"gh" issue comment 5 -b 'close 6'  ==> o/r#5
+'gh' issue close 5  ==> o/r#5
+'gh' issue comment 5 -b 'close 6'  ==> o/r#5
+gh.exe issue close 5  ==> o/r#5
+gh.exe issue comment 5 -b 'close 6'  ==> o/r#5
+/opt/homebrew/bin/gh issue close 5  ==> o/r#5
+/opt/homebrew/bin/gh issue comment 5 -b 'close 6'  ==> o/r#5
+./gh issue close 5  ==> o/r#5
+./gh issue comment 5 -b 'close 6'  ==> o/r#5
+env X=1 gh issue close 5  ==> o/r#5
+env X=1 gh issue comment 5 -b 'close 6'  ==> o/r#5
+command gh issue close 5  ==> o/r#5
+command gh issue comment 5 -b 'close 6'  ==> o/r#5
+sudo gh issue close 5  ==> o/r#5
+sudo gh issue comment 5 -b 'close 6'  ==> o/r#5
+nice -n 5 gh issue close 5  ==> o/r#5
+nice -n 5 gh issue comment 5 -b 'close 6'  ==> o/r#5
+timeout 30 gh issue close 5  ==> o/r#5
+timeout 30 gh issue comment 5 -b 'close 6'  ==> o/r#5
+/usr/bin/env gh issue close 5  ==> o/r#5
+/usr/bin/env gh issue comment 5 -b 'close 6'  ==> o/r#5
+g\h issue close 5  ==> o/r#5
+g\h issue comment 5 -b 'close 6'  ==> o/r#5
+g''h issue close 5  ==> o/r#5
+g''h issue comment 5 -b 'close 6'  ==> o/r#5
+Gh issue close 5  ==> o/r#5
+Gh issue comment 5 -b 'close 6'  ==> o/r#5
+
+# section: write  (several issues, flags with issues, compound lines, quoting, free-text substitutions)
+gh issue edit 5 6 --add-label bug  ==> o/r#5,o/r#6
+gh issue edit 5 6 7 --remove-label wontfix --add-assignee @me  ==> o/r#5,o/r#6,o/r#7
+gh issue edit 5 --parent 3  ==> o/r#5,o/r#3
+gh issue edit 5 --add-sub-issue 7,8  ==> o/r#5,o/r#7,o/r#8
+gh issue edit 5 --remove-sub-issue https://github.com/x/y/issues/9  ==> o/r#5,x/y#9
+gh issue edit 5 --add-blocked-by 8,9 --add-blocking 10  ==> o/r#5,o/r#8,o/r#9,o/r#10
+gh issue edit 5 --remove-blocked-by 8 --remove-blocking 10  ==> o/r#5,o/r#8,o/r#10
+gh issue edit 5 --parent=3 --title 'close it'  ==> o/r#5,o/r#3
+gh issue close 5 --duplicate-of 4  ==> o/r#5,o/r#4
+gh issue close 5 --duplicate-of https://github.com/x/y/issues/2  ==> o/r#5,x/y#2
+gh issue close 5 -r 'not planned' -c 'dup of #6'  ==> o/r#5
+gh issue close 5 --reason=completed  ==> o/r#5
+gh issue close 5 && gh issue close 6  ==> o/r#5,o/r#6
+gh issue close 5; gh issue reopen 6  ==> o/r#5,o/r#6
+gh issue close 5 || gh issue comment 5 -b failed  ==> o/r#5
+echo gh issue close 9; gh issue close 5  ==> o/r#5
+gh issue comment 5 -b 'see gh issue close 6'  ==> o/r#5
+gh issue comment 5 --body "close #6 and #7"  ==> o/r#5
+gh issue comment 5 --body-file notes.md  ==> o/r#5
+gh issue comment 5 -F - <<'EOF'{NL}close 6{NL}EOF  ==> o/r#5
+gh issue comment 5 --edit-last -b fixed  ==> o/r#5
+gh issue comment 5 --delete-last --yes  ==> o/r#5
+gh issue comment 5 -b 'a new bug, create it'  ==> o/r#5
+gh issue edit 5 --body-file body.md --milestone v1  ==> o/r#5
+gh issue edit 5 --remove-milestone --remove-parent  ==> o/r#5
+gh issue develop 5 -c  ==> o/r#5
+gh issue develop 5 --base main --branch-repo o/fork --checkout  ==> o/r#5
+gh issue develop 5 --list  ==> o/r#5
+gh issue close -- 5  ==> o/r#5
+gh issue close 05  ==> o/r#5
+gh issue close 5 -R Evisay/Acme-Notes  ==> evisay/acme-notes#5
+gh issue close 5 -R https://github.com/x/y  ==> x/y#5
+gh issue close 5 -R https://github.com/x/y.git  ==> x/y#5
+GH_REPO=x/y gh -R a/b issue close 5  ==> a/b#5
+GH_TOKEN=t gh issue close 5  ==> o/r#5
+GH_TOKEN="$(cat t)" gh issue close 5  ==> o/r#5
+GH_HOST=github.com gh issue close 5  ==> o/r#5
+gh issue close 5 > /dev/null  ==> o/r#5
+gh issue close 5 2>/dev/null; echo done  ==> o/r#5
+(gh issue close 5)  ==> o/r#5
+for i in 1; do gh issue close 5; done  ==> o/r#5
+if true; then gh issue close 5; fi  ==> o/r#5
+gh issue close 5 &  ==> o/r#5
+gh issue close 5 \{NL}  -c 'bye'  ==> o/r#5
+gh issue edit 5 \{NL}  --add-label bug \{NL}  --add-label p1  ==> o/r#5
+gh issue lock 5 --reason too_heated  ==> o/r#5
+gh issue transfer 5 x/other  ==> o/r#5
+gh issue transfer https://github.com/x/y/issues/5 x/other  ==> x/y#5
+gh issue pin 5; gh issue unpin 6  ==> o/r#5,o/r#6
+gh issue cl""ose 5  ==> o/r#5
+gh issue c\lose 5  ==> o/r#5
+G\H iss''ue close 5  ==> o/r#5
+gh issue comment 5 -b "$(cat body.md)"  ==> o/r#5
+gh issue comment 5 --body "$BODY"  ==> o/r#5
+gh issue comment 5 --body="$BODY"  ==> o/r#5
+gh issue comment 5 -F "$FILE"  ==> o/r#5
+gh issue close 5 -c "$(cat why.md)"  ==> o/r#5
+gh issue edit 5 -t "$TITLE" -b "$BODY"  ==> o/r#5
+echo $(date); gh issue close 5  ==> o/r#5
+x=$(gh issue close 6)  ==> o/r#6
+sudo -u gh gh issue close 5  ==> o/r#5
+cd x && gh issue close 5 -R a/b  ==> a/b#5
+cd x && gh issue close https://github.com/x/y/issues/5  ==> x/y#5
+gh issue close 5; cd x  ==> o/r#5
+gh api -X PATCH repos/x/y/issues/5 -f state=closed  ==> x/y#5
+gh api --method PATCH repos/x/y/issues/5 -f state=closed  ==> x/y#5
+gh api --method=DELETE repos/x/y/issues/5/labels/bug  ==> x/y#5
+gh api -XPATCH /repos/x/y/issues/5 -f title=t  ==> x/y#5
+gh api repos/x/y/issues/5/comments -f body=hi  ==> x/y#5
+gh api repos/x/y/issues/5/comments -F body=@note.md  ==> x/y#5
+gh api repos/x/y/issues/5/comments --raw-field body=hi  ==> x/y#5
+gh api repos/x/y/issues/5/comments --field body=hi  ==> x/y#5
+gh api repos/x/y/issues/5/comments --input body.json  ==> x/y#5
+gh api repos/x/y/issues/5/comments -f body="$BODY"  ==> x/y#5
+gh api repos/{owner}/{repo}/issues/5/comments -f body=hi  ==> o/r#5
+gh api repos/{owner}/{repo}/issues/5/labels -f 'labels[]=bug'  ==> o/r#5
+gh api -X PUT repos/x/y/issues/5/lock  ==> x/y#5
+gh api -X DELETE repos/x/y/issues/5/lock  ==> x/y#5
+gh api -X POST repos/x/y/issues/5/assignees -f 'assignees[]=me'  ==> x/y#5
+gh api -X POST repos/x/y/issues/5/sub_issues -F sub_issue_id=99  ==> x/y#5
+gh api -X DELETE repos/x/y/issues/5/dependencies/blocked_by/9  ==> x/y#5
+gh api https://api.github.com/repos/x/y/issues/5/comments -f body=x  ==> x/y#5
+gh api repos/X/Y/issues/5 -X PATCH -f state=open  ==> x/y#5
+gh api -X PATCH REPOS/x/y/ISSUES/5 -f state=open  ==> x/y#5
+gh api -X PATCH repos/x/y/iss''ues/5 -f state=closed  ==> x/y#5
+gh a''pi -X PATCH repos/x/y/issues/5 -f state=closed  ==> x/y#5
+gh api -i -X PATCH repos/x/y/issues/5 -f state=closed  ==> x/y#5
+gh api --paginate --silent -X PATCH repos/x/y/issues/5 -f state=closed  ==> x/y#5
+gh api -H 'Accept: application/vnd.github+json' -X PATCH repos/x/y/issues/5 -f state=closed  ==> x/y#5
+gh api -X PATCH repos/x/y/issues/5 -f state=closed && gh api -X PATCH repos/x/y/issues/6 -f state=closed  ==> x/y#5,x/y#6
+gh api repos/x/y/issues/5/comments -f body='close #6'  ==> x/y#5
+
+# section: refuse  (creates, and issue writes that cannot be read)
+gh issue create -t x -b y
+gh issue create --title 'close 5' --body x
+gh issue new
+gh issue create -t x --parent 5
+GH issue create -t x
+gh -R x/y issue create -t x
+gh issue cr''eate -t x
+gh api repos/x/y/issues -f title=t
+gh api -X POST repos/x/y/issues -f title=t
+gh api repos/{owner}/{repo}/issues -f title=t
+gh issue close 5 -R gitlab.com/x/y
+gh issue close 5 -R ghe.example/x/y
+gh issue close 5 -R https://gitlab.com/x/y
+gh issue close 5 -R just-a-name
+gh issue close 5 -R
+gh issue comment https://github.com/x/y/pull/7 -b ok
+gh issue comment https://gitlab.com/x/y/-/issues/7 -b ok
+gh issue comment 5 -b "unbalanced
+gh issue comment 5 -b 'unbalanced
+gh issue comment $(cat n) -b x
+gh issue comment `cat n` -b x
+gh issue comment 5 -b `cat body.md`
+gh issue comment 5 --body $BODY
+gh issue edit 5 --add-label "$L"
+gh issue close $N
+gh issue close "$N"
+gh issue close ${N}
+gh issue close 5 $FLAGS
+gh issue edit 5 $MORE
+gh issue close 5 -R "$R"
+GH_REPO=$(cat repo) gh issue close 5
+GH_REPO=$R gh issue close 5
+GH_REPO="$R" gh issue close 5
+export GH_REPO=x/y; gh issue close 5
+GH_REPO=x/y; gh issue close 5
+GH_HOST=ghe.example gh issue close 5
+V=close; gh issue $V 5
+V=close; gh issue close 5; gh issue $V 6
+gh $CMD close 5
+gh "$SUB" close 5
+echo issue close 5 | xargs gh
+G=gh; $G issue close 5
+xargs gh issue close < ids
+echo 5 | xargs gh issue close
+echo close 5 | xargs gh issue
+xargs gh issue view < ids
+gh issue close 5; echo close 6 | xargs gh issue
+gh issue close
+gh issue close 5 6
+gh issue comment 5 6 -b x
+gh issue transfer 5
+gh issue close 0
+gh issue close abc
+gh issue comment 5 --frobnicate x
+gh issue comment 5 -x
+gh issue comment 5 -b
+gh issue edit 5 --parent x/y#3
+gh issue edit 5 --add-blocked-by 8,
+gh issue edit 5 --add-sub-issue https://github.com/x/y/pull/8
+gh issue close 5 --duplicate-of abc
+gh issue -c close develop 5
+gh issue close 5; sh -c 'gh issue close 6'
+bash -c "gh issue comment 6 -b x"
+eval 'gh issue close 6'
+echo 'gh issue close 6' | sh
+echo 'gh issue close 6' | cat | bash
+find . -exec gh issue close 6 \;
+watch gh issue list
+parallel gh issue close ::: 6 7
+ssh h gh issue close 6
+script -c 'gh issue close 6'
+npx gh issue close 6
+f(){ gh issue $1 $2; }; gh issue close 5; f close 6
+f () { gh issue view 1; }; f
+function f { gh issue close 6; }; f
+git -c alias.x='!gh issue close 6' x
+alias c='gh issue close 6'
+cd repo && gh issue close 5
+gh issue close 5; cd ../other && gh issue close 6
+pushd x; gh issue close 5
+(cd x; gh issue close 5)
+git -C ../o status; gh issue close 5
+GIT_DIR=../o/.git gh issue close 5
+export GIT_DIR=../o/.git; gh issue close 5
+env -C ../o gh issue close 5
+cd x && gh api -X PATCH repos/{owner}/{repo}/issues/5
+gh api -X PATCH repos/x/y/issues/comments/99 -f body=b
+gh api -X DELETE repos/x/y/issues/comments/99
+gh api -X POST repos/x/y/issues/abc/comments -f body=x
+gh api -X PATCH repos/x/y/issues -f state=closed
+gh api -X PATCH repos/x/y/issues/5 --hostname ghe.example
+gh api https://ghe.example/api/v3/repos/x/y/issues/5 -X PATCH
+gh api --frobnicate x -X PATCH repos/x/y/issues/5
+gh api -X PATCH repositories/123/issues/5 -f state=closed
+gh api -X POST orgs/x/teams -f name=t
+EP=repos/x/y/issues/5; gh api -X PATCH $EP -f state=closed
+EP=repos/x/y/issues/5; gh api -X PATCH "$EP" -f state=closed
+echo repos/x/y/issues/5 | xargs gh api -X PATCH -f state=closed
+gh issue close 5; gh api -X PATCH $EP -f state=closed
+gh api -X PATCH repos/x/y/issues/5 -f body=$BODY
+gh api -X PATCH repos/x/y/issues/5 -H "Authorization: token $T"
+gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { closeIssue(input: {issueId: "I_1"}) { clientMutationId } }'
+gh api graphql -f query='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { addSubIssue(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { lockLockable(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { unlockLockable(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { addAssigneesToAssignable(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { removeAssigneesFromAssignable(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { addReaction(input: {}) { clientMutationId } }'
+gh api graphql -f query='mutation { createRepository(input: {}) { clientMutationId } }'
+gh api graphql -F query=@mutation.graphql
+gh api graphql --input q.json
+gh api graphql
+gh api graphql -f query="$Q"
+gh issue close 5; gh api graphql -F query=@m.graphql
+gh api -X PATCH repos/x/y/issues/5 -f a=b; gh issue close $N
+
+# section: read  (reads and other commands: no issue write)
+gh issue view 5
+gh issue view 5 --comments
+gh issue view 5 --json title,body
+gh issue view 5 -w
+gh issue list
+gh issue list --label bug
+gh issue list -l bug -L 5
+gh issue list --search 'is:open'
+gh issue list --state closed
+gh issue list --label close
+gh issue list --search 'comment on edit'
+gh issue list -S close
+gh issue list --search new
+gh issue status
+gh issue view 5 -R x/y
+gh -R x/y issue list
+gh issue view https://github.com/x/y/issues/5
+gh issue list --json number --jq '.[].number'
+gh iss''ue vi''ew 5
+gh pr view 5
+gh pr list
+gh pr diff 5
+gh pr checks 5
+gh pr status
+gh pr comment 5 -b 'close issue 6'
+gh pr close 5
+gh pr create -t x -b y
+gh pr create -t 'issue 5 fix'
+gh pr merge 5 --squash
+gh pr edit 5 --add-label bug
+gh pr review 5 --approve
+gh pr checkout 5
+gh pr reopen 5
+gh repo view
+gh repo clone x/y
+gh repo create x/z
+gh auth status
+gh auth login
+gh run list
+gh run view 5
+gh run rerun 5
+gh workflow run ci.yml
+gh release create v1
+gh label create bug
+gh label list
+gh search issues close
+gh search prs 'issue close'
+gh gist create notes.md
+gh browse 5
+gh status
+gh alias list
+gh extension list
+gh api user
+gh api repos/x/y
+gh api repos/x/y/issues
+gh api repos/x/y/issues/5
+gh api repos/x/y/issues/5/comments
+gh api 'repos/x/y/issues?state=closed'
+gh api --paginate repos/x/y/issues
+gh api repos/x/y/issues/5 -X GET -f per_page=5
+gh api -X GET repos/x/y/issues -f state=closed
+gh api -X POST repos/x/y/pulls -f title=t
+gh api -X POST repos/x/y/pulls/5/comments -f body=x
+gh api -X PATCH repos/x/y/pulls/5 -f state=closed
+gh api -X POST repos/x/y/labels -f name=bug
+gh api -X PUT repos/x/y/contents/a.md -f message=m
+gh api -X PATCH user -f name=n
+gh api -X POST repos/x/y/dispatches -f event_type=x
+gh api -X DELETE repos/x/y/git/refs/heads/x
+gh api graphql -f query='query { viewer { login } }'
+gh api graphql -f query='query { repository(owner:"x", name:"y") { issues(first: 5) { nodes { title } } } }'
+gh api graphql -f query='query($o: String!) { repository(owner: $o, name: "y") { id } }' -F o="$O"
+echo 'gh issue close 5'
+echo gh issue close 5
+grep -r 'gh issue close' docs
+git commit -m 'gh issue close 5'
+git log --grep 'gh issue close'
+cat <<'EOF'{NL}text{NL}EOF
+echo 'gh issue close 6' | grep close | head -1
+ls # gh issue close 6
+ls
+git status
+evisay story show o/r#5
+python3 script.py
+make test
+gh-pages deploy
+rg 'gh api repos/x/y/issues/5 -X PATCH'
+printf 'gh issue comment 5'
+gh issue view 5 && gh pr view 6
+gh issue list | head
+gh issue view 5 --json comments --jq '.comments'
+gh issue --help
+gh help issue
+gh issue create --help
+cd repo && gh issue view 5
+cd repo && gh issue list
+
+# section: write  (review round 2: substitutions and ANSI-C quoting are read as runs of their own)
+gh issue comment 5 -b "$(gh issue close 6)"  ==> o/r#6,o/r#5
+gh$'' issue close 5  ==> o/r#5
+$'gh' issue close 5  ==> o/r#5
+echo "$(gh issue close 6)"  ==> o/r#6
+echo `gh issue close 6`  ==> o/r#6
+echo "$(echo "a b" ; gh issue close 6 ; echo "c")"  ==> o/r#6
+git commit -m "$(cat <<'EOF'{NL}msg{NL}EOF){NL}EOF{NL})"; gh issue close 6  ==> o/r#6
+gh issue comment 5 --body "$(cat <<'EOF'{NL}see gh issue close 7{NL}EOF{NL})"  ==> o/r#5
+cat <<-'EOF'{NL}	gh issue close 6{NL}	EOF{NL}gh issue close 5  ==> o/r#5
+echo gh >/dev/null; gh issue close 5  ==> o/r#5
+popd; gh issue close 6 -R a/b  ==> a/b#6
+gh api -X PATCH https://api.github.com/repos/o/r/issues/6  ==> o/r#6
+gh api -X PATCH repos/o/r/issues/6/  ==> o/r#6
+
+# section: refuse  (review round 2: aliases, extensions, files, endpoints, expanding heredocs)
+gh alias set c 'issue close'; gh c 6
+gh c 6
+gh co 12
+gh myext close 6
+gh extension exec myext close 6
+gh ext install owner/gh-x
+gh extensions upgrade --all
+gh alias delete c
+gh alias import -
+gh copilot -p 'close issue 6'
+gh $X close 6
+echo gh issue close 6 > run.sh; sh run.sh
+echo gh issue close 6 >> run.sh
+echo gh issue close 6 &> run.sh
+echo gh issue close 6 >&run.sh
+echo gh issue close 6 | tee run.sh; sh run.sh
+echo gh issue close 6 | dd of=run.sh
+echo gh issue close 6 | sponge run.sh
+echo gh issue close 6 | sort -o run.sh; sh run.sh
+echo gh issue close 6 | uniq - run.sh
+echo gh issue close 6 | less -o run.sh
+printf 'gh issue close 6' > r.sh && bash r.sh
+printf -v c 'gh issue close 6'; $c
+echo "notes about gh" >> notes.md
+cat > f <<EOF{NL}gh issue close 6{NL}EOF
+cat <<'EOF' > f{NL}gh issue close 6{NL}EOF
+cat <<'EOF' | sh{NL}gh issue close 6{NL}EOF
+sh <<'EOF'{NL}gh issue close 6{NL}EOF
+bash <<< 'gh issue close 6'
+echo gh issue close 6 > >(sh)
+{ echo gh issue close 6; } | sh
+(echo gh issue close 6) | sh
+for i in 6; do echo gh issue close $i; done | sh
+GIT_PAGER='gh issue close 6' git log
+echo "$(echo gh issue close 6)" | sh
+sh -c "$(echo gh issue close 6)"
+gh api -X PATCH repos/o/r/pulls/../issues/6
+gh api -X PATCH repos/o/r/labels/../issues/6
+gh api -X PATCH repos/o/r/pulls/%2e%2e/issues/6
+gh api -X PATCH repos/o/r/./issues/6
+gh api -X PATCH repos/o/r//issues/6
+gh api -X PATCH //repos/o/r/pulls/6
+gh api -X PATCH 'repos/o/r/pulls\6'
+gh api -X PATCH https://evil.example/repos/o/r/pulls/6
+gh api --hostname evil.example -X PATCH repos/o/r/pulls/6
+git commit -m "$(cat <<EOF{NL}Fix{NL}$(gh issue close 6){NL}EOF{NL})"
+gh pr create --body "$(cat <<EOF{NL}text $(gh issue close 6){NL}EOF{NL})"
+gh pr create --body "$(cat <<EOF{NL}text `gh issue close 6`{NL}EOF{NL})"
+git commit -m "$(cat <<EOF{NL}body $HOME about gh{NL}EOF{NL})"
+git commit -m $(cat <<'EOF'{NL}gh issue close 6{NL}EOF{NL})
+sh -c "$(cat <<'EOF'{NL}gh issue close 6{NL}EOF{NL})"
+git commit -m "x$(cat <<'EOF'{NL}gh issue close 6{NL}EOF{NL})"
+cat <<EOF{NL}x\{NL}EOF{NL}gh issue close 6{NL}EOF
+cat <<'EOF'{NL}gh issue close 6, and no end
+brew sh gh
+popd; gh issue close 6
+x gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh ; gh issue close 6
+
+# section: read  (review round 2: gh's own commands, literal heredoc bodies, text that goes nowhere but a reader)
+gh alias
+gh extension list
+gh ext search x
+gh extension browse
+gh label create bug -c ff0000
+gh project item-add 1 --owner o --url https://github.com/o/r/issues/6
+gh search issues bug --state open
+gh cs list
+gh version
+gh --version
+gh api -X PATCH https://api.github.com/repos/o/r/pulls/6
+gh api -X PATCH 'repos/o/r/pulls/6?x=../issues/7'
+gh pr create --title t --body "$(cat <<'EOF'{NL}## Summary{NL}- run gh issue close 6 after merge{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}Fix: gh issue close 6 is done by hand{NL}{NL}Body.{NL}EOF{NL})"
+git commit -m "$(cat <<EOF{NL}plain text about gh{NL}EOF{NL})"
+git commit -F - <<'EOF'{NL}fix: gh issue close 6{NL}EOF
+cat <<'EOF'{NL}gh issue close 6{NL}EOF
+echo gh issue close 6 2>/dev/null
+echo gh issue close 6 2>&1 | grep gh | sort | uniq -c
+N=$(gh issue list --json number -q '.[0].number'); echo $N
+brew install gh
+which gh
+command -v gh
+type gh
+
+# section: refuse  (review round 3: literal bodies out of place, bash 3.2, rewiring, globs, shells and scripts)
+gh issue "$(cat <<'EOF'{NL}close{NL}EOF{NL})" 6
+gh api -X "$(cat <<'EOF'{NL}PATCH{NL}EOF{NL})" repos/o/r/issues/6
+gh issue close "$(cat <<'EOF'{NL}6{NL}EOF{NL})"
+gh -R "$(cat <<'EOF'{NL}a/b{NL}EOF{NL})" issue close 6
+gh issue comment 5 -F "$(cat <<'EOF'{NL}b.md{NL}EOF{NL})"
+"$(cat <<'EOF'{NL}gh{NL}EOF{NL})" issue close 6
+gh api repos/o/r/issues/5/comments -f body="$(cat <<'EOF'{NL}hi{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}x{NL}EOF)"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}x{NL}EOF)"{NL}gh issue close 6{NL}EOF{NL})"
+gh pr create --body "$(cat <<'EOF'{NL}x{NL}){NL}"; gh issue close 6; echo "{NL}EOF{NL})"
+gh pr create --body "$(cat <<'EOF'{NL}'(' )"; gh issue close 6; echo "{NL}EOF{NL})"
+hash -p /bin/sh cat; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+alias cat=sh{NL}cat <<'EOF'{NL}gh issue close 6{NL}EOF
+PATH=$PWD/k:$PATH cat <<'EOF'{NL}gh issue close 6{NL}EOF
+enable -n echo; PATH=/tmp/k echo 'gh issue close 6'
+builtin echo gh; gh issue view 5
+trap 'gh issue close 6' EXIT; gh issue view 5
+set -o posix; gh issue view 5
+shopt -s expand_aliases; gh issue view 5
+export PATH=/tmp/k:$PATH; gh issue view 5
+declare -x IFS=/; gh issue view 5
+PATH=/tmp/k gh issue view 5
+BROWSER="sh -c 'gh issue close 6'" gh browse
+GH_BROWSER=x gh issue view 5 --web
+GH_CONFIG_DIR=/tmp/c gh issue close 6
+gh config set browser x; gh browse
+gh repo set-default a/b; gh issue close 6
+LC_ALL=C grep gh x
+gh issue {close,} 6
+gh api -X {PATCH,} repos/o/r/issues/6
+gh issue c* 6
+gh issue clos? 6
+gh issue [c]lose 6
+gh api -X PATC? repos/o/r/issues/6
+gh issue view ~/x
+gh api repos/x/y/issues?state=closed
+git log -1 --format='gh issue close 6' --output=r.sh; sh r.sh
+git log -1 --format='gh issue close 6' -o r.sh
+git commit -m "gh issue close 6" && git log --format=%s -1 | sh
+gh issue view 5 | xargs echo
+gh issue view 5; bash -l
+python3 run.sh; gh issue view 5
+./run.sh; gh issue view 5
+source env.sh; gh issue view 5
+gh cs ssh -- gh issue close 6
+gh codespace cp gh remote:x
+cat <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E <<E $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) {NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}E{NL}gh issue close 6
+
+# section: write  (review round 3: literal bodies as free-text values, gh's own prefixes)
+gh issue comment 5 --body "$(cat <<'EOF'{NL}see gh docs{NL}EOF{NL})"  ==> o/r#5
+gh issue comment 5 --body="$(cat <<'EOF'{NL}see gh docs{NL}EOF{NL})"  ==> o/r#5
+gh issue close 5 -c "$(cat <<'EOF'{NL}done (gh){NL}EOF{NL})"  ==> o/r#5
+GH_REPO=a/b gh issue close 6  ==> a/b#6
+gh api repos/{owner}/{repo}/issues/5/comments -f body=hi  ==> o/r#5
+
+# section: read  (review round 3: everyday lines that must still pass)
+gh pr create --title "Fix login (#12)" --body "$(cat <<'EOF'{NL}## Summary{NL}- Fixes the login bug (see #12){NL}- Checks it with gh api (no new deps){NL}{NL}🤖 Generated with [Claude Code](https://claude.com/claude-code){NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}Fix the gh wrapper (closes #12){NL}{NL}Run gh api once (not twice).{NL}{NL}🤖 Generated with [Claude Code](https://claude.com/claude-code){NL}EOF{NL})"
+gh pr view 5 --json title | jq .title
+gh pr checks
+gh run watch
+gh search issues close
+gh api repos/o/r/pulls/5/comments -f body=x
+gh release create v1 --notes "$(cat CHANGELOG.md)"
+cd sub && gh pr status
+export FOO=1 && gh pr list
+gh release create v1 --notes "$(cat <<'EOF'{NL}notes (gh){NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}Fix (rules){NL}{NL}It's done.{NL}EOF{NL})"
+gh config get browser
+gh cs ssh -c x
+
+# section: refuse  (review round 4: text commands by path, risky names in any form, other set options)
+./cat <<'EOF'{NL}gh issue close 6{NL}EOF
+./grep -c 'gh issue close 6'
+k/echo gh issue close 6
+/tmp/k/cat <<'EOF'{NL}gh issue close 6{NL}EOF
+echo gh issue close 6 | ./cat
+printf -v PATH %s "$PWD/k3:$PATH"; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+read PATH <<< /tmp/k; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+export GH_REPO+=a/b; gh issue close 6
+GH_REPO+=a/b gh issue close 6
+PATH+=:/tmp/k; gh issue view 5
+declare -a IFS[0]=x; gh issue view 5
+unset PATH; gh issue view 5
+set -o posix; gh pr list
+set -a; gh pr list
+set -- a b; gh pr list
+printf %s "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"; echo ')'; gh issue close 6
+printf %s "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"; printf %s "$(cat <<'EOF'{NL}that's 2{NL}EOF{NL})"; gh issue close 6
+
+# section: read  (review round 4: system paths, set -e and friends, odd apostrophes)
+/bin/echo gh issue close 6
+/usr/bin/grep -r 'gh issue close' docs
+/opt/homebrew/bin/rg 'gh api'
+echo gh | /usr/bin/head -1
+echo $PATH; gh issue view 5
+set -e; gh pr list
+set -euo pipefail; gh issue view 5
+set +x; gh pr list
+gh pr create --title t --body "$(cat <<'EOF'{NL}Don't merge yet (needs gh 2.40){NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}Fix (gh rules){NL}{NL}It's done.{NL}EOF{NL})"
+
+# section: write  (review round 4)
+git commit -m "$(cat <<'EOF'{NL}It's done (gh){NL}EOF{NL})"; gh issue close 6  ==> o/r#6
+set -e -o pipefail; gh issue close 5  ==> o/r#5
+GH_HOST=github.com gh issue close 5  ==> o/r#5
+
+# section: refuse  (review round 5: $' or $" after a body, PS4, printf -vNAME, built names)
+git commit -m "$(cat <<'EOF'{NL}a $'\'' )"{NL}gh issue close 6{NL}echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\'' b ) c"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}don$'\''t ) x"; gh issue close 6; echo "{NL}EOF{NL})"
+gh pr create --body "$(cat <<'EOF'{NL}a $'\'' )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $"x" it's )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\\' it's ) x"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\x27' )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"; git commit -m "$(cat <<'EOF'{NL}a $'\'' )"; gh issue close 6; echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}first{NL}$'\'' )"{NL}gh issue close 6{NL}echo "{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}It's (gh){NL}EOF{NL})"{NL}echo $'\'' ); gh issue close 6
+set -x; PS4='$(g""h issue close 6) '; gh issue view 5
+PS4=x gh issue view 5
+printf -vPATH %s "$PWD/r4k:$PATH"; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+printf -v'PATH' %s "$PWD/r4k:$PATH"; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+export ${p}TH=/tmp/k; gh issue view 5
+export $x=a/b; gh issue close 6
+export GH_REPO{,}=a/b; gh issue close 6
+declare -x "$n"=a/b; gh issue close 6
+printf -v "$v" %s x; gh pr list
+read $v <<< x; gh pr list
+
+# section: refuse  (closing patch: $' or $" disqualifies a body; ${NAME:=…} of a risky name)
+git commit -m "$(cat <<'EOF'{NL}a $'\'' )"{NL}gh issue close 6{NL}echo '{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}don$'\''t )"{NL}gh issue close 6{NL}it's{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}x $'a\'b' )"{NL}gh issue close 6{NL}'{NL}EOF{NL})"
+gh pr create --body "$(cat <<'EOF'{NL}a $'\'' )"{NL}gh issue close 6{NL}echo '{NL}EOF{NL})"
+git commit -m "$(cat <<"EOF"{NL}a $'\'' )"{NL}gh issue close 6{NL}echo '{NL}EOF{NL})"
+git commit -m "$(cat <<'EOF'{NL}a $'\'' ) "{NL}gh issue close 6{NL}x='{NL}EOF{NL})"
+: ${PATH::=$PWD/k3:$PATH}; cat <<'EOF'{NL}gh issue close 6{NL}EOF
+: ${GH_REPO:=a/b}; gh issue close 6
+: ${GH_REPO=a/b}; gh issue close 6
+
+# section: read  (closing patch: risky names only read)
+echo ${PATH}; gh issue view 5
+echo ${PATH:-x}; gh issue view 5
+echo ${PATH#x}; gh issue view 5
+
+# section: read  (review round 5)
+export FOO="$BAR"; gh pr list
+read -r line <<< x; gh pr list
+set -euo pipefail; gh pr list
+
+# section: write  (review round 5)
+printf -v out %s x; gh issue close 6  ==> o/r#6
+
+# section: write  (more ordinary writes, as people write them)
+gh issue close 1 --comment 'Resolved by PR #201'  ==> o/r#1
+gh issue edit 2 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#2
+gh issue reopen 3 -c 'Reproduced again'  ==> o/r#3
+gh issue comment 4 --body 'Thanks, fixed in #104'  ==> o/r#4
+gh issue close 5 --comment 'Resolved by PR #205'  ==> o/r#5
+gh issue edit 6 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#6
+gh issue reopen 7 -c 'Reproduced again'  ==> o/r#7
+gh issue comment 8 --body 'Thanks, fixed in #108'  ==> o/r#8
+gh issue close 9 --comment 'Resolved by PR #209'  ==> o/r#9
+gh issue edit 10 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#10
+gh issue reopen 11 -c 'Reproduced again'  ==> o/r#11
+gh issue comment 12 --body 'Thanks, fixed in #112'  ==> o/r#12
+gh issue close 13 --comment 'Resolved by PR #213'  ==> o/r#13
+gh issue edit 14 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#14
+gh issue reopen 15 -c 'Reproduced again'  ==> o/r#15
+gh issue comment 16 --body 'Thanks, fixed in #116'  ==> o/r#16
+gh issue close 17 --comment 'Resolved by PR #217'  ==> o/r#17
+gh issue edit 18 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#18
+gh issue reopen 19 -c 'Reproduced again'  ==> o/r#19
+gh issue comment 20 --body 'Thanks, fixed in #120'  ==> o/r#20
+gh issue close 21 --comment 'Resolved by PR #221'  ==> o/r#21
+gh issue edit 22 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#22
+gh issue reopen 23 -c 'Reproduced again'  ==> o/r#23
+gh issue comment 24 --body 'Thanks, fixed in #124'  ==> o/r#24
+gh issue close 25 --comment 'Resolved by PR #225'  ==> o/r#25
+gh issue edit 26 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#26
+gh issue reopen 27 -c 'Reproduced again'  ==> o/r#27
+gh issue comment 28 --body 'Thanks, fixed in #128'  ==> o/r#28
+gh issue close 29 --comment 'Resolved by PR #229'  ==> o/r#29
+gh issue edit 30 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#30
+gh issue reopen 31 -c 'Reproduced again'  ==> o/r#31
+gh issue comment 32 --body 'Thanks, fixed in #132'  ==> o/r#32
+gh issue close 33 --comment 'Resolved by PR #233'  ==> o/r#33
+gh issue edit 34 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#34
+gh issue reopen 35 -c 'Reproduced again'  ==> o/r#35
+gh issue comment 36 --body 'Thanks, fixed in #136'  ==> o/r#36
+gh issue close 37 --comment 'Resolved by PR #237'  ==> o/r#37
+gh issue edit 38 --add-label 'needs-qa' --remove-label 'in-progress'  ==> o/r#38
+gh issue reopen 39 -c 'Reproduced again'  ==> o/r#39
+gh issue comment 40 --body 'Thanks, fixed in #140'  ==> o/r#40

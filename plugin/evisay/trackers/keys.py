@@ -34,6 +34,12 @@ class KeyMatch:
 
 
 class KeyFormat(Protocol):
+    """A tracker's key format. Optional beyond these: `cli_keys(command, ctx) -> (keys, readable)`, every issue a
+    vendor-CLI line writes to and whether the line could be read (([], True): no issue write; ([], False): a write it
+    cannot read), and `cli_creates(command, ctx) -> bool`, whether the line creates an issue. The gate uses them when
+    present: a rule scoped to trackers whose formats all have `cli_keys` applies only to lines that write to an issue
+    or cannot be read (`cli: create` rules: to creates), and every key is checked; without it, `cli_key`'s one key."""
+
     example: str  # what a key looks like, for messages
 
     def find(self, text: str, ctx: KeyContext = KeyContext()) -> list[KeyMatch]: ...
@@ -186,9 +192,6 @@ class AzureKeys:
 _GL_SEG = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 _GL_PATH = rf"{_GL_SEG}(?:/{_GL_SEG})+"
 _GL_PATH_RE = re.compile(_GL_PATH)
-_GL_KEY_RE = re.compile(rf"({_GL_PATH})#([0-9]{{1,9}})")
-_GL_FIND_RE = re.compile(rf"(?<![\w./-])({_GL_PATH})#([0-9]{{1,9}})(?!\w)")
-_GL_AT_START_RE = re.compile(rf"({_GL_PATH})#([0-9]{{1,9}})(?!\w)")
 _GL_SHORT_RE = re.compile(r"(?<![\w#&/])#([0-9]{1,9})(?!\w)")
 _GL_BARE_RE = re.compile(r"#?([0-9]{1,9})")
 _GL_PROMPT_RE = re.compile(r"(?:(?:story|issue|bug|item|analy[sz]e|groom|test|review)\s+)?#?([0-9]{1,9})", re.I)
@@ -405,6 +408,8 @@ def _gl_api_write(words):
     if m.group(2) is None:
         return ("create", project, None) if method == "POST" else ("unreadable", None, None)
     return ("issue", project, m.group(2))
+
+
 _GL_IID_FIELDS = ("iid", "issue_iid", "work_item_iid", "noteable_iid")
 _GL_PROJECT_FIELDS = ("project_id", "id", "project", "project_path")
 _NEVER = re.compile(r"(?!)")
@@ -460,13 +465,30 @@ def _gl_rest(url: str, ctx: KeyContext) -> str | None:
     return got.path[len(prefix):]
 
 
-class GitLabKeys:
-    """GitLab issues: `group/sub/project#n`, stored with the project path lower-cased and n without leading zeros. A
-    short `#n` is read only where the project is known (a PR's repository, or tracker.default_repo)."""
+class PathKeys:
+    """The vendor-neutral half of the `project path#n` key formats (GitLab, GitHub): a key holds the project path,
+    lower-cased, and n without leading zeros. A short `#n` is read only where the project is known (a PR's repository,
+    or tracker.default_repo). A subclass sets `host_name`, `path` (the project path as a regex, no groups), the
+    argument names its MCP tools take, and `_key`; it adds `url`, `from_url`, `foreign_url` and `cli_key`."""
 
-    example = "group/project#123"
-    path_keys = True  # a key holds the project path, so its URL does too
-    unreadable_hint = "pass project_id as the project path (group/project), not its numeric ID"
+    host_name: str  # the code host whose pull requests' short #n is this tracker's own issue
+    path: str
+    iid_fields: tuple[str, ...] = ()  # the tool-input arguments that hold the issue number
+    project_fields: tuple[str, ...] = ()  # those that hold the project (the first one present is read)
+    group_field: str | None = None  # a tool-input argument that, beside an issue number alone, names no project issue
+    example: str
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "path" in cls.__dict__:
+            cls._path_re = re.compile(cls.path)
+            cls._key_re = re.compile(rf"({cls.path})#([0-9]{{1,9}})")
+            cls._find_re = re.compile(rf"(?<![\w./-])({cls.path})#([0-9]{{1,9}})(?!\w)")
+            cls._at_start_re = re.compile(rf"({cls.path})#([0-9]{{1,9}})(?!\w)")
+
+    def _key(self, path: str | None, number: str) -> str | None:
+        """`project#n` with the path lower-cased and n as an integer; None when the path is not a project path."""
+        raise NotImplementedError
 
     @staticmethod
     def _short_repo(ctx: KeyContext) -> str | None:
@@ -479,23 +501,23 @@ class GitLabKeys:
             return any(s <= i < e for s, e, _ in urls)
 
         out: list[KeyMatch] = []
-        for m in _GL_FIND_RE.finditer(text):
-            key = _gl_key(m.group(1), m.group(2))
+        for m in self._find_re.finditer(text):
+            key = self._key(m.group(1), m.group(2))
             if key and not in_url(m.start()):
                 out.append(KeyMatch(m.start(), m.group(), key))
         for start, _, raw in urls:
             key = self.from_url(raw.rstrip(".,;:"), ctx)
             if key:
                 out.append(KeyMatch(start, raw, key))
-        if ctx.kind == "pr" and ctx.repo_host == "gitlab":  # #n on GitHub or Azure is that host's own item
+        if ctx.kind == "pr" and ctx.repo_host == self.host_name:  # #n on another host is that host's own item
             for m in _GL_SHORT_RE.finditer(text):
-                key = _gl_key(ctx.repo, m.group(1))
+                key = self._key(ctx.repo, m.group(1))
                 if key and not in_url(m.start()):
                     out.append(KeyMatch(m.start(), m.group(), key))
         elif ctx.kind == "prompt":
             stripped = text.strip()
             bare = _GL_PROMPT_RE.fullmatch(stripped)
-            key = _gl_key(ctx.default_repo, bare.group(1)) if bare else None
+            key = self._key(ctx.default_repo, bare.group(1)) if bare else None
             if key:
                 offset = len(text) - len(text.lstrip())
                 out.append(KeyMatch(offset + bare.start(1), bare.group(1), key))
@@ -504,21 +526,107 @@ class GitLabKeys:
         return sorted(out, key=lambda k: k.start)
 
     def at_start(self, text: str) -> str | None:
-        m = _GL_AT_START_RE.match(text.strip())
-        return _gl_key(m.group(1), m.group(2)) if m else None
+        m = self._at_start_re.match(text.strip())
+        return self._key(m.group(1), m.group(2)) if m else None
 
     def parse(self, raw: str, ctx: KeyContext = KeyContext()) -> str | None:
         s = raw.strip()
         if re.match(r"https?://", s, re.I):
             return self.from_url(s, ctx)
-        m = _GL_KEY_RE.fullmatch(s)
+        m = self._key_re.fullmatch(s)
         if m:
-            return _gl_key(m.group(1), m.group(2))
+            return self._key(m.group(1), m.group(2))
         m = _GL_BARE_RE.fullmatch(s)
-        return _gl_key(self._short_repo(ctx), m.group(1)) if m else None
+        return self._key(self._short_repo(ctx), m.group(1)) if m else None
 
     def display(self, key: str) -> str:
         return key
+
+    def from_url(self, url: str, ctx: KeyContext = KeyContext()) -> str | None:
+        raise NotImplementedError
+
+    def key_project(self, key: str) -> str:
+        """The project path of a key: `group/sub/project` of `group/sub/project#5`."""
+        return key.rpartition("#")[0]
+
+    def in_repo(self, key: str, remote: str) -> bool:
+        return unquote(remote or "").lower() == self.key_project(key)
+
+    def branch_pattern(self, key: str) -> re.Pattern:
+        """The "create branch from issue" names: `12-fix-login` (not `112-x`, not `feature/12`)."""
+        return re.compile(rf"^{re.escape(key.rpartition('#')[2])}-")
+
+    def commit_needle(self, key: str) -> str:
+        return "#" + key.rpartition("#")[2]
+
+    def commit_pattern(self, key: str, repo_host: str | None = None, repo: str | None = None) -> re.Pattern:
+        """`project#n` in any case, never #n0; a plain #n only in a commit of that project's own repository on this
+        host (elsewhere #n is another project's issue). A text that is not one of this format's keys matches nothing."""
+        path, sep, n = key.rpartition("#")
+        if not sep or not self._path_re.fullmatch(path) or not re.fullmatch(r"[0-9]+", n):
+            return _NEVER
+        full = rf"(?<![\w./-]){re.escape(path)}#{n}(?![0-9])"
+        if repo_host == self.host_name and repo and self.in_repo(key, repo):
+            return re.compile(rf"{full}|(?<![\w&/])#{n}(?![0-9])", re.I)
+        return re.compile(full, re.I)
+
+    def _tool_project(self, tool_input: dict):
+        """The project a tool input names (None when it names none)."""
+        return next((tool_input[f] for f in self.project_fields if tool_input.get(f) not in (None, "")), None)
+
+    def walk_keys(self, tool_input: dict, ctx: KeyContext = KeyContext(), text: bool = True) -> tuple[list[str], bool]:
+        """The keys a tool input names (for tools no map describes) and whether it names an issue it cannot read: an
+        issue number with a numeric or missing project is unreadable; one beside a group argument alone names no
+        issue. text=False reads only the number arguments with their project, not keys in free text."""
+        keys: list[str] = []
+        unreadable = False
+        iid = next((tool_input[f] for f in self.iid_fields if tool_input.get(f) is not None), None)
+        if iid is not None:
+            number = str(iid) if isinstance(iid, (int, str)) and not isinstance(iid, bool) else ""
+            project = self._tool_project(tool_input)
+            if not re.fullmatch(r"[0-9]{1,9}", number):
+                unreadable = True
+            elif project is None and self.group_field and tool_input.get(self.group_field) not in (None, ""):
+                pass  # a group's work item: not a project issue
+            else:
+                path = project if project is not None else ctx.default_repo
+                key = self._key(path, number) if isinstance(path, str) else None
+                if key:
+                    keys.append(key)
+                else:
+                    unreadable = True
+
+        def strings(value):
+            if isinstance(value, str):
+                yield value
+            elif isinstance(value, dict):
+                for v in value.values():
+                    yield from strings(v)
+            elif isinstance(value, (list, tuple)):
+                for v in value:
+                    yield from strings(v)
+
+        if text:
+            for value in strings(tool_input):
+                keys.extend(m.key for m in self.find(value, ctx))
+        return list(dict.fromkeys(keys)), unreadable
+
+
+class GitLabKeys(PathKeys):
+    """GitLab issues: `group/sub/project#n`, stored with the project path lower-cased and n without leading zeros. A
+    short `#n` is read only where the project is known (a PR's repository, or tracker.default_repo)."""
+
+    example = "group/project#123"
+    path_keys = True  # a key holds the project path, so its URL does too
+    unreadable_hint = "pass project_id as the project path (group/project), not its numeric ID"
+    host_name = "gitlab"
+    path = _GL_PATH
+    iid_fields = _GL_IID_FIELDS
+    project_fields = _GL_PROJECT_FIELDS
+    group_field = "group_id"
+
+    def _key(self, path: str | None, number: str) -> str | None:
+        return _gl_key(path, number)
 
     def url(self, base_url: str | None, key: str) -> str:
         from evisay.vendors.gitlab import instance_url  # local: the hook imports this module without httpx
@@ -546,31 +654,6 @@ class GitLabKeys:
             return True
         segments = [s.lower() for s in rest.split("/") if s]
         return bool(segments) and not {"-", "issues", "work_items"} & set(segments)
-
-    def key_project(self, key: str) -> str:
-        """The project path of a key: `group/sub/project` of `group/sub/project#5`."""
-        return key.rpartition("#")[0]
-
-    def in_repo(self, key: str, remote: str) -> bool:
-        return unquote(remote or "").lower() == self.key_project(key)
-
-    def branch_pattern(self, key: str) -> re.Pattern:
-        """GitLab's "create branch from issue" names: `12-fix-login` (not `112-x`, not `feature/12`)."""
-        return re.compile(rf"^{re.escape(key.rpartition('#')[2])}-")
-
-    def commit_needle(self, key: str) -> str:
-        return "#" + key.rpartition("#")[2]
-
-    def commit_pattern(self, key: str, repo_host: str | None = None, repo: str | None = None) -> re.Pattern:
-        """`group/project#n` in any case, never #n0; a plain #n only in a commit of that project's own repository on
-        GitLab (elsewhere #n is another project's issue). A text that is not a GitLab key matches nothing."""
-        path, sep, n = key.rpartition("#")
-        if not sep or not _GL_PATH_RE.fullmatch(path) or not re.fullmatch(r"[0-9]+", n):
-            return _NEVER
-        full = rf"(?<![\w./-]){re.escape(path)}#{n}(?![0-9])"
-        if repo_host == "gitlab" and repo and self.in_repo(key, repo):
-            return re.compile(rf"{full}|(?<![\w&/])#{n}(?![0-9])", re.I)
-        return re.compile(full, re.I)
 
     def cli_key(self, command: str, ctx: KeyContext = KeyContext()) -> str | None:
         """The issue a `glab issue|incident|work-items note|update|close|reopen|delete <n>` command line writes to, in
@@ -619,43 +702,6 @@ class GitLabKeys:
         # a repo flag that cannot be read names no key: never the default repository in its place (the last one wins)
         repo = _gl_cli_repo(repo_flags[-1]) if repo_flags else ctx.default_repo
         return _gl_key(repo, number.group(1))
-
-    def walk_keys(self, tool_input: dict, ctx: KeyContext = KeyContext(), text: bool = True) -> tuple[list[str], bool]:
-        """The keys a tool input names (for tools no map describes) and whether it names an issue it cannot read: an
-        issue iid with a numeric or missing project is unreadable; one beside a group_id alone names no issue.
-        text=False reads only the iid-style arguments with their project, not keys in free text."""
-        keys: list[str] = []
-        unreadable = False
-        iid = next((tool_input[f] for f in _GL_IID_FIELDS if tool_input.get(f) is not None), None)
-        if iid is not None:
-            number = str(iid) if isinstance(iid, (int, str)) and not isinstance(iid, bool) else ""
-            project = next((tool_input[f] for f in _GL_PROJECT_FIELDS if tool_input.get(f) not in (None, "")), None)
-            if not re.fullmatch(r"[0-9]{1,9}", number):
-                unreadable = True
-            elif project is None and tool_input.get("group_id") not in (None, ""):
-                pass  # a group's work item: not a project issue
-            else:
-                path = project if project is not None else ctx.default_repo
-                key = _gl_key(path, number) if isinstance(path, str) else None
-                if key:
-                    keys.append(key)
-                else:
-                    unreadable = True
-
-        def strings(value):
-            if isinstance(value, str):
-                yield value
-            elif isinstance(value, dict):
-                for v in value.values():
-                    yield from strings(v)
-            elif isinstance(value, (list, tuple)):
-                for v in value:
-                    yield from strings(v)
-
-        if text:
-            for value in strings(tool_input):
-                keys.extend(m.key for m in self.find(value, ctx))
-        return list(dict.fromkeys(keys)), unreadable
 
 
 def slug(key: str) -> str:

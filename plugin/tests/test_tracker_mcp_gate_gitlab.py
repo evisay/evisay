@@ -65,6 +65,9 @@ def test_project_path_in_any_case_is_gated_on_the_key(gitlab, svc, project):
     assert not d.allow and APPROVE in d.message
 
 
+@pytest.mark.skip(reason="replaced by test_tracker_mcp_gate_repo_writes.py "
+                         "(test_gitlab_project_subagent_may_write_a_merge_request): a subagent's repository writes "
+                         "are no longer tracker writes")
 def test_save_note_on_a_merge_request_is_a_scope_write(gitlab):
     for call in (mcp("save_note", project_id="acme/notes", merge_request_iid=7, body="hi"),
                  mcp("save_note", url=MR_URL, body="hi")):
@@ -317,6 +320,20 @@ def test_glab_write_without_a_default_repo_or_repo_flag_is_refused(qa_home, svc,
     assert not d.allow and NEED_KEY in d.message
 
 
+def test_azure_cli_rule_without_a_readable_key_still_passes_for_main_github_too(qa_home, svc, project):
+    """Only the glab and gh rules carry need_key: an Azure command whose work item cannot be read passes as before."""
+    config.set_value("active_project", "ACME")
+    active.remember("ACME", "azure")
+    assert decide(bash("a" + "z boards work-item update --title x"), svc).allow
+    assert [r for r in POLICY["profiles"]["main"]["require"] if r.get("need_key")] == [
+        r for r in POLICY["profiles"]["main"]["require"] if r.get("trackers") in (["gitlab"], ["github"])
+        and r.get("predicate") == "gate_present"]
+    assert sorted(r["trackers"][0] for r in POLICY["profiles"]["main"]["require"] if r.get("need_key")) == [
+        "github", "gitlab"]
+
+
+@pytest.mark.skip(reason="replaced by test_azure_cli_rule_without_a_readable_key_still_passes_for_main_github_too: "
+                         "the gh rule of GitHub-tracker projects carries need_key too")
 def test_azure_cli_rule_without_a_readable_key_still_passes_for_main(qa_home, svc, project):
     """Only the glab rule carries need_key: an Azure command whose work item cannot be read passes as before."""
     config.set_value("active_project", "ACME")

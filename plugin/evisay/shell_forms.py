@@ -312,6 +312,11 @@ def command_words(command: str) -> list:
     return [plain for _s, _e, plain in _command_words(join_continuations(command))]
 
 
+def command_word_spans(text: str) -> list:
+    """(start, end, plain) of each command word (wrappers included) of a line whose continued lines are joined."""
+    return _command_words(text)
+
+
 def normalise(command: str) -> str:
     """The line with continued lines joined and the command word of each simple command written plainly (see
     `plain_command_word` and `_command_words`); every other word as written."""

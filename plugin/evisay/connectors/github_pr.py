@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from evisay.connectors.github_api import GitHubAPI
+from evisay.vendors.github import graphql_url
 
 _EDITORS_QUERY = (
     "query($ids: [ID!]!) { nodes(ids: $ids) { "
@@ -57,7 +58,7 @@ class GitHubPR(GitHubAPI):
         """node id -> login of the last editor (None: never edited). {} when GraphQL cannot answer."""
         out: dict[str, str | None] = {}
         for i in range(0, len(node_ids), 100):
-            response = self._send("POST", "/graphql", allow=tuple(range(400, 600)), json={
+            response = self._send("POST", graphql_url(self.api), allow=tuple(range(400, 600)), json={
                 "query": _EDITORS_QUERY, "variables": {"ids": node_ids[i:i + 100]}})
             body = response.json() if response.status_code < 400 else {}
             if response.status_code >= 400 or body.get("errors") or not body.get("data"):

@@ -18,7 +18,7 @@ inputs:
     description: How Evisay reaches the tracker.
     default: api
   tracker-url:
-    description: Tracker base URL.
+    description: Tracker base URL; empty for GitLab.com and GitHub.com.
     default: ""
   tracker-email:
     description: Tracker account email.
@@ -30,7 +30,7 @@ inputs:
     description: The tracker's project, where the tracker needs one (the Azure DevOps team project for Azure Boards).
     default: ""
   tracker-repo:
-    description: The tracker's default project, where the tracker has one (group/project for GitLab).
+    description: The tracker's default project, where the tracker has one (group/project for GitLab, owner/repo for GitHub; defaults to the pull request's repository when GitHub Issues is the tracker).
     default: ""
   project:
     description: Evisay project key.
@@ -209,6 +209,7 @@ runs:
         EVISAY_HOME: ${{ runner.temp }}/evisay-home
         EVISAY_CI: "1"
         EVISAY_DATABASE_URL: ${{ inputs.database-url }}
+        GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
         CLAUDE_PLUGIN_OPTION_TRACKER: ${{ inputs.tracker }}
         CLAUDE_PLUGIN_OPTION_TRACKER_ACCESS: ${{ inputs.tracker-access }}
         CLAUDE_PLUGIN_OPTION_TRACKER_URL: ${{ inputs.tracker-url }}

@@ -1,0 +1,4 @@
+[
+  {"id": 1, "user": {"login": "dev"}, "created_at": "2026-12-01T10:00:00Z", "body": "Reproduced. Trace: https://github.com/user-attachments/files/777/second.log"},
+  {"id": 2, "user": null, "created_at": "2026-12-02T09:30:00Z", "body": "Closing, shipped."}
+]

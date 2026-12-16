@@ -15,14 +15,15 @@
         "youtrack",
         "jira",
         "azure",
-        "gitlab"
+        "gitlab",
+        "github"
       ],
       "default": "youtrack"
     },
     "tracker_access": {
       "type": "string",
       "title": "Tracker access",
-      "description": "api: Evisay calls the tracker with your token. mcp: Claude reads and writes stories through the tracker's MCP server (YouTrack's built-in MCP, the Atlassian MCP for Jira, Microsoft's Azure DevOps MCP server for Azure Boards on Azure DevOps Services, or GitLab's own MCP server) and no token is needed here.",
+      "description": "api: Evisay calls the tracker with your token. mcp: Claude reads and writes stories through the tracker's MCP server (YouTrack's built-in MCP, the Atlassian MCP for Jira, Microsoft's Azure DevOps MCP server for Azure Boards on Azure DevOps Services, GitLab's own MCP server, or GitHub's own MCP server) and no token is needed here.",
       "options": [
         "api",
         "mcp"
@@ -33,7 +34,7 @@
     "tracker_url": {
       "type": "string",
       "title": "Tracker URL",
-      "description": "Base URL of your tracker, for example https://yourcompany.youtrack.cloud or https://yourcompany.atlassian.net. Azure Boards: the organization URL, https://dev.azure.com/yourcompany, or on Azure DevOps Server the collection URL, for example https://tfs.yourcompany.com/tfs/DefaultCollection. GitLab: the instance URL, https://gitlab.com or your self-managed host, for example https://gitlab.yourcompany.com",
+      "description": "Base URL of your tracker, for example https://yourcompany.youtrack.cloud or https://yourcompany.atlassian.net. Azure Boards: the organization URL, https://dev.azure.com/yourcompany, or on Azure DevOps Server the collection URL, for example https://tfs.yourcompany.com/tfs/DefaultCollection. GitLab: the instance URL, https://gitlab.com or your self-managed host, for example https://gitlab.yourcompany.com. GitHub Issues: leave empty for github.com, or the GitHub Enterprise Server host, for example https://github.yourcompany.com",
       "required": false
     },
     "tracker_project": {
@@ -45,7 +46,7 @@
     "tracker_repo": {
       "type": "string",
       "title": "Tracker default project",
-      "description": "GitLab: the default project, group/project (or group/subgroup/project), so a key can be written #12. Leave empty for the other trackers.",
+      "description": "GitLab: the default project, group/project (or group/subgroup/project), so a key can be written #12. GitHub Issues: the default repository, owner/repo. Leave empty for the other trackers.",
       "required": false
     },
     "tracker_email": {
@@ -57,7 +58,7 @@
     "tracker_token": {
       "type": "string",
       "title": "Tracker token",
-      "description": "Only for tracker access api. YouTrack permanent token (Profile, Account Security, New token, scope YouTrack). Azure Boards: a personal access token (User settings, Personal access tokens) with scopes Work Items (Read & write) and Code (Read & write). GitLab: a personal access token (Preferences, Access tokens) with the api scope, or read_api for read-only use. Stored in your system keychain and in Evisay's local secrets file; never in the chat or the database.",
+      "description": "Only for tracker access api. YouTrack permanent token (Profile, Account Security, New token, scope YouTrack). Azure Boards: a personal access token (User settings, Personal access tokens) with scopes Work Items (Read & write) and Code (Read & write). GitLab: a personal access token (Preferences, Access tokens) with the api scope, or read_api for read-only use. GitHub Issues: a fine-grained personal access token with Issues: Read and write (and Pull requests: Read) on the repository, or a classic token with the repo scope. Stored in your system keychain and in Evisay's local secrets file; never in the chat or the database.",
       "sensitive": true,
       "required": false
     },

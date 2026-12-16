@@ -1,0 +1,10 @@
+[
+  {"event": "labeled", "label": {"name": "bug"}},
+  {"event": "cross-referenced", "source": {"type": "issue", "issue": {
+    "number": 7, "title": "Related report", "html_url": "https://github.com/acme/notes/issues/7",
+    "repository": {"full_name": "Acme/Notes"}}}},
+  {"event": "cross-referenced", "source": {"type": "issue", "issue": {
+    "number": 8, "title": "Fix checkout", "html_url": "https://github.com/acme/notes/pull/8",
+    "repository": {"full_name": "Acme/Notes"},
+    "pull_request": {"url": "https://api.github.com/repos/acme/notes/pulls/8"}}}}
+]

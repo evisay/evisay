@@ -32,6 +32,23 @@ BIND_RE = re.compile(r'\b(?:evisay|assay)["\']?\s+dispatch\s+bind\s+([0-9a-f-]{3
 BINDABLE = set(REGISTERED_AGENTS) | {"test-executor"}  # registered agent types: each binds only its own agent's runs
 NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R group/project (or set "
                 "tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
+GITHUB_NEED_KEY_MSG = ("could not read which issue this command writes to: the line mentions gh and could not be read "
+                       "as written; run the gh command on its own line with literal arguments, and if it writes to an "
+                       "issue, give the issue number and -R owner/repo (or set tracker.default_repo), then approve "
+                       "with evisay gate approve <KEY> tracker_write")
+CLI_MAX_LINE = 32_768  # the command parsers read no longer line (github_keys.MAX_LINE)
+TOO_LONG_HINT = ("the command is too long for the gate to read; put long text in a file (--body-file) and pass the "
+                 "file instead")
+
+
+def _need_key_msg(command: str, ttype_cache: list) -> str:
+    """The refusal for a write the parser could not read: the too-long hint for a line over the cap, else how to name
+    the issue (owner/repo on GitHub, group/project elsewhere)."""
+    if len(command) > CLI_MAX_LINE:
+        return TOO_LONG_HINT
+    return GITHUB_NEED_KEY_MSG if ttype_cache and ttype_cache[0][0] == "github" else NEED_KEY_MSG
+
+
 UNBOUND_MSG = "run `evisay dispatch bind <agent run id>` from your prompt first; every other tool is held until then."
 
 
@@ -270,23 +287,118 @@ def _bash_matches(pattern: str, forms: tuple[str, ...]) -> bool:
     return any(re.search(pattern, form) for form in forms)
 
 
-def _rule_applies(rule: dict, names: list[str], tool: str, command: str, ttype: Callable[[], str | None]) -> str | None:
-    """How a require rule applies to this call: "tools", "bash", or None. A rule with `trackers` applies only when the
-    active project's tracker type is listed."""
+@functools.lru_cache(maxsize=16)
+def _parser_forms(command: str) -> tuple[str, ...]:
+    """_command_forms and a copy with every word's shell quoting removed (`iss''ue`, `cl"o"se`, `c\\lose` -> `close`),
+    for the rules whose commands a key format's parser reads (`cli_keys`): their coarse patterns must see the words
+    however they are quoted, and the parser then decides. Other rules never see this copy."""
+    forms = _command_forms(command)
+    if len(command) > CLI_MAX_LINE:  # the parser will not read it: a cheap copy that shows a quoted word just as well
+        bare = re.sub(r"[\"'\\]", "", command.replace("\\\n", ""))
+        return forms if bare in forms else (*forms, bare)
+    try:
+        from evisay.shell_forms import join_continuations, unquote
+
+        bare = unquote(join_continuations(command))
+    except Exception:  # noqa: BLE001
+        return forms
+    return forms if bare in forms else (*forms, bare)
+
+
+def _parser_formats(trackers: list[str]) -> dict | None:
+    """{tracker type: key format} when every tracker a rule names has a format that reads CLI lines (`cli_keys`);
+    else None (the rule is decided by its patterns and `cli_key`, as before)."""
+    if not trackers:
+        return None
+    try:
+        from evisay import trackers as registry
+
+        formats = {t: registry.get(t).keys for t in trackers}
+    except Exception:  # noqa: BLE001
+        return None
+    return formats if all(callable(getattr(f, "cli_keys", None)) for f in formats.values()) else None
+
+
+def _cli_read(fmt: Any, command: str, svc_box: list) -> tuple[list[str], bool, bool]:
+    """(keys, readable, creates) of a command read by a format with `cli_keys` (and optionally `cli_creates`); a
+    parser that fails reads nothing."""
+    try:
+        ctx = _cli_context(svc_box[0] if svc_box else None)
+        keys, readable = fmt.cli_keys(command, ctx)
+        creates = fmt.cli_creates(command, ctx) if callable(getattr(fmt, "cli_creates", None)) else False
+        return [str(k) for k in keys], bool(readable), bool(creates)
+    except Exception:  # noqa: BLE001
+        return [], False, False
+
+
+def _rule_applies(rule: dict, names: list[str], tool: str, command: str, ttype: Callable[[], str | None],
+                  ttype_cache: list, svc_box: list) -> tuple[str | None, tuple | None, bool]:
+    """How a require rule applies to this call: (via, parsed, refused). via is "tools", "bash" or None; parsed is
+    what the tracker's parser read in the command, for a bash rule whose trackers all have one; refused is True when
+    the rule names trackers, matched, and the tracker type cannot be read (the caller refuses with the reason).
+    A rule with `trackers` applies only when the active project's tracker type is listed. A bash rule read by a parser
+    applies only to a line that writes to an issue or cannot be read (readable with no keys: a read); with
+    `cli: create`, only to a line that creates an issue. When the type cannot be read, a line such a parser reads as a
+    read is not refused."""
+    trackers = [str(t) for t in rule.get("trackers") or []]
+    formats = _parser_formats(trackers) if tool in SHELL_TOOLS else None
     if _matches(names, rule.get("tools") or []):
         via = "tools"
-    elif tool in SHELL_TOOLS and any(_bash_matches(p, _command_forms(command)) for p in rule.get("bash") or []):
+    elif tool in SHELL_TOOLS and any(_bash_matches(p, _parser_forms(command) if formats else _command_forms(command))
+                                     for p in rule.get("bash") or []):
         via = "bash"
     else:
-        return None
-    trackers = rule.get("trackers")
-    if trackers and ttype() not in [str(t) for t in trackers]:
-        return None
-    return via
+        return None, None, False
+    if not trackers:
+        return via, None, False
+    current = ttype()
+    if ttype_cache and ttype_cache[0][1]:
+        if via == "bash" and formats:
+            reads = [_cli_read(f, command, svc_box) for f in formats.values()]
+            if all(readable and not keys and not creates for keys, readable, creates in reads):
+                return None, None, False  # a read in every tracker the rule names
+        return None, None, True
+    if current not in trackers:
+        return None, None, False
+    if via != "bash" or not formats:
+        return via, None, False
+    parsed = _cli_read(formats[current], command, svc_box)
+    keys, readable, creates = parsed
+    if rule.get("cli") == "create":
+        return (via, parsed, False) if creates else (None, None, False)
+    if readable and not keys:
+        return None, None, False  # writes to no issue
+    return via, parsed, False
 
 
 def _cli_key(command: str, svc: Any) -> str | None:
     """The story key a vendor-CLI command names, read with the active tracker's key format."""
+    try:
+        return _active_format().cli_key(command, _cli_context(svc))
+    except Exception:  # noqa: BLE001
+        found = _SHIM.find(command)
+        return found[0].key if found else None
+
+
+def _cli_keys(command: str, svc: Any) -> tuple[list[str], bool]:
+    """(the story keys a vendor-CLI command writes to, whether the command could be read), with the active tracker's
+    key format: its `cli_keys` when it has one (several keys per command), else its single `cli_key`. A `cli_keys`
+    that fails is a command that could not be read."""
+    fmt = _active_format()
+    if callable(getattr(fmt, "cli_keys", None)):
+        try:
+            keys, readable = fmt.cli_keys(command, _cli_context(svc))
+            return [str(k) for k in keys], bool(readable)
+        except Exception:  # noqa: BLE001
+            return [], False
+    key = _cli_key(command, svc)
+    return ([key] if key else []), True
+
+
+def _cli_context(svc: Any):
+    """The key context of a vendor-CLI command: the active project's default repository and tracker URL."""
+    from evisay.trackers.keys import KeyContext
+
     default_repo = base_url = None
     try:
         from evisay import config
@@ -301,13 +413,7 @@ def _cli_key(command: str, svc: Any) -> str | None:
             default_repo, base_url = tracker.get("default_repo"), tracker.get("base_url")
     except Exception:  # noqa: BLE001
         default_repo = base_url = None
-    try:
-        from evisay.trackers.keys import KeyContext
-
-        return _active_format().cli_key(command, KeyContext(default_repo=default_repo, base_url=base_url))
-    except Exception:  # noqa: BLE001
-        found = _SHIM.find(command)
-        return found[0].key if found else None
+    return KeyContext(default_repo=default_repo, base_url=base_url)
 
 
 def issue_key(payload: dict) -> str | None:
@@ -357,6 +463,13 @@ def issue_key(payload: dict) -> str | None:
 READ_TOOLS = {"Read", "Grep", "Glob"}
 RAW_READERS = re.compile(r"\b(cat|head|tail|less|more|grep|egrep|rg|ag|jq|sed|awk|python[0-9.]*|node|ruby|perl|base64|"
                          r"xxd|od|strings|cp|mv|tar|zip|curl|scp|rsync|open)\b")
+# A search or copy of the home folder (under either name): one of these words, then the folder or its variable later
+# in the same command (no `|`, `;` or `&` between). It starts only where a command starts and finds the first such word there
+# once (the lookahead and \1 do not backtrack), so it is linear; it matches exactly the lines that
+# `\b(grep|…|cp)\b[^|;&]*(\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)` matched (that one was quadratic: 69 s on
+# 150 KB of `cp `).
+QA_HOME_SEARCH = re.compile(r"(?:^|(?<=[|;&]))(?=([^|;&]*?\b(?:grep|rg|ag|ack|find|tar|zip|rsync|cp)\b))\1"
+                            r"[^|;&]*(?:\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)")
 # One command on one line, and its path is a plain literal path ending it: no `..`, no `$` or backticks (a
 # substitution could append any file), and no `;`, `&`, `|`, `<`, `>` or newline (a second command could read a
 # session). Quotes may wrap the path, and inside matching quotes a space is allowed (a home folder with a space).
@@ -402,8 +515,7 @@ def _qa_home_access(tool: str, ti: dict, profile: str = "") -> str | None:
         if re.search(r"\bstate-load\b", command) and not STATE_LOAD.match(command):
             return "state-load takes only a saved browser session (a file under state/browser/)."
         # the home folder under either name (old name: ~/.assay is used in place after the rename)
-        if re.search(r"\b(grep|rg|ag|ack|find|tar|zip|rsync|cp)\b[^|;&]*(\.(?:evisay|assay)\b|(?:EVISAY|ASSAY)_HOME)",
-                     command):
+        if QA_HOME_SEARCH.search(command):
             return "searching or copying Evisay's home folder is reserved for the main session."
         return None
     if tool not in FILE_WRITE_TOOLS and tool not in READ_TOOLS:
@@ -617,8 +729,11 @@ def _tracker_write_message(rules: dict) -> str:
 def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, ttype: Callable[[], str | None],
                       ttype_cache: list, svc_box: list, backend_factory: Callable[[], Any]) -> str | None:
     """The tracker MCP gate, for trackers whose catalog entry has a map (azure; Jira and YouTrack have none and keep
-    the glob rules). The call is classified by integrations.tracker_classify: a subagent never writes to a recognised
-    tracker server (create, scope or key write), whatever its project's tracker type (M1); in the main session a key write needs the tracker_write gate of every key's story
+    the glob rules). The call is classified by integrations.tracker_classify. A subagent never writes work items on a
+    recognised tracker server (create or key write, an unreadable one included), whatever its project's tracker type
+    (M1); on another vendor's server only for a tool that vendor's map names. Its repository writes (scope tools:
+    pull and merge requests, branches) pass, except for tech-analyst and in CI (EVISAY_CI=1); an error in the
+    classification is denied. In the main session a key write needs the tracker_write gate of every key's story
     (a key without a QA session passes), creates and scope writes pass. Reads and unrecognised tools pass here, so the
     glob rules still apply after. The project's tracker type is read only for a tool a mapped tracker recognises; a
     failure to decide refuses the call."""
@@ -649,20 +764,39 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
     if ttype_cache and ttype_cache[0][1]:
         return ttype_cache[0][1]
     if profile != "main":
-        # every write of a recognised tracker server is denied to subagents, whatever the project's tracker type.
-        # For a type other than the project's, only real recognition counts (recognise hints, a detected server, a
-        # custom entry), never "the server name contains the tracker type": a general server named `azure` is not one.
+        # A subagent's repository writes (scope tools: pull and merge requests, branches) are not tracker writes. Per
+        # matched tracker type: a key write or create is denied (for a type other than the project's only when its map
+        # names the tool, so a tool the map does not name passes); a scope write passes, except for tech-analyst and in
+        # CI; an error is denied. For a type other than the project's only real recognition counts (recognise hints,
+        # a detected server, a custom entry), never "the server name contains the tracker type".
+        # tech-analyst and CI keep main's decision for a tool another vendor's map does not name: denied.
+        scope_denied = profile == "tech-analyst" or os.environ.get("EVISAY_CI") == "1"
         writes = []
+        repo_writes = set()  # the kinds denied for a scope (repository) write only
         for kind, c in found.items():
             if kind != current:
                 try:
                     c = integrations.tracker_classify(tool, tool_input, kind, by_name=False)
                 except Exception as exc:  # noqa: BLE001
                     c = {"kind": "error", "why": str(exc) or type(exc).__name__}
-            if c.get("kind") not in ("read", "unrecognised"):
+            k = c.get("kind")
+            if k in ("write", "create") and kind != current:
+                try:
+                    names = integrations.tracker_names_tool(tool, kind)
+                except Exception:  # noqa: BLE001
+                    names = True  # cannot decide: refuse
+            else:
+                names = True
+            if (k == "error" or (k in ("write", "create") and (names or scope_denied))
+                    or (k == "scope" and scope_denied)):
                 writes.append(kind)
+                if k == "scope":
+                    repo_writes.add(kind)
         if not writes:
             return None
+        if writes[0] == "github" and "github" in repo_writes:  # a pull request or repository tool, not an issue write
+            return ("writing to GitHub is reserved for the main session: return the request to it (repository writes "
+                    "are not available to this agent)")
         try:
             from evisay import trackers
 
@@ -683,13 +817,14 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
         return f"writing to {label} needs your approval first (the tracker gate could not be checked: {c['why']})."
     if c["kind"] in ("read", "unrecognised"):
         return None
-    if profile != "main":
-        return f"writing to {label} is reserved for the main session: return the request to it"
     if c["kind"] != "write":
         return None
     if c.get("unreadable"):  # it names work items no one can check: fail closed
         if c.get("hint"):
             return f"could not read the issue in {tool}: {c['hint']}"
+        if current == "github":  # a comment or sub-issue id: GitHub has issues, not work items
+            return (f"could not read the issue in {tool}; ask the user to approve with evisay gate approve <KEY> "
+                    "tracker_write after naming the issue")
         return (f"could not read the work item id in {tool}; ask the user to approve with evisay gate approve <KEY> "
                 "tracker_write after naming the work item")
     if not c["keys"]:
@@ -777,14 +912,16 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
 
     command = str(_tool_input(payload).get("command") or "") if tool in SHELL_TOOLS else ""
     applicable = []
+    unknown_tracker = False
     for r in rules["require"]:
-        via = _rule_applies(r, names, tool, command, ttype)
+        via, parsed, refused = _rule_applies(r, names, tool, command, ttype, ttype_cache, svc_box)
+        unknown_tracker = unknown_tracker or refused
         if via:
-            applicable.append((r, via))
-    for r, _via in applicable:
+            applicable.append((r, via, parsed))
+    for r, _via, _parsed in applicable:
         if r.get("predicate") == "deny":  # always refused, before any backend call
             return deny(str(r.get("message") or "this call is not allowed"))
-    if ttype_cache and ttype_cache[0][1]:  # a tracker-scoped rule matched but the tracker could not be read
+    if unknown_tracker:  # a tracker-scoped rule matched but the tracker could not be read
         return deny(ttype_cache[0][1])
     if not applicable:
         _log_implicit_phase(payload, context, rail_factory or backend_factory)
@@ -794,42 +931,57 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
     except Exception as exc:  # no venv, missing deps, database down: fail closed for gated calls only
         reason = getattr(exc, "message", None) or str(exc) or type(exc).__name__
         return deny(SETUP_MSG.format(reason=reason))
-    tool_key = issue_key(payload) if any(v == "tools" for _r, v in applicable) else None
+    tool_key = issue_key(payload) if any(v == "tools" for _r, v, _p in applicable) else None
     project = None
     if profile != "main":  # a subagent's own item and project, from its agent run binding
         project = (context or {}).get("project")
-    for rule, via in applicable:
+    for rule, via, parsed in applicable:
         if rule.get("predicate") != "gate_present":
             return deny(f"policy names unknown predicate '{rule.get('predicate')}'")
-        key = tool_key if via == "tools" else _cli_key(command, svc)
-        if profile != "main":
-            key = key or (context or {}).get("item")
-        gate = str(rule.get("gate"))
-        message = str(rule.get("message") or f"gate {gate} required").replace("{key}", key or "<STORY-KEY>")
-        if not key and profile == "main":
+        if via == "tools":
+            keys, readable = ([tool_key] if tool_key else []), True
+        elif parsed is not None:  # read by the tracker's parser while deciding whether the rule applies
+            keys, readable = list(parsed[0]), parsed[1]
+        else:  # a bash rule checks the gate of every issue the command writes to
+            keys, readable = _cli_keys(command, svc)
+        if not readable:  # never a subagent's own item in place of what the command really writes to
             if via == "bash" and rule.get("need_key"):
-                return deny(NEED_KEY_MSG)
+                return deny(_need_key_msg(command, ttype_cache))
+            if profile == "main":
+                continue
+            return deny(str(rule.get("message") or f"gate {rule.get('gate')} required").replace(
+                "{key}", "<STORY-KEY>") + " (the command could not be read)")
+        if profile != "main" and not keys:
+            item = (context or {}).get("item")
+            keys = [item] if item else []
+        gate = str(rule.get("gate"))
+        template = str(rule.get("message") or f"gate {gate} required")
+        if not keys and profile == "main":
+            if via == "bash" and rule.get("need_key"):
+                return deny(_need_key_msg(command, ttype_cache))
             continue  # not a write to a story Evisay knows about
-        if not key:
-            return deny(message + " (no story key found in the tool input)")
-        try:
-            gates = svc.gate_status(key, project, kind="story")
-        except Exception as exc:
-            reason = str(getattr(exc, "message", None) or exc)
-            if profile == "main" and getattr(exc, "code", None) == "invalid" and "several projects" in reason:
-                gates = _gates_in_active_project(svc, key)
-                if gates is None:
-                    names = reason.split("several projects: ", 1)[-1].split(";", 1)[0]
-                    return deny(f"{key} has QA sessions in several projects ({names}); set the active project "
-                                "(evisay project use KEY) so the gate can be checked")
-            elif getattr(exc, "code", None) == "not_found":
-                if profile == "main":
-                    continue  # no QA session for this issue: unrelated tracker work is not gated
-                return deny(message + f" (no QA session for {key})")
-            else:
-                return deny(SETUP_MSG.format(reason=reason))
-        if gate not in gates:
-            return deny(message)
+        if not keys:
+            return deny(template.replace("{key}", "<STORY-KEY>") + " (no story key found in the tool input)")
+        for key in keys:
+            message = template.replace("{key}", key)
+            try:
+                gates = svc.gate_status(key, project, kind="story")
+            except Exception as exc:
+                reason = str(getattr(exc, "message", None) or exc)
+                if profile == "main" and getattr(exc, "code", None) == "invalid" and "several projects" in reason:
+                    gates = _gates_in_active_project(svc, key)
+                    if gates is None:
+                        names = reason.split("several projects: ", 1)[-1].split(";", 1)[0]
+                        return deny(f"{key} has QA sessions in several projects ({names}); set the active project "
+                                    "(evisay project use KEY) so the gate can be checked")
+                elif getattr(exc, "code", None) == "not_found":
+                    if profile == "main":
+                        continue  # no QA session for this issue: unrelated tracker work is not gated
+                    return deny(message + f" (no QA session for {key})")
+                else:
+                    return deny(SETUP_MSG.format(reason=reason))
+            if gate not in gates:
+                return deny(message)
     _log_implicit_phase(payload, context, lambda: svc)  # reuse the backend the gate check already built
     return Decision(True)
 
