@@ -163,8 +163,8 @@ def test_integrations_doc_covers_github_tracker_writes():
 
 # --- the version -------------------------------------------------------------------------------------------------------
 
-def test_version_is_bumped_to_0_17_0():
+def test_version_is_bumped_to_0_18_0():
     import evisay
 
-    assert evisay.__version__ == "0.17.0"
-    assert 'version = "0.17.0"' in (PLUGIN / "pyproject.toml").read_text()
+    assert evisay.__version__ == "0.18.0"
+    assert 'version = "0.18.0"' in (PLUGIN / "pyproject.toml").read_text()

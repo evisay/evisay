@@ -37,7 +37,7 @@ def test_ci_uses_only_the_new_names():
         assert "ASSAY" not in read(path) and "assay-ref" not in read(path), path  # old name
 
 
-@pytest.mark.skip(reason="replaced by test_setup_github.py::test_version_is_bumped_to_0_17_0: the version moved to 0.17.0")
+@pytest.mark.skip(reason="replaced by test_setup_github.py::test_version_is_bumped_to_0_18_0: the version moved to 0.18.0")
 def test_version():
     import evisay
 
