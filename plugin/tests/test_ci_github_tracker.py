@@ -124,6 +124,32 @@ def test_shared_project_with_another_tracker_gets_no_job_token(qa_home, remote, 
     assert secrets.provider().get("team-jira") is None and secrets.provider().get("github") is None
 
 
+def test_enterprise_server_runner_defaults_the_tracker_url_from_github_api_url(local, tmp_path):
+    prepare({**GH_TRACKER, "GITHUB_TOKEN": TOKEN, "GITHUB_API_URL": "https://ghe.example/api/v3"}, tmp_path)
+    assert tracker_of(local)["base_url"] == "https://ghe.example/api/v3"
+
+
+def test_github_com_runner_keeps_the_default_url(local, tmp_path):
+    prepare({**GH_TRACKER, "GITHUB_TOKEN": TOKEN, "GITHUB_API_URL": "https://api.github.com/"}, tmp_path)
+    assert tracker_of(local)["base_url"] == "https://github.com"
+
+
+def test_an_explicit_tracker_url_wins_over_github_api_url(local, tmp_path):
+    prepare({**GH_TRACKER, "GITHUB_TOKEN": TOKEN, "GITHUB_API_URL": "https://ghe.example/api/v3",
+             "CLAUDE_PLUGIN_OPTION_TRACKER_URL": "https://other.example"}, tmp_path)
+    assert tracker_of(local)["base_url"] == "https://other.example"
+
+
+def test_github_api_url_is_not_used_for_another_tracker_or_host(local, tmp_path):
+    prepare({**JIRA, "GITHUB_TOKEN": TOKEN, "GITHUB_API_URL": "https://ghe.example/api/v3"}, tmp_path)
+    assert tracker_of(local)["base_url"] == "https://acme.atlassian.net"
+
+
+def test_the_github_token_is_stripped_like_the_host_token():
+    assert ci.github_token({"GITHUB_TOKEN": f"  {TOKEN}\n"}) == TOKEN
+    assert ci.github_token({"GITHUB_TOKEN": "  ", "GH_TOKEN": f" {OWN} "}) == OWN
+
+
 def test_action_prepare_step_has_the_token_in_env_only():
     steps = yaml.safe_load(ACTION.read_text())["runs"]["steps"]
     prepare_step = next(s for s in steps if s.get("id") == "prepare")

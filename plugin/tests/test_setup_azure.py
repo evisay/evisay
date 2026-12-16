@@ -55,6 +55,7 @@ def test_tracker_project_option_applies(svc):
     assert svc.get_project("ACME").settings["tracker"]["project"] == "Proj"
 
 
+@pytest.mark.skip(reason="replaced by test_setup_github.py::test_version_is_bumped_to_0_17_0: the version moved to 0.17.0")
 def test_version_is_bumped_to_0_10_0():
     import evisay
 

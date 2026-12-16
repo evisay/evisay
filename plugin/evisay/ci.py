@@ -201,6 +201,9 @@ def _prepare(env: Mapping[str, str], workspace: Path, repo: str, pr: int, head_s
     if same_vendor:
         if host_url and not opts.get("tracker_url"):
             opts["tracker_url"] = host_url
+        api_url = (env.get("GITHUB_API_URL") or "").strip().rstrip("/")
+        if host == "github" and not opts.get("tracker_url") and api_url and api_url != "https://api.github.com":
+            opts["tracker_url"] = api_url  # a GitHub Enterprise Server runner names its own API
         if host in ("gitlab", "github") and not opts.get("tracker_repo"):
             opts["tracker_repo"] = unquote(repo)  # the pull request's repository is where the issues live
         if not opts.get("tracker_token"):
@@ -675,9 +678,10 @@ def github_token(env=None) -> str:
     import subprocess
 
     env = os.environ if env is None else env
-    token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN")
-    if token:
-        return token
+    for var in ("GITHUB_TOKEN", "GH_TOKEN"):
+        token = (env.get(var) or "").strip()
+        if token:
+            return token
     try:
         done = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):

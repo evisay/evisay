@@ -201,8 +201,10 @@ permissions:
 The tracker's default repository is the repository the pull request is in. Set `tracker-repo` to read issues from another repository.
 
 The workflow's token reaches only its own repository. Issues in another repository need a personal token (or a
-fine-grained token with Issues read access to it) in `tracker-token`, which wins over the workflow's token. For
-GitHub Enterprise Server set `tracker-url` to the API address.
+fine-grained token with Issues read access to it) in `tracker-token`, which wins over the workflow's token. Keep a personal
+`tracker-token` narrowly scoped: the story key is taken from the pull request's text and could name any issue that
+token can read. For GitHub Enterprise Server set `tracker-url` to the API address; on a Server runner it defaults to
+the runner's `GITHUB_API_URL`.
 
 ## Self-hosted runners
 

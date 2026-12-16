@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from evisay import plugin_config, trackers
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -51,6 +53,7 @@ def test_tracker_repo_option_applies(svc):
     assert svc.get_project("ACME").settings["tracker"]["default_repo"] == "acme/notes"
 
 
+@pytest.mark.skip(reason="replaced by test_setup_github.py::test_version_is_bumped_to_0_17_0: the version moved to 0.17.0")
 def test_version_is_bumped_to_0_16_0():
     import evisay
 

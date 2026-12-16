@@ -7,7 +7,7 @@ What Evisay works with today, how it connects, and what is coming.
 | Area | Works with | How |
 |---|---|---|
 | AI agent | Claude Code | Evisay is a Claude Code plugin: skills, helper agents, and hooks that enforce human approvals |
-| Trackers | Jira (Cloud, Server and Data Center), YouTrack, Azure Boards, GitLab issues | By API token, or through the tracker's MCP server — no token needed then. Details per tracker are listed under the table |
+| Trackers | Jira (Cloud, Server and Data Center), YouTrack, Azure Boards, GitLab issues, GitHub Issues | By API token, or through the tracker's MCP server — no token needed then. Details per tracker are listed under the table |
 | Knowledge sources | Markdown, text, CSV, HTML and Word files; Confluence pages; YouTrack articles; a Markdown knowledge-base folder | "load docs from …", "import the article …", `evisay kb import` |
 | Browser | Playwright MCP or Playwright CLI | Chosen at install — whichever your company approves; both log in with your stored credentials without showing them to the agent ([Playwright MCP setup](install.md#tokens-and-passwords)) |
 | Desktop apps | Electron and WebView2 apps through Playwright over CDP; native macOS apps through Peekaboo; native Windows apps through FlaUI-MCP (or WinPilot.Mcp) | Evisay runs on the computer with the app's screen |
@@ -23,9 +23,45 @@ Tracker details:
 - **YouTrack:** an API token, or YouTrack's built-in MCP.
 - **Azure Boards:** an API token (a personal access token with Work Items read & write), or Microsoft's Azure DevOps MCP server (Azure DevOps Services only).
 - **GitLab issues:** an API token (a personal access token with `api`), or GitLab's own MCP server at `/api/v4/mcp`. GitLab's MCP server signs in with OAuth through `/mcp` and rejects legacy personal access tokens; MCP access must be allowed on the top-level group (GitLab.com) or the instance (self-managed). Issue keys are `group/project#12`, or `#12` with `tracker.default_repo`.
-- **GitHub Issues (MCP):** GitHub's own MCP server, verified at v2.3.0: remote at `https://api.githubcopilot.com/mcp/` (GitHub.com and ghe.com, with OAuth through `/mcp` or an `Authorization: Bearer <token>` header; not Enterprise Server), or local with `docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_HOST ghcr.io/github/github-mcp-server` (`GITHUB_HOST` for Enterprise Server). An empty token variable shows as "Authorization header is badly formatted": set it and restart Claude Code. The default toolsets are enough. Evisay gates the server's issue writes by issue (`owner/repo#12`); comment-id and sub-issue-id tools name no issue number and are refused; pull request, repository, label and Projects tools are not tracker writes. `add_issue_comment` is the one tool for both issue and pull request conversations; the gate cannot tell them apart without a network call, so it is always a tracker write (a subagent cannot post a pull request conversation comment through it; review comments and the other pull request tools are not affected). The deprecated `@modelcontextprotocol/server-github` is recognised as GitHub's server: the tools it shares with GitHub's server are read by that map, and every other tool of it counts as a tracker write.
+- **GitHub Issues (API):** an API token (a fine-grained personal access token with Issues read and write on the repository, or a classic token with `repo`), stored with `evisay secret set github`. Issue keys are `owner/repo#12`, or `#12` with `tracker.default_repo`. Setup: [GitHub Issues setup](#github-issues-setup).
+- **GitHub Issues (MCP):** GitHub's own MCP server, verified at v2.3.0: remote at `https://api.githubcopilot.com/mcp/` (GitHub.com and ghe.com, with OAuth through `/mcp` or an `Authorization: Bearer <token>` header; not Enterprise Server), or local with `docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_HOST ghcr.io/github/github-mcp-server` (`GITHUB_HOST` for Enterprise Server). An empty token variable shows as "Authorization header is badly formatted": set it and restart Claude Code. The default toolsets are enough. Evisay gates the server's issue writes by issue (`owner/repo#12`): `issue_write`, `add_issue_comment`, `update_issue_state`, the granular `update_issue_*` tools, `set_issue_fields`, issue reactions, `assign_copilot_to_issue`, `issue_artifact_write` and `issue_dependency_write` need that issue's `tracker_write` approval in the main session; creating an issue (`issue_write` with `method: create`, `create_issue`) goes through bug triage; the comment-id and sub-issue-id tools (`update_issue_comment`, `hide_issue_comment`, comment reactions, `sub_issue_write`, `add_sub_issue`, `remove_sub_issue`, `reprioritize_sub_issue`) name a comment or a sub-issue, not an issue, and are refused; pull request, repository, label and Projects tools are not tracker writes. `add_issue_comment` is the one tool for both issue and pull request conversations; the gate cannot tell them apart without a network call, so it is always a tracker write (a subagent cannot post a pull request conversation comment through it; review comments and the other pull request tools are not affected). The deprecated `@modelcontextprotocol/server-github` is recognised as GitHub's server: the tools it shares with GitHub's server are read by that map, and every other tool of it counts as a tracker write.
 
 The tracker and the code host are chosen separately, so Jira or YouTrack with code on GitLab or Azure Repos works.
+
+Helper agents and a tracker's MCP server (Azure DevOps, GitLab, GitHub), in every project whatever its tracker: a
+write to the tracker's issues or work items is denied to a helper agent. A repository write on the same server (pull
+or merge requests, branches, files, review comments) is not a tracker write and is not denied by the tracker gate,
+except for the `tech-analyst` agent and in CI. On a server of a vendor other than the project's tracker, only a tool
+that vendor's verified map names counts as a tracker write. On GitHub's server `add_issue_comment` is always a tracker write: it also posts pull
+request conversation comments and the gate cannot tell the two apart, so a helper agent cannot use it anywhere.
+
+### GitHub: the `gh` command line
+
+Evisay does not need `gh`, GitHub's command line. If it is installed, Claude may use it, and when GitHub Issues is
+the project's tracker Evisay reads every `gh` command line and treats an issue write through it like a write through
+the API or the MCP server:
+
+| Situation | What Evisay does |
+|---|---|
+| Reads, and commands that are not about issues: `gh issue view` or `list`, `gh pr ...` (pull request commands are repository writes, not tracker writes), `gh repo`, `gh run`, `gh api` reads | Allowed. |
+| Writing to an issue: `gh issue comment`, `edit`, `close`, `reopen`, `delete`, `transfer`, `pin`, `unpin`, `lock`, `unlock`, `develop`, or the same through `gh api` | The main session needs approval for each issue the command names first: `evisay gate approve owner/repo#12 tracker_write`. Helper agents are refused. |
+| Creating an issue: `gh issue create` | Refused. Bugs are filed through bug triage, which shows you the draft first. |
+| A line Evisay cannot read | Refused. Rewrite it with literal arguments: the issue number and `-R owner/repo`. |
+
+With another tracker, `gh` is decided exactly as before. A quoted-delimiter heredoc body
+(`--body "$(cat <<'EOF' … EOF)"`) is read as plain text and works.
+
+Known limits. A line the gate cannot read is refused rather than guessed. These are unreadable on purpose:
+
+- a variable or command substitution in a `gh issue` or `gh api` command outside a free-text value (a body or title);
+- `xargs`, `sh -c`, `eval` or a loop that runs `gh`;
+- `gh` aliases and extensions: `gh alias set`, a command that is an alias, `gh extension exec`, `gh copilot`;
+- text containing the word `gh` that is redirected into a file;
+- `gh api` endpoints with `..`, `%` or unusual path segments;
+- a bare issue number after `cd`, `pushd` or `git -C` (use `-R owner/repo`): a bare number is read in
+  `tracker.default_repo`, while `gh` itself uses the working directory's repository;
+- `gh api graphql` mutations, and queries read from a file;
+- a line with more than 64 `gh` words.
 
 ### GitLab: the `glab` command line
 
@@ -139,9 +175,43 @@ For the merge-request check on GitLab, copy [`ci-templates/gitlab/evisay-pr-chec
 `.gitlab-ci.yml`, or include it from its raw GitHub URL with an `integrity` hash. It runs on merge request pipelines.
 Variables, the token and the verdict status: [PR check in CI](pr-check.md#gitlab-ci-pr-check).
 
+## GitHub Issues setup
+
+Choose tracker `github` at install. Two ways in:
+
+- **API:** the tracker URL is empty for github.com (stored as `https://github.com`) or your GitHub Enterprise Server
+  host, the default repository is `tracker.default_repo` (`owner/repo`, lower-cased), and the token is a personal
+  access token stored with `evisay secret set github`: fine-grained with **Issues: Read and write** on the
+  repository (Read for read-only use), **Pull requests: Read** (the pull requests linked to an issue) and, for the
+  organisation's issue types, **Issue Types** read access (without it the type is left out), or a classic token with
+  the `repo` scope.
+- **MCP:** GitHub's own MCP server (remote at `https://api.githubcopilot.com/mcp/`, or the local
+  `ghcr.io/github/github-mcp-server` image). It needs its own token in the environment variable
+  `GITHUB_PERSONAL_ACCESS_TOKEN` (or OAuth through `/mcp` on the remote server), with the same permissions; it is
+  separate from the token of `evisay secret set github`. `/evisay:setup` checks its tools against the verified map
+  (`github-mcp`).
+
+Issue keys are written `owner/repo#12`, or `#12` when `tracker.default_repo` is set; owner and repository are
+lower-cased. Optional settings: `tracker.repos` (more repositories to search), `bugs.project` (the repository bugs are
+filed in), `bugs.labels` and `bugs.type`. A story's status is open or closed with its reason (completed, not planned,
+duplicate). Pull requests in CI: with `tracker: github` on GitHub the check uses the workflow's own token, see
+[PR check in CI](pr-check.md#github-issues-as-the-tracker).
+
+If `gh` is installed, issue writes through it need the same approval as any other tracker write: see
+[GitHub: the `gh` command line](#github-the-gh-command-line).
+
+Known limits:
+
+- GitHub Projects boards and issue fields are not read: there is no sprint, and the status is open or closed.
+- GitHub Enterprise Server served under a path prefix is not supported, and `*.ghe.com` hosts are not covered.
+- Over MCP, the sub-issue tools and the comment-edit tools (`update_issue_comment` and the like) are refused.
+- Evidence files are not uploaded to GitHub: a bug's body names them.
+- When a token without push access files a bug, GitHub drops the labels, assignees, milestone or type it cannot set; Evisay reports what was dropped after the create.
+- The `gh` limits above.
+
 ## Coming next
 
-- More trackers and code hosts: Bitbucket, then GitHub Issues as a tracker
+- More trackers and code hosts: Bitbucket
 - Insight from your automated test results
 - More AI agents and CI systems
 - Test-management servers confirmed beyond Xray Cloud's, and more tools

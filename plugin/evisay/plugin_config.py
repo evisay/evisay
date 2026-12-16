@@ -400,6 +400,8 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     tracker_settings = {"type": tracker, "access": access}
     if opts.get("tracker_url"):
         tracker_settings["base_url"] = opts["tracker_url"].rstrip("/")
+    elif tracker == "github":
+        tracker_settings["base_url"] = trackers.get("github").default_base_url  # github.com unless a server is named
     if access == "api":
         tracker_settings["token_alias"] = alias
     if opts.get("tracker_email"):
@@ -407,7 +409,8 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     if opts.get("tracker_project"):
         tracker_settings["project"] = opts["tracker_project"]  # the Azure DevOps team project
     if opts.get("tracker_repo"):
-        tracker_settings["default_repo"] = opts["tracker_repo"]  # the GitLab default project, group/project
+        # the default project: GitLab group/project, GitHub owner/repo (lower-cased, as GitHub keys are)
+        tracker_settings["default_repo"] = opts["tracker_repo"].lower() if tracker == "github" else opts["tracker_repo"]
     svc = backend_factory()
     from evisay.errors import NotFound
 
@@ -454,7 +457,7 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     active.remember_settings(key, stored_settings)  # the hooks read the tracker from this record
     stored_tracker = stored_settings.get("tracker") or {}
     if (access == "api" and not stored_tracker.get("base_url")
-            and not (tracker in trackers.names() and trackers.get(tracker).default_base_url)):  # GitLab: gitlab.com
+            and not (tracker in trackers.names() and trackers.get(tracker).default_base_url)):  # GitLab: gitlab.com, GitHub: github.com
         missing.append("tracker_url")
     if (access == "api" and tracker in trackers.names() and trackers.get(tracker).needs_email
             and not stored_tracker.get("email")

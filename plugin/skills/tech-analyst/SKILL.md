@@ -307,7 +307,9 @@ retired ID is never reused.
    branch name and body to a file and run `evisay story keys --text-file F --repo <repo>`; never guess key shapes.
    Wherever the comment names an item, write it as a link `[display](url)` with that output's `display` and
    `urls` values (a key with no url: its `display` alone, with no `#` before a number). For each:
-   `evisay story fetch KEY` (access `mcp`: the newest snapshot via `evisay kb search "KEY"`). Decide
+   `evisay story fetch KEY` (access `mcp`: the newest snapshot via `evisay kb search "KEY"`). On GitHub a key such
+   as `owner/repo#7` can be a pull request: `story fetch` then says it "is a pull request, not an issue"; skip that
+   key, it is not an item of this change. Decide
    whether it is a **bug** or a **feature/change**. Then gather what Evisay already knows, each only if
    it exists:
    - the story's session and **approved analysis** (`evisay artifact list --session <W> --kind analysis`, then `evisay artifact show <KEY>`;

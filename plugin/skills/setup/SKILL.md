@@ -42,14 +42,15 @@ field to change is enough — the fields left blank keep the values Evisay has.
 3. **Project.** Skip this when `evisay setup check` shows a project. Otherwise ask for a short project key (2–16 upper-case letters or digits) and a name.
    `evisay project create KEY --name "<name>"`, then `evisay project use KEY`.
 4. **Tracker.** When no token was given and Claude Code already has the tracker's MCP server (YouTrack's,
-   the Atlassian plugin for Jira, Microsoft's Azure DevOps MCP server for Azure Boards, or GitLab's own MCP server), Evisay uses it and `evisay setup check` shows `tracker: mcp`, or
+   the Atlassian plugin for Jira, Microsoft's Azure DevOps MCP server for Azure Boards, or GitLab's or GitHub's own MCP server), Evisay uses it and `evisay setup check` shows `tracker: mcp`, or
    `tracker: mcp_available` with the one command that switches to it: run that, and never ask for a
    token then. If the install answers chose tracker access `mcp`, there is no token to store: check
    that `/mcp` lists the tracker's MCP server as connected. If it is missing, show the user how to add
    it and let them run it themselves (YouTrack:
    `claude mcp add --transport http youtrack https://<instance>/mcp --header "Authorization: Bearer <token>"`
    in their own terminal; Jira: install the Atlassian plugin; Azure Boards: the **Azure DevOps MCP** steps
-   below; GitLab: the **GitLab MCP** steps below). Then skip the API part of this step.
+   below; GitLab: the **GitLab MCP** steps below; GitHub: the **GitHub MCP** steps below). Then skip the API part
+   of this step.
    - **GitLab MCP** (tracker access `mcp`, GitLab). GitLab's own MCP server signs in with OAuth, not with a
      personal access token (it rejects legacy tokens). Set `tracker.type gitlab`, `tracker.base_url <instance url>`
      (default `https://gitlab.com`) and `tracker.default_repo <group/project>` so issue keys resolve.
@@ -65,6 +66,26 @@ field to change is enough — the fields left blank keep the values Evisay has.
        Other way, as in the Azure DevOps MCP steps above (`evisay integrations map-other`, the user's yes, then
        `evisay integrations save-custom --category trackers --tool gitlab ...`). Never save a custom entry for a
        server that matches.
+   - **GitHub MCP** (tracker access `mcp`, GitHub Issues). Set `tracker.type github`, `tracker.base_url <url>`
+     (default `https://github.com`) and `tracker.default_repo <owner/repo>` so issue keys resolve.
+     - The user runs one of these in their own terminal. Remote (GitHub.com and ghe.com, not Enterprise Server):
+       `claude mcp add -s user --transport http github https://api.githubcopilot.com/mcp/`, then `/mcp` in Claude
+       Code to sign in with OAuth. Local (also Enterprise Server): GitHub's `ghcr.io/github/github-mcp-server`
+       image with `docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_HOST`, the token in the environment
+       variable `GITHUB_PERSONAL_ACCESS_TOKEN` and, for Enterprise Server, `GITHUB_HOST=https://<host>`. That token
+       is the user's own, set in their environment (never typed into this chat) and separate from the one
+       `evisay secret set github` stores. It needs, on the repository, a fine-grained **Issues: Read and write**
+       (classic: `repo`). An empty token variable shows up as "Authorization header is badly formatted": set the
+       variable and restart Claude Code.
+     - After install, read the server's tool list (names and input schemas) into a JSON file `F` and run
+       `evisay integrations compare --category trackers --server github-mcp --tools-file F`. `matches: true`:
+       done, `evisay integrations detect --category trackers` shows its status line. On a mismatch, map it the
+       Other way, as in the Azure DevOps MCP steps (`evisay integrations map-other`, the user's yes, then
+       `evisay integrations save-custom --category trackers --tool github ...` with `--action-args`). Never save a
+       custom entry for a server that matches.
+     - Tell the user what the gate does: issue writes through this server ask for the story's approval in the main
+       session, and helper agents are refused them. The tools that name a comment or a sub-issue by id
+       (`update_issue_comment`, `sub_issue_write` and the like) are refused.
    - **Azure DevOps MCP** (tracker access `mcp`, Azure Boards). Microsoft's MCP servers support only
      **Azure DevOps Services** (`dev.azure.com`, `*.visualstudio.com`). On an Azure DevOps Server (collection) URL,
      `evisay setup check` says so: offer tracker access `api` only, explain why, and continue with the
@@ -88,7 +109,9 @@ field to change is enough — the fields left blank keep the values Evisay has.
        --tools-file F`, show the user the proposal (reads, read actions, key arguments, creates, notes), and
        only after their yes `evisay integrations save-custom --category trackers --tool azure --server
        <configured name> --mapping '<mapping>' --read-tools '<read_tools>' --read-actions '<read_actions>'
-       --key-args '<key_args>' --create-tools '<create_tools>' --scope-tools '<scope_tools>' --tools-file F`.
+       --key-args '<key_args>' --create-tools '<create_tools>' --action-args '<action_args>'
+       --scope-tools '<scope_tools>' --tools-file F`. Pass `--action-args` with the proposal's `action_args`
+       (the argument that names a tool's action, for example `{"issue_write": "method"}`; `{}` when it has none).
        Save a custom entry only when compare reports a mismatch; `save-custom` refuses a tool list that
        matches the verified map. (Extra tools of a newer server do not make a mismatch: compare lists them, and
        until a later Evisay maps them they count as tracker writes. Neither does a server started with a domain
@@ -139,6 +162,21 @@ field to change is enough — the fields left blank keep the values Evisay has.
      GitLab's command line `glab` is optional: Evisay does not need it. If it is installed, issue writes through it
      (`glab issue note|update|close`, `glab api`) need the same approval as API and MCP writes (see
      docs/integrations.md, "GitLab: the `glab` command line").
+   - **GitHub Issues:** ask for the default repository as `owner/repo` and, only for GitHub Enterprise Server, the
+     host URL (default `https://github.com`; a server under a path prefix and `*.ghe.com` are not supported).
+     Then `tracker.type github`, `tracker.base_url <url>`, `tracker.token_alias github` and
+     `tracker.default_repo <owner/repo>`. Without `tracker.default_repo`, `#12` is not a key and bug filing has no
+     repository; keys are then written `owner/repo#12`. Optional: `tracker.repos` (more repositories to search
+     for issues), `bugs.project` (the repository bugs are filed in, when not the default), `bugs.labels` (labels
+     added to each bug) and `bugs.type` (an issue type). The token is either a fine-grained personal access token
+     (Settings › Developer settings), granted on the repository: **Issues: Read and write** (Read for read-only
+     use), **Pull requests: Read** (the pull requests linked to an issue), and for the organisation's
+     **Issue Types** read access (without it the type is left out), or a classic token with the scope **`repo`**; the user
+     stores it in their terminal with `evisay secret set github`. Alias `github`.
+     Code host: when the team's repositories are on GitHub, nothing more is needed; `gh` is optional. If it is
+     installed, issue writes through it need the same approval as API and MCP writes and `gh issue create` is
+     refused in favour of bug triage (see docs/integrations.md, "GitHub: the `gh` command line"). Evisay reads a
+     `gh` line without `-R owner/repo` as being in `tracker.default_repo`.
    - **Code on GitLab, tracker not GitLab** (Jira, YouTrack or Azure Boards for the stories): each repo in
      `code.repos` gets `host: gitlab` (`code.repos.<name>.host gitlab`) and `remote` set to `group/project`
      (`code.repos.<name>.remote acme/notes`). Then `code_hosts.gitlab.base_url <url>` (the GitLab instance URL,
@@ -149,7 +187,7 @@ field to change is enough — the fields left blank keep the values Evisay has.
    `tracker.fields.branch` / `tracker.fields.pull_request` to those fields' names as the tracker
    shows them. Then ask the user to create the token and store it **themselves** so it never enters
    the chat: tell them to run `evisay secret set <alias>` (`youtrack`, `jira` or `azure`), or `gitlab` for GitLab, in their own terminal, not
-   in this chat, and paste the token there. Evisay installs that `evisay` command at `~/.local/bin/evisay` on macOS
+   in this chat, and paste the token there (for GitHub Issues the alias is `github`). Evisay installs that `evisay` command at `~/.local/bin/evisay` on macOS
    and Linux; when `evisay setup check` has an `evisay command:` hint, pass on its line. If the command is not found,
    give them the full path instead: `"<plugin root>/bin/evisay" secret set <alias>`, with the plugin root written
    out (run `echo "${CLAUDE_PLUGIN_ROOT}"` to get it). Never ask them to paste a token into the conversation.
