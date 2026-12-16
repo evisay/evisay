@@ -7,6 +7,30 @@ def _project_opt(args):
     return getattr(args, "project", None) or None
 
 
+def _issue_ref(args, ref: str) -> str:
+    """`ref` in its tracker's canonical spelling (owner/repo#n), so the hooks, which look up the canonical key, find
+    the session: only in a GitHub Issues project (given or active), and only for a reference that is not a session key
+    and can be read as an issue key; anything else is kept as typed. GitLab has the same mechanism on main and is left
+    unchanged here."""
+    from evisay import config, connectors
+    from evisay.service.sessions import KEY_RE
+
+    if KEY_RE.match(ref or ""):
+        return ref
+    try:
+        pkey = _project_opt(args) or config.load().get("active_project")
+        project = backend().get_project(pkey) if pkey else None
+    except Exception:  # noqa: BLE001  (no project to read: the service reports it as before)
+        return ref
+    tracker = (project.settings or {}).get("tracker") if project else None
+    if not isinstance(tracker, dict) or tracker.get("type") != "github":
+        return ref
+    try:
+        return connectors.normalise_key(project, ref)
+    except Invalid:
+        return ref
+
+
 @command("session", "init", help="Start (or return) a subject's working session: a story's latest session (reopened when closed), "
               "otherwise the newest open one",
          args=[arg("key"), PROJECT_ARG, arg("--flow", required=True), arg("--mode", required=True),
@@ -14,7 +38,8 @@ def _project_opt(args):
                arg("--new", action="store_true", help="start another session even if one is open"),
                arg("--title")])
 def init(args):
-    s = backend().open_session(project_key(args), args.key, args.flow, args.mode, subject_kind=args.kind,
+    key = _issue_ref(args, args.key) if args.kind == "story" else args.key
+    s = backend().open_session(project_key(args), key, args.flow, args.mode, subject_kind=args.kind,
                                new=args.new, title=args.title)
     return {"session": s.to_dict()}
 
@@ -90,15 +115,17 @@ def cancel(args):
 @command("gate", "approve", help="Record the user's approval of a gate (main session only)",
          args=[arg("key"), arg("gate"), PROJECT_ARG, arg("--note")])
 def approve(args):
-    return {"gate": backend().approve_gate(args.key, args.gate, args.note, _project_opt(args),
+    return {"gate": backend().approve_gate(_issue_ref(args, args.key), args.gate, args.note, _project_opt(args),
                                            prefer_kind="story").to_dict()}
 
 
 @command("gate", "status", help="Approved gates for a session", args=[arg("key"), PROJECT_ARG])
 def status(args):
-    return {"gates": {k: v.to_dict() for k, v in backend().gate_status(args.key, _project_opt(args)).items()}}
+    gates = backend().gate_status(_issue_ref(args, args.key), _project_opt(args), prefer_kind="story")
+    return {"gates": {k: v.to_dict() for k, v in gates.items()}}
 
 
 @command("gate", "clear", help="Withdraw a gate approval", args=[arg("key"), arg("gate"), PROJECT_ARG])
 def clear(args):
-    return {"cleared": backend().clear_gate(args.key, args.gate, _project_opt(args), prefer_kind="story")}
+    return {"cleared": backend().clear_gate(_issue_ref(args, args.key), args.gate, _project_opt(args),
+                                            prefer_kind="story")}

@@ -198,7 +198,7 @@ permissions:
   issues: read
 ```
 
-The tracker's default repository is the repository the pull request is in. Set `tracker-repo` to read issues from another repository.
+The tracker's default repository is the repository the pull request is in. Issues in another repository are read when the pull request names them in full (`owner/repo#12` or the issue URL); `tracker-repo` only sets the project's default repository.
 
 The workflow's token reaches only its own repository. Issues in another repository need a personal token (or a
 fine-grained token with Issues read access to it) in `tracker-token`, which wins over the workflow's token. Keep a personal

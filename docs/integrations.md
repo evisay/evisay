@@ -45,7 +45,7 @@ API or the MCP server. (Reading pull requests with `evisay pr view` and `evisay 
 
 | Situation | What Evisay does |
 |---|---|
-| Reads, and commands that are not about issues: `gh issue view` or `list`, `gh pr ...` (pull request commands are repository writes, not tracker writes), `gh repo`, `gh run`, `gh api` reads | Not refused by the GitHub issue rule. (CI and the `tech-analyst` agent still refuse repository writes.) |
+| Reads, and commands that are not about issues: `gh issue view` or `list`, `gh pr ...` (pull request commands are repository writes, not tracker writes), `gh repo`, `gh run`, `gh api` reads | Not refused by the GitHub issue rule, except `gh repo set-default`, `gh config set`, `gh alias set\|import\|delete`, `gh extension exec\|install`, `gh copilot`, aliases and extensions, which are refused as unreadable. (CI and the `tech-analyst` agent still refuse repository writes.) |
 | Writing to an issue: `gh issue comment`, `edit`, `close`, `reopen`, `delete`, `transfer`, `pin`, `unpin`, `lock`, `unlock`, `develop`, or the same through `gh api` | The main session needs `tracker_write` approval for each issue the command names first: `evisay gate approve owner/repo#12 tracker_write`. Helper agents are refused. |
 | Creating an issue: `gh issue create` | Refused. Bugs are filed through bug triage, which shows you the draft first. |
 | A line Evisay cannot read | Refused. Rewrite it with literal arguments and `-R owner/repo`. |
@@ -53,14 +53,20 @@ API or the MCP server. (Reading pull requests with `evisay pr view` and `evisay 
 With another tracker, `gh` is decided exactly as before. A bare issue number is read in `tracker.default_repo`, while
 `gh` itself uses the working directory's repository.
 
-Known limits. A line that hides what `gh` runs or which issue it names is refused: variables or command substitution
-outside a body or title, `xargs`, `sh -c`, `eval`, a shell or script run in the same line, aliases and extensions,
-shell settings that change what a command means (`alias`, `PATH=...`), a bare issue number after `cd` or `git -C`,
-`gh api graphql` mutations and queries read from a file, an issue URL on another host, or a very long line (over
-32,768 characters). Rewrite it with literal arguments and `-R owner/repo`; put long text in a file (`--body-file`). A
-body or title given as a quoted-delimiter heredoc (`--body "$(cat <<'EOF' ... EOF)"`) is read as plain text. The gate
-reads commands as written: it does not claim to stop a command built to hide `gh` from it (for example a script
-written earlier and run later), nor direct API calls with `curl`.
+Known limits. A line that hides what `gh` runs or which issue it names is refused: in a `gh issue` or `gh api`
+command, a variable or substitution outside a quoted body, title, comment or field value; a variable as gh's first
+word; `xargs`, `sh -c`, `eval`, a shell or script run in the same line, aliases and extensions, shell settings that
+change what a command means (`alias`, `PATH=...`), function definitions, and any word naming `PATH`, `GH_REPO`,
+`GH_HOST` and the like other than a `GH_REPO=`/`GH_HOST=` prefix on gh itself; a line that only mentions gh as text
+but writes it to a file, pipes it to something other than a plain reader, or sits in a loop or group; a bare issue
+number after `cd` or `git -C`, `gh api graphql` mutations and queries read from a file, an issue URL on another host,
+more than 64 words `gh` in one line, or a very long line (over 32,768 characters). Rewrite it with literal arguments
+and `-R owner/repo`; put long text in a file (`--body-file`). A body given as a quoted-delimiter heredoc
+(`--body "$(cat <<'EOF' ... EOF)"`) is read as plain text for `--body`, `--title`, `--comment` and `--notes`, not for
+`gh api` fields; a body holding `$'` or `$"` is not. The gate reads commands as written: it does not claim to stop a
+command built to hide `gh` from it (for example a script written earlier and run later), nor direct API calls with
+`curl`. It does not recognise a variable name the line builds and passes to `getopts`, `let`, `((…))`, zsh
+`print -v` or a nameref (`declare -n`), nor trace output rewritten into a script by `sed`.
 
 ### GitLab: the `glab` command line
 
@@ -178,7 +184,9 @@ Variables, the token and the verdict status: [PR check in CI](pr-check.md#gitlab
 
 Choose tracker `github` at install. Two ways in:
 
-- **API** (the default access): the tracker URL is empty for github.com or your GitHub Enterprise Server host, the default repository is `tracker.default_repo` (`owner/repo`, lower-cased), and the token is a personal
+- **API** (the default access): the tracker URL is empty for github.com or your GitHub Enterprise Server host (for
+  Enterprise Server also set `code_hosts.github.base_url` to the same host so pull request reads and the branch
+  search use it), the default repository is `tracker.default_repo` (`owner/repo`, lower-cased), and the token is a personal
   access token stored with `evisay secret set github`: fine-grained with **Issues: Read and write** on the
   repository (Read for read-only use), **Pull requests: Read** (the pull requests linked to an issue) and, for the
   organisation's issue types, **Issue Types** read access (without it the type is left out), or a classic token with
@@ -191,8 +199,9 @@ Choose tracker `github` at install. Two ways in:
 
 Issue keys are written `owner/repo#12`, or `#12` when `tracker.default_repo` is set; owner and repository are
 lower-cased. Optional settings: `tracker.repos` (more repositories to search), `bugs.project` (the repository bugs are
-filed in), `bugs.labels` and `bugs.type`. A story's status is open or closed with its reason (completed, not planned,
-duplicate). Pull requests in CI: with `tracker: github` on GitHub the check uses the workflow's own token, see
+filed in), `bugs.labels` and `bugs.type`. The sprint and fix version are the issue's milestone. The status is Open
+(with the issue status name when GitHub returns one) or Closed with its reason (completed, not planned, duplicate).
+Pull requests in CI: with `tracker: github` on GitHub the check uses the workflow's own token, see
 [PR check in CI](pr-check.md#github-issues-as-the-tracker).
 
 Pull request reads (`evisay pr view`, `evisay pr diff`) need `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or
@@ -205,7 +214,7 @@ If `gh` is installed, issue writes through it need the same approval as any othe
 
 Known limits:
 
-- GitHub Projects boards and issue fields are not read: there is no sprint, and the status is open or closed.
+- The sprint and fix version are the issue's milestone. The status is Open (with the issue status name when GitHub returns one) or Closed with its reason. Projects boards and issue fields are not read.
 - GitHub Enterprise Server served under a path prefix is not supported, and `*.ghe.com` hosts are not covered by the API connector or the CI check (only GitHub's remote MCP server reaches ghe.com).
 - Over MCP, the sub-issue tools and the comment-edit tools (`update_issue_comment` and the like) are refused.
 - Evidence files are not uploaded to GitHub: a bug's body names them.

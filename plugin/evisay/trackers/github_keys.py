@@ -37,8 +37,9 @@ A line is unreadable when:
   `+=`, or the whole word) holds `$`, a backtick, a substitution, `{` or a quote (`export ${p}TH=…`, `export $x=a/b`,
   `export GH_REPO{,}=a/b`), the same in a `printf -v` target or a `read` argument; a `$` in the value
   (`export FOO="$BAR"`) is not one;
-- a gh run has a word the shell may change: a `$` or backtick outside a quoted free-text value, an unquoted `*`, `?`,
-  `[`, a leading `~`, or an unquoted `{` with a `,` or `..` (gh's own `{owner}` stays one word);
+- a gh run has a word the shell may change: an unquoted `*`, `?`, `[`, a leading `~`, or an unquoted `{` with a `,`
+  or `..` (gh's own `{owner}` stays one word); a `$` or backtick in gh's first word or a word before it; or, in a
+  `gh issue` or `gh api` run only, a `$` or backtick outside a quoted free-text value (`gh pr view $PR` is read);
 - a gh run's first word is not one of gh's own commands (an alias, an extension), or it is `gh alias set|import|
   delete`, `gh extension exec|install|…`, `gh copilot`, `gh config set`, `gh repo set-default`, or `gh codespace
   ssh|cp` with gh after it;
@@ -138,7 +139,7 @@ _GH_API_NON_ISSUE_REPO_PARTS = frozenset((
     "stargazers", "subscribers", "traffic", "deployments", "compare"))
 _GH_ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.S)
 _GH_ENV_RE = re.compile(r"(?:GH_REPO|GH_HOST)=")
-_GH_REPO_ENV_RE = re.compile(r"(?:GIT_DIR|GIT_WORK_TREE)=")
+_GIT_DIR_ENV_RE = re.compile(r"(?:GIT_DIR|GIT_WORK_TREE)=")
 _GH_ISSUE_ARG_RE = re.compile(r"#?([0-9]{1,9})")
 # the word gh in a word's text: `gh`, `gh.exe`, `/usr/bin/gh`, `sh -c 'gh issue close 6'` (not `gh-pages`, `ghost`)
 _GH_WORD_RE = re.compile(r"(?<![\w.-])gh(?:\.exe)?(?![\w-])(?!\.\w)", re.I)
@@ -1146,7 +1147,7 @@ class GitHubKeys(PathKeys):
                             w in ("-C", "--git-dir", "--work-tree") or w.startswith(("--git-dir=", "--work-tree="))
                             for w in words)):
                         moved = True
-                moved = moved or any(_GH_REPO_ENV_RE.match(w) for w in words)
+                moved = moved or any(_GIT_DIR_ENV_RE.match(w) for w in words)
                 elsewhere = elsewhere or any(_GH_ENV_RE.match(w) for w in words)
                 continue
             runs += 1
@@ -1154,7 +1155,7 @@ class GitHubKeys(PathKeys):
                     w.expands and _GH_WORD_RE.search(w) for w in seg.inputs):
                 unreadable = True  # `${X:-gh …}`, an expanding heredoc that names gh
             before, after = words[:at], words[at + 1:]
-            run_moved = moved or any(_GH_REPO_ENV_RE.match(w) or w in _GH_CHDIR_FLAGS or w.startswith("--chdir=")
+            run_moved = moved or any(_GIT_DIR_ENV_RE.match(w) or w in _GH_CHDIR_FLAGS or w.startswith("--chdir=")
                                      for w in before)
             try:
                 keys.extend(self._run_keys(before, after, ctx, run_moved))
@@ -1211,7 +1212,7 @@ class GitHubKeys(PathKeys):
             if cli_name(w) in ("xargs", "parallel"):
                 raise _Unreadable  # it adds words from its input
             m = _GH_ASSIGN_RE.fullmatch(w)
-            if w.expands and not (m and not _GH_ENV_RE.match(w) and not _GH_REPO_ENV_RE.match(w)):
+            if w.expands and not (m and not _GH_ENV_RE.match(w) and not _GIT_DIR_ENV_RE.match(w)):
                 raise _Unreadable
         first = _first_index(after)
         if first is None:

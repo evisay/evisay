@@ -215,7 +215,7 @@ def search_repos(key: str, repos: dict, use_gh: bool = True, keys: KeyFormat = D
             path = str(Path(repo["path"]).expanduser())
             if own:
                 found += _branches(name, path, pattern)
-            found += _commits(name, path, keys.commit_pattern(key, repo.get("host"), repo.get("remote")),
+            found += _commits(name, path, keys.commit_pattern(key, repo.get("host") or "github", repo.get("remote")),
                               keys.commit_needle(key))
         if use_gh and repo.get("remote") and own:
             host = repo.get("host") or "github"

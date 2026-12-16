@@ -180,11 +180,15 @@ Known limits:
 
 - A `gh` line that hides what `gh` runs or which issue it names is refused: rewrite it with literal arguments and
   `-R owner/repo`. Without `-R`, a bare issue number is read in `tracker.default_repo`; `gh` itself uses the working
-  directory's repository. The gate reads commands as written and does not claim to stop a command built to hide `gh`
-  from it, nor direct API calls with `curl`. The rules: [Integrations](docs/integrations.md#github-the-gh-command-line).
+  directory's repository. A refused line that is not about issues and runs gh with a script or a shell
+  (`bash x.sh && gh pr list`) runs once the gh part is on its own line; a line that only names gh (a script whose name
+  contains `gh-`, `apt install gh`, text mentioning gh written to a file) stays refused: run it in your own terminal.
+  The gate reads commands as written and does not claim to stop a command built to hide `gh` from it, nor direct API
+  calls with `curl`. The rules: [Integrations](docs/integrations.md#github-the-gh-command-line).
 - Over MCP, `update_issue_comment`, `sub_issue_write` and the other tools that name a comment or a sub-issue instead of
   an issue are refused.
-- GitHub Projects boards and issue fields are not read (the status is open or closed, with its reason; no sprint).
+- The sprint and fix version are the issue's milestone. The status is Open (with the issue status name when GitHub
+  returns one) or Closed with its reason. Projects boards and issue fields are not read.
   GitHub Enterprise Server served under a path prefix is not supported, and `*.ghe.com` is not covered (only GitHub's remote MCP server reaches it).
 - Evidence files are not uploaded to GitHub; a bug's body names them. Labels, assignees, a milestone or a type that
   GitHub dropped for lack of push access are reported after the create.

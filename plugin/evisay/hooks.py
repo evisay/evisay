@@ -32,8 +32,10 @@ BIND_RE = re.compile(r'\b(?:evisay|assay)["\']?\s+dispatch\s+bind\s+([0-9a-f-]{3
 BINDABLE = set(REGISTERED_AGENTS) | {"test-executor"}  # registered agent types: each binds only its own agent's runs
 NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R group/project (or set "
                 "tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
-GITHUB_NEED_KEY_MSG = ("could not read which issue this command writes to: give the issue number and -R owner/repo (or "
-                       "set tracker.default_repo), then approve with evisay gate approve <KEY> tracker_write")
+GITHUB_NEED_KEY_MSG = ("could not read which issue this command writes to: the line mentions gh and could not be read "
+                       "as written; run the gh command on its own line with literal arguments, and if it writes to an "
+                       "issue, give the issue number and -R owner/repo (or set tracker.default_repo), then approve "
+                       "with evisay gate approve <KEY> tracker_write")
 CLI_MAX_LINE = 32_768  # the command parsers read no longer line (github_keys.MAX_LINE)
 TOO_LONG_HINT = ("the command is too long for the gate to read; put long text in a file (--body-file) and pass the "
                  "file instead")
@@ -767,8 +769,10 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
         # names the tool, so a tool the map does not name passes); a scope write passes, except for tech-analyst and in
         # CI; an error is denied. For a type other than the project's only real recognition counts (recognise hints,
         # a detected server, a custom entry), never "the server name contains the tracker type".
+        # tech-analyst and CI keep main's decision for a tool another vendor's map does not name: denied.
         scope_denied = profile == "tech-analyst" or os.environ.get("EVISAY_CI") == "1"
         writes = []
+        repo_writes = set()  # the kinds denied for a scope (repository) write only
         for kind, c in found.items():
             if kind != current:
                 try:
@@ -783,10 +787,16 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
                     names = True  # cannot decide: refuse
             else:
                 names = True
-            if k == "error" or (k in ("write", "create") and names) or (k == "scope" and scope_denied):
+            if (k == "error" or (k in ("write", "create") and (names or scope_denied))
+                    or (k == "scope" and scope_denied)):
                 writes.append(kind)
+                if k == "scope":
+                    repo_writes.add(kind)
         if not writes:
             return None
+        if writes[0] == "github" and "github" in repo_writes:  # a pull request or repository tool, not an issue write
+            return ("writing to GitHub is reserved for the main session: return the request to it (repository writes "
+                    "are not available to this agent)")
         try:
             from evisay import trackers
 

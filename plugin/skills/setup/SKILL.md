@@ -165,8 +165,9 @@ field to change is enough — the fields left blank keep the values Evisay has.
      (`glab issue note|update|close`, `glab api`) need the same approval as API and MCP writes (see
      docs/integrations.md, "GitLab: the `glab` command line").
    - **GitHub Issues:** ask for the default repository as `owner/repo` and, only for GitHub Enterprise Server, the
-     host URL (default `https://github.com`; a server under a path prefix and `*.ghe.com` are not supported).
-     Then `tracker.type github`, `tracker.base_url <url>`, `tracker.token_alias github` and
+     host URL (default `https://github.com`; a server under a path prefix and `*.ghe.com` are not supported). For
+     Enterprise Server also set `code_hosts.github.base_url` to the same host so pull request reads and the branch
+     search use it. Then `tracker.type github`, `tracker.base_url <url>`, `tracker.token_alias github` and
      `tracker.default_repo <owner/repo>`. Without `tracker.default_repo`, `#12` is not a key and bug filing has no
      repository; keys are then written `owner/repo#12`. Optional: `tracker.repos` (more repositories to search
      for issues), `bugs.project` (the repository bugs are filed in, when not the default), `bugs.labels` (labels

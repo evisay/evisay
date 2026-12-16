@@ -410,10 +410,6 @@ def _gl_api_write(words):
     return ("issue", project, m.group(2))
 
 
-# the shell helpers under neutral names, for the other vendors' command-line readers (GitLab's names stay)
-strip_redirections = _gl_strip_redirections
-command_segments = _gl_segments
-split_command = _gl_split
 _GL_IID_FIELDS = ("iid", "issue_iid", "work_item_iid", "noteable_iid")
 _GL_PROJECT_FIELDS = ("project_id", "id", "project", "project_path")
 _NEVER = re.compile(r"(?!)")

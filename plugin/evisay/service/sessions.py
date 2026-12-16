@@ -274,9 +274,10 @@ class SessionsMixin(ServiceBase):
                                   returning created_at""", (s["id"], gate, self.actor.id, note)).fetchone()
         return GateApproval(gate, self.actor.name, note, row["created_at"])
 
-    def gate_status(self, ref: str, project: str | None = None, kind: str | None = None) -> dict[str, GateApproval]:
+    def gate_status(self, ref: str, project: str | None = None, kind: str | None = None,
+                    prefer_kind: str | None = None) -> dict[str, GateApproval]:
         with self.db.connect() as conn:
-            s = self._session_row(conn, ref, project, kind=kind)
+            s = self._gate_session_row(conn, ref, project, kind, prefer_kind)
             rows = conn.execute("""select g.*, u.name from gate_approvals g join users u on u.id = g.approver_id
                                    where g.session_id = %s and g.cleared_at is null order by g.created_at""",
                                 (s["id"],)).fetchall()

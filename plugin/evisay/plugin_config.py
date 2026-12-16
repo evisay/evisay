@@ -429,7 +429,11 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
         for name, field in (("type", "tracker"), ("base_url", "tracker_url"), ("email", "tracker_email"),
                             ("project", "tracker_project"), ("default_repo", "tracker_repo")):
             if name in tracker_settings:
-                if conflict(field, saved_tracker.get(name), tracker_settings[name], project=key):
+                saved_value = saved_tracker.get(name)
+                if (name == "default_repo" and tracker == "github" and isinstance(saved_value, str)
+                        and saved_value.lower() == tracker_settings[name]):
+                    saved_value = tracker_settings[name]  # `evisay project set` keeps the case as typed: same repo
+                if conflict(field, saved_value, tracker_settings[name], project=key):
                     type_differs = type_differs or name == "type"
                 else:
                     merged[name] = tracker_settings[name]

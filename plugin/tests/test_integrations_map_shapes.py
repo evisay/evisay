@@ -195,6 +195,14 @@ def test_mapping_entry_validation(qa_home):
         "id", {"project": "a", "iid": "b[]"}, {"project": "a", "iid": "b", "group": "g"}, {"url": "u"},
         {"owner": "o", "repo": "r", "iid": "b[]"}]}})
     assert ok["key_args"]["w"][4] == {"owner": "o", "repo": "r", "iid": "b[]"}
+    assert ok["key_args"]["w"][1] == {"project": "a", "iid": "b[]"}
+    # a tool may be a scope tool and a key tool; never a scope tool and a create
+    ok = integrations._server("trackers", "gitlab", {**BASE, "key_args": {"w": [{"url": "u"}]}, "scope_tools": ["w"]})
+    assert ok["scope_tools"] == ["w"]
+    with pytest.raises(Invalid, match="overlap"):
+        integrations._server("trackers", "gitlab", {**BASE, "create_tools": {"w": []}, "scope_tools": ["w"]})
+    with pytest.raises(Invalid, match="unlisted_tools"):
+        integrations._server("trackers", "gitlab", {**BASE, "unlisted_tools": "get_issue"})
     with pytest.raises(Invalid, match=pattern):
         integrations.save_custom("trackers", "gitlab", "zgl", {}, key_args={"w": [{"project": "a"}]})
 

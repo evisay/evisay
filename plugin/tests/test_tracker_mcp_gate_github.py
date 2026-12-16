@@ -18,6 +18,8 @@ SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
 SERVER = "mcp__github__"
 SERVERS = ("mcp__github__", "mcp__plugin_github_github__")
 LABEL_DENY = "writing to GitHub Issues is reserved for the main session: return the request to it"
+REPO_DENY = ("writing to GitHub is reserved for the main session: return the request to it (repository writes are not "
+             "available to this agent)")
 KEY = "evisay/acme-notes#5"
 APPROVE = "evisay gate approve evisay/acme-notes#5 tracker_write"
 REPO = {"owner": "evisay", "repo": "acme-notes"}
@@ -194,11 +196,11 @@ def test_every_scope_tool_passes_for_main_and_subagents(ght, tool):
 def test_scope_tools_are_denied_to_tech_analyst_and_in_ci(ght, monkeypatch, tool):
     call = mcp(tool, **REPO, title="t", method="create", name="bug")
     d = decide({**call, **bound("tech-analyst")})
-    assert not d.allow and LABEL_DENY in d.message
+    assert not d.allow and REPO_DENY in d.message
     monkeypatch.setenv("EVISAY_CI", "1")
     for sub in (SUB, bound()):
         d = decide({**call, **sub})
-        assert not d.allow and LABEL_DENY in d.message
+        assert not d.allow and REPO_DENY in d.message
 
 
 # --- the decision table ----------------------------------------------------------------------------------------------
