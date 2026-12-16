@@ -446,14 +446,11 @@ def _manual_run(svc, b, e):
     item = next((i for i in ex.items if i.test_key == test), None)
     if item is None:
         raise Invalid(f"{test} is not an item of execution {ex.key}")
-    with svc.db.connect() as conn:
-        mine = conn.execute("""select r.id from runs r join execution_items i on i.id = r.execution_item_id
-                               join executions x on x.id = i.execution_id join tests t on t.id = i.test_id
-                               where x.key = %s and t.key = %s and r.status = 'running' and r.method = 'manual'
-                                 and r.author_id = %s order by r.created_at desc limit 1""",
-                            (ex.key, test, svc.actor.id)).fetchone()
+    # The item's own runs (resolved through the execution, so scoped to its project): my running manual one resumes.
+    runs = [svc.get_run(r) for r in item.run_ids]
+    mine = [r for r in runs if r.status == "running" and r.method == "manual" and r.author == svc.actor.name]
     if mine:
-        return {"run": svc.get_run(mine["id"]).to_dict()}
+        return {"run": max(mine, key=lambda r: r.created_at).to_dict()}
     try:
         approved = "execution" in svc.gate_status(ex.key)
     except NotFound:
