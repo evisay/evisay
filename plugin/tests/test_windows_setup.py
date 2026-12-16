@@ -3,6 +3,7 @@ import platform
 import sysconfig
 from pathlib import Path
 
+from evisay import setup_status
 from evisay.cli import flow
 
 
@@ -12,20 +13,20 @@ def test_setup_check_reports_platform(run_cli, svc):
 
 
 def test_setup_check_windows_arm_python_hint(run_cli, svc, monkeypatch):
-    monkeypatch.setattr(flow, "_platform", lambda: "windows")
+    monkeypatch.setattr(setup_status, "_platform", lambda: "windows")
     monkeypatch.setattr(platform, "machine", lambda: "ARM64")
     monkeypatch.setattr(sysconfig, "get_platform", lambda: "win-arm64")
-    monkeypatch.setattr(flow, "_local_db", lambda cfg: True)
+    monkeypatch.setattr(setup_status, "_local_db", lambda cfg: True)
     out = run_cli("setup", "check")
     assert out["platform"] == "windows"
     assert any("ARM64" in h and "x64 Python 3.12" in h for h in out["hints"])
 
 
 def test_setup_check_windows_x64_python_no_hint(run_cli, svc, monkeypatch):
-    monkeypatch.setattr(flow, "_platform", lambda: "windows")
+    monkeypatch.setattr(setup_status, "_platform", lambda: "windows")
     monkeypatch.setattr(platform, "machine", lambda: "AMD64")
     monkeypatch.setattr(sysconfig, "get_platform", lambda: "win-amd64")
-    monkeypatch.setattr(flow, "_local_db", lambda cfg: True)
+    monkeypatch.setattr(setup_status, "_local_db", lambda cfg: True)
     assert not any("ARM64" in h for h in run_cli("setup", "check")["hints"])
 
 
@@ -37,16 +38,16 @@ def test_setup_skill_covers_windows():
 
 
 def test_setup_check_windows_arm_remote_db_no_hint(run_cli, svc, monkeypatch):
-    monkeypatch.setattr(flow, "_platform", lambda: "windows")
+    monkeypatch.setattr(setup_status, "_platform", lambda: "windows")
     monkeypatch.setattr(platform, "machine", lambda: "ARM64")
-    monkeypatch.setattr(flow, "_local_db", lambda cfg: False)
+    monkeypatch.setattr(setup_status, "_local_db", lambda cfg: False)
     assert not any("ARM64" in h for h in run_cli("setup", "check")["hints"])
 
 
 def test_setup_check_x64_python_emulated_on_arm_no_hint(run_cli, svc, monkeypatch):
     """Under x64 emulation platform.machine() names the hardware (ARM64); the interpreter itself is x64."""
-    monkeypatch.setattr(flow, "_platform", lambda: "windows")
+    monkeypatch.setattr(setup_status, "_platform", lambda: "windows")
     monkeypatch.setattr(platform, "machine", lambda: "ARM64")
     monkeypatch.setattr(sysconfig, "get_platform", lambda: "win-amd64")
-    monkeypatch.setattr(flow, "_local_db", lambda cfg: True)
+    monkeypatch.setattr(setup_status, "_local_db", lambda cfg: True)
     assert not any("ARM64" in h for h in run_cli("setup", "check")["hints"])
