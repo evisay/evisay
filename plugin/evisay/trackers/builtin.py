@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from evisay import integrations, trackers
 from evisay.errors import Invalid
+from evisay.trackers.github_keys import GitHubKeys, github_mcp_issue_key
 from evisay.trackers.keys import AzureKeys, GitLabKeys, JiraStyleKeys
 
 
@@ -40,6 +41,14 @@ def _gitlab(tracker: dict, token: str):
                                  token_alias=tracker.get("token_alias") or "gitlab")
 
 
+def _github(tracker: dict, token: str):
+    from evisay.connectors.github_issues import GitHubIssuesConnector
+
+    return GitHubIssuesConnector(tracker.get("base_url"), token, default_repo=tracker.get("default_repo"),
+                                 repos=tracker.get("repos"), bugs=tracker.get("bugs"),
+                                 token_alias=tracker.get("token_alias") or "github")
+
+
 def _azure_mcp_unsupported(tracker: dict) -> str | None:
     from evisay.vendors.azure import is_services
 
@@ -71,3 +80,7 @@ trackers.register(trackers.TrackerType(
 trackers.register(trackers.TrackerType(
     name="gitlab", label="GitLab", default_token_alias="gitlab", default_base_url="https://gitlab.com",
     needs_email=False, mcp_hints=_hints("gitlab", ("gitlab",)), keys=GitLabKeys(), make_connector=_gitlab))
+trackers.register(trackers.TrackerType(
+    name="github", label="GitHub Issues", default_token_alias="github", default_base_url="https://github.com",
+    needs_email=False, mcp_hints=_hints("github", ("github",)), keys=GitHubKeys(), make_connector=_github,
+    mcp_issue_key=github_mcp_issue_key))
