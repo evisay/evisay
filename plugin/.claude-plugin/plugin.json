@@ -15,7 +15,8 @@
         "youtrack",
         "jira",
         "azure",
-        "gitlab"
+        "gitlab",
+        "github"
       ],
       "default": "youtrack"
     },
