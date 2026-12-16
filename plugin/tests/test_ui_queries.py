@@ -82,7 +82,7 @@ def test_filters_status_marks_last(svc, world):
     assert keys(q.search_tests(svc, "ACME", marks="needs_change")) == ["ACME-T3"]
     e = svc.start_execution("ACME", ["ACME-T1", "ACME-T3"], "staging")["execution"]
     svc.approve_gate(e.key, "execution")
-    r = svc.start_run("ACME-T1", 1, "staging", execution=e.key)
+    r = r_pass = svc.start_run("ACME-T1", 1, "staging", execution=e.key)
     pass_steps(svc, r.id)
     svc.finish_run(r.id, "ok", "pass")
     r = svc.start_run("ACME-T3", 1, "staging", execution=e.key)
@@ -92,7 +92,7 @@ def test_filters_status_marks_last(svc, world):
     assert keys(q.search_tests(svc, "ACME", last="blocked")) == []
     assert keys(q.search_tests(svc, "ACME", last="not_run")) == ["ACME-T2", "ACME-T4", "ACME-T5"]
     one = q.search_tests(svc, "ACME", last="pass")["items"][0]
-    assert one["last"] == {"verdict": "pass", "execution": e.key}
+    assert one["last"] == {"verdict": "pass", "execution": e.key, "trial": False, "run": str(r_pass.id)}
     with pytest.raises(Invalid):
         q.search_tests(svc, "ACME", last="maybe")
     with pytest.raises(Invalid):
@@ -1380,3 +1380,45 @@ def test_trial_round_page_says_which_drafts_were_approved_since(svc, project):
     svc.revise_test(b, 1, title="B fixed")
     svc.approve_test(b, 2)
     assert rows() == {a: 1, b: 2, c: None}
+
+
+def test_trial_runs_count_as_the_last_result(svc, project):
+    """A draft tried in a trial round and then approved shows its trial result, not "not run": runnable reads pass,
+    mismatch fail, not_runnable blocked, each marked trial. A later official run takes over; a data issue never
+    counts; the Last result filter follows the same rule."""
+    ok = svc.draft_test("ACME", "Runnable", "", [Step("a", "b")])
+    bad = svc.draft_test("ACME", "Mismatch", "", [Step("a", "b")])
+    stuck = svc.draft_test("ACME", "Not runnable", "", [Step("a", "b")])
+    data = svc.draft_test("ACME", "Data issue", "", [Step("a", "b")])
+    trial = {}
+    for t, verdict in ((ok, "runnable"), (bad, "mismatch"), (stuck, "not_runnable")):
+        r = svc.start_run(t.key, 1, "staging", kind="trial")
+        if verdict == "runnable":
+            pass_steps(svc, r.id)
+        else:
+            start_video(svc, r.id)
+            svc.record_step(r.id, 1, "mismatch" if verdict == "mismatch" else "blocked", "other", "differs")
+        trial[t.key] = svc.finish_run(r.id, "seen", verdict)
+    r = svc.start_run(data.key, 1, "staging", kind="trial")
+    start_video(svc, r.id)
+    svc.record_step(r.id, 1, "data_issue", "", "no such user")
+    svc.finish_run(r.id, "seen", "data_issue")
+    for t in (ok, bad, stuck, data):
+        svc.approve_test(t.key, 1)
+    last = {i["key"]: i["last"] for i in q.search_tests(svc, "ACME")["items"]}
+    assert last[ok.key] == {"verdict": "pass", "execution": None, "trial": True, "run": str(trial[ok.key].id)}
+    assert last[bad.key]["verdict"] == "fail" and last[bad.key]["trial"]
+    assert last[stuck.key]["verdict"] == "blocked" and last[stuck.key]["trial"]
+    assert last[data.key] is None
+    assert keys(q.search_tests(svc, "ACME", last="pass")) == [ok.key]
+    assert keys(q.search_tests(svc, "ACME", last="not_run")) == [data.key]
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"environments": {"staging": "https://staging.test"}})
+    e = svc.start_execution("ACME", [ok.key], "staging")["execution"]
+    svc.approve_gate(e.key, "execution")
+    r = svc.start_run(ok.key, 1, "staging", execution=e.key)
+    svc.finish_run(r.id, "bad", "fail", ["x"])
+    with svc.db.connect() as conn:  # finished after the trial, whatever the clock's resolution
+        conn.execute("update runs set finished_at = finished_at + interval '1 minute' where id = %s", (r.id,))
+    now = next(i["last"] for i in q.search_tests(svc, "ACME")["items"] if i["key"] == ok.key)
+    assert now == {"verdict": "fail", "execution": e.key, "trial": False, "run": str(r.id)}
