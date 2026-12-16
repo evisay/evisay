@@ -551,7 +551,7 @@ export function Shell({ project, tab, children }) {
   return html`<${ProjectCtx.Provider} value=${ctx}>
     <${StoppedBanner} />
     <header class="topbar">
-      <a class="brand" href="#/">Evisay</a>
+      <a class="brand" href="#/"><img src="/static/evisay-icon.svg" alt="" />Evisay</a>
       <select class="switcher" aria-label="Project" value=${project || ""} onChange=${onSwitch}>
         <option value="">All projects</option>
         ${list.map((p) => html`<option key=${p.key} value=${p.key}>${p.key} · ${p.name}</option>`)}
