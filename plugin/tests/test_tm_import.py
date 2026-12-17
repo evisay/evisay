@@ -149,6 +149,14 @@ def test_tests_arrive_by_their_status(svc, proj):
     assert svc.start_run(t.key, 1, "prod").kind == "official"
 
 
+def test_a_needs_change_status_arrives_approved_and_marked(svc, proj):
+    tests = [tool_test(1, "Outdated")]
+    out = importer.apply_plan(svc, ready_plan(svc, tests, {"Outdated": "needs_change"}))
+    assert (out["created"], out["approved"], out["needs_change"]) == (1, 1, 1)
+    t = svc.get_test(svc.tm_link_by_tool_key("ACME", "testrail", "C1")["evisay_key"])
+    assert t.status == "approved" and t.marks["needs_change"]["note"] == 'testrail status "Outdated"'
+
+
 def test_steps_are_the_tools_text_with_data_as_a_second_paragraph(svc, proj):
     weird = "Press **Pay** <b>now</b>\r\n  twice "
     tests = [tool_test(1, steps=[{"action": weird, "data": "card: 4111", "expected": "Paid"},

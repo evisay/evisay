@@ -66,11 +66,13 @@ For each name in the plan's `statuses`, show a table: the tool's status, how man
 |---|---|
 | `ready` | approved, recorded as "approved on import" with the tool's status |
 | `needs_work` | as a draft |
+| `needs_change` | approved, with a "needs change" mark noting the tool's status |
 | `obsolete` | in Evisay's obsolete state: linked, never run |
 | `skip` | not imported |
 
 Statuses already mapped (`group` set) are shown as they are. For the others, propose a group from the name (Ready,
-Approved, Active → ready; Draft, In Review, Needs update → needs_work; Obsolete, Deprecated, Outdated → obsolete) —
+Approved, Active → ready; Draft, In Review → needs_work; Needs update, Needs change → needs_change; Obsolete, Deprecated, Outdated →
+obsolete) —
 a proposal only. The user confirms or corrects every one. A tool that has no status for tests shows one row,
 `(no status)`: ask the one question, all ready or all drafts (`ready` or `needs_work`).
 

@@ -225,7 +225,7 @@ def apply_plan(svc, plan: dict, *, batch: int = 50, progress=None) -> dict:
         groups[name] = group
     if unmapped:
         raise Invalid(f"no decision yet for the tool status(es) {sorted(unmapped)}: the user maps each to ready, "
-                      "needs_work, obsolete or skip before anything is imported", code="unmapped_statuses")
+                      "needs_work, needs_change, obsolete or skip before anything is imported", code="unmapped_statuses")
 
     # folders: every test to create is in a folder with a decision (its own or one above it)
     decisions, undecided = {}, set()
@@ -262,7 +262,7 @@ def apply_plan(svc, plan: dict, *, batch: int = 50, progress=None) -> dict:
         if other and other["tool_key"] != item["tool_key"]:
             raise Invalid(f"{test.key} is already linked to {tool} {other['tool_key']}")
 
-    out = {"created": 0, "approved": 0, "drafts": 0, "obsolete": 0, "linked": 0, "already": 0, "skipped": 0,
+    out = {"created": 0, "approved": 0, "drafts": 0, "needs_change": 0, "obsolete": 0, "linked": 0, "already": 0, "skipped": 0,
            "areas_created": [], "batches": 0}
     out["skipped"] = sum(1 for i in items if i.get("action") == "skip")
     out["already"] = sum(1 for i in items if i.get("action") == "linked")
@@ -321,8 +321,10 @@ def apply_plan(svc, plan: dict, *, batch: int = 50, progress=None) -> dict:
     def finish(key: str, group: str, status) -> None:
         """What the status group asks for, done only if it is not done yet (a run may have stopped in between)."""
         test = svc.get_test(key)
-        if group == "ready" and test.status == "draft" and test.version == 1:
+        if group in ("ready", "needs_change") and test.status == "draft" and test.version == 1:
             svc.approve_test_on_import(key, 1, tool, status)
+        if group == "needs_change" and not (test.marks or {}).get("needs_change"):
+            svc.mark_needs_change(key, f'{tool} status "{status}"')
         elif group == "obsolete" and not (test.marks or {}).get("obsolete"):
             svc.mark_obsolete(key)
 
@@ -359,7 +361,9 @@ def apply_plan(svc, plan: dict, *, batch: int = 50, progress=None) -> dict:
             finish(key, group, test.status)
             svc.tm_link_imported(project, tool, key, test.key, version=1, **facts)
             out["created"] += 1
-            out[{"ready": "approved", "obsolete": "obsolete"}.get(group, "drafts")] += 1
+            out[{"ready": "approved", "needs_change": "approved", "obsolete": "obsolete"}.get(group, "drafts")] += 1
+            if group == "needs_change":
+                out["needs_change"] += 1
         if progress:
             progress(min(start + batch, len(work)), len(work))
 
