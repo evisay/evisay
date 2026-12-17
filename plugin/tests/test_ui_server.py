@@ -1903,6 +1903,19 @@ def test_settings_include_setup_steps(ui, svc, project):
     assert {s["id"]: s["status"] for s in steps}["environments"] == "missing"
 
 
+def test_setup_deletes_a_project_after_a_backup(ui, svc):
+    from evisay import paths
+    srv, port = ui
+    cookie = login(srv, port)
+    svc.create_project("BAD", "Bad", {})
+    assert post(port, "/api/projects/delete", {"key": "BAD", "confirm": "bad"}, cookie)[0].status == 400
+    resp, payload = post(port, "/api/projects/delete", {"key": "BAD", "confirm": "BAD"}, cookie)
+    assert resp.status == 200, payload
+    out = js(payload)
+    assert out["deleted"] == "BAD" and out["backup"].startswith(str(paths.home() / "backups"))
+    assert post(port, "/api/projects/delete", {"key": "BAD", "confirm": "BAD"}, cookie)[0].status == 404
+
+
 def test_setup_create_project_and_make_it_active(ui, svc):
     """A machine with no project: the Setup page shows the steps, creates a project and makes it the active one."""
     from evisay import config

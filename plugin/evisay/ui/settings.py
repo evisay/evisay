@@ -805,6 +805,14 @@ def create_project(svc, b: dict) -> dict:
     return {"project": {"key": p.key, "name": p.name}}
 
 
+def delete_project(svc, b: dict) -> dict:
+    """`evisay project delete`: the key typed again; a backup in ~/.evisay/backups first."""
+    from evisay import paths
+    from evisay.bundle.delete import delete_project as delete
+
+    return delete(svc, _str(b, "key"), _str(b, "confirm"), paths.home() / "backups")
+
+
 def make_active(svc, b: dict) -> dict:
     """`evisay project use`: the project Claude Code sessions on this machine work in."""
     from evisay.cli.project import activate

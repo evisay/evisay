@@ -2544,6 +2544,18 @@ def test_setup_page_creates_a_project_and_makes_it_active(seeded):
     assert bodies["/api/projects/active"] == {"key": "ACME"}
 
 
+def test_setup_page_deletes_a_project_after_its_key_is_typed(seeded):
+    """Delete… per project: the dialog says it cannot be undone and a backup is written first; the key typed again."""
+    result = _render(seeded, [{"hash": "#/setup", "actions": [
+        {"click": "Delete… ACME"}, {"wait": 100}, {"type": ["Type ACME to confirm", "ACME"]}, {"wait": 50},
+        {"click": "Delete project"}, {"wait": 150}]}],
+        canned={"POST /api/projects/delete": {"ok": True, "deleted": "ACME", "backup": "/b/deleted-ACME.evisay",
+                                              "rows": {}}})
+    assert "cannot be undone" in json.dumps(result)
+    assert (result["posts"][0]["path"], result["posts"][0]["body"]) == ("/api/projects/delete",
+                                                                       {"key": "ACME", "confirm": "ACME"})
+
+
 def test_settings_overview_and_section_order(seeded, svc):
     """Settings opens with the Setup overview (each step, a Fix button) and then the sections in the project's
     order; roles, evidence, code and team agent models are written from there."""

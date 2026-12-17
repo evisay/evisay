@@ -45,6 +45,18 @@ def archive(args):
     return {"project": backend().archive_project(args.key, args.note).to_dict()}
 
 
+@command("project", "delete", help="Delete a project and everything in it (user decision, main session only). A "
+                                   "backup is written to ~/.evisay/backups first (restore it with evisay restore); on a "
+                                   "shared database it is gone for everyone",
+         args=[arg("key"), arg("--confirm", required=True, help="the project key again"),
+               arg("--no-backup", action="store_true", help="skip the backup written before deleting")])
+def delete(args):
+    from evisay import paths
+    from evisay.bundle.delete import delete_project
+
+    return delete_project(backend(), args.key, args.confirm, None if args.no_backup else paths.home() / "backups")
+
+
 @command("project", "unarchive", help="Make an archived project writable again (user decision, main session only)",
          args=[arg("key")])
 def unarchive(args):

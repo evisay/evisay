@@ -784,6 +784,7 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/p/{KEY}/settings/browser-driver", lambda svc, b, p: settings_page.save_browser_driver(svc, b, p)),
     (r"/api/settings/machine", lambda svc, b: settings_page.save_machine(svc, b)),
     (r"/api/projects/create", lambda svc, b: settings_page.create_project(svc, b)),
+    (r"/api/projects/delete", lambda svc, b: settings_page.delete_project(svc, b)),
     (r"/api/projects/active", lambda svc, b: settings_page.make_active(svc, b)),
     (rf"/api/tests/{KEY}/mark", _mark),
     (rf"/api/p/{KEY}/sets", lambda svc, b, p: {"set": svc.create_set(
