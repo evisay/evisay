@@ -483,3 +483,15 @@ def test_ui_tests_doc_download(ui, svc, project):
     assert resp.status == 200 and "attachment" in resp.getheader("Content-Disposition")
     assert f"## {a.key}: Share a note" in payload.decode()
     assert get(port, "/api/export/tests-doc/ACME?keys=ACME-T99", cookie)[0].status == 404
+
+
+def test_export_of_a_cancelled_execution_says_why(svc, project):
+    from evisay.models import Step as _Step
+    svc.update_project_settings("ACME", svc.get_project("ACME").settings_version,
+                                {"environments": {"staging": "https://staging.app.local"}})
+    t = svc.draft_test("ACME", "One", "", [_Step("Share", "Shared")], story_ref="ACME-1")
+    svc.approve_test(t.key, 1)
+    e = svc.start_execution("ACME", [t.key], "staging")["execution"].key
+    svc.cancel_execution(e, "Stand went down")
+    [(_, text)] = export_md.render(svc, "execution", e, now=NOW).items()
+    assert "- Cancelled: " in text and "Stand went down" in text and "- Finished:" not in text

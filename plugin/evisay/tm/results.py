@@ -118,7 +118,8 @@ def _epoch_ms(dt) -> int | None:
 
 
 def collect(svc, execution_key: str, policy: dict | None = None, tool: str = "xray-cloud") -> list[ItemResult]:
-    """One ItemResult per item of the execution, with the final verdict (a rerun supersedes), the tool keys from the
+    """One ItemResult per item of the execution, with the final verdict (the latest attempt, in the item itself or a
+    rerun of the round, as the execution page shows it), the tool keys from the
     links of `tool` and the evidence the policy keeps, copied under `$EVISAY_HOME/tmp/tm/<execution>/`."""
     policy = policy or EVIDENCE_DEFAULT
     execution = svc.get_execution(execution_key)
@@ -130,29 +131,26 @@ def collect(svc, execution_key: str, policy: dict | None = None, tool: str = "xr
     subs = [svc.get_execution(k) for k in execution.sub_keys]
     out = []
     for top in execution.items:
-        item = top
-        for sub in reversed(subs):
-            hit = next((i for i in sub.items if i.test_key == top.test_key and i.verdict != "not_run"), None)
-            if hit:
-                item = hit
-                break
+        candidates = [top] + [i for sub in subs for i in sub.items if i.test_key == top.test_key]
         run = None
-        finished = [r for r in (svc.get_run(rid) for rid in item.run_ids)
-                    if r.status == "finished" and r.voided_at is None]
-        if finished and item.verdict != "not_run":
-            run = max(finished, key=lambda r: (r.finished_at, r.created_at))
+        for r in (svc.get_run(rid) for c in candidates for rid in c.run_ids):
+            if r.status == "finished" and r.voided_at is None and (
+                    run is None or (r.finished_at, r.created_at) > (run.finished_at, run.created_at)):
+                run = r
+        verdict = run.verdict if run else "not_run"
+        item = top
         version = run.test_version if run else item.version
         link = links.get(top.test_key)
         published = max((v["version"] for v in link["versions"]), default=None) if link else None
-        res = ItemResult(top.test_key, version, svc.get_test(top.test_key, version).title, item.verdict,
+        res = ItemResult(top.test_key, version, svc.get_test(top.test_key, version).title, verdict,
                          execution.key, link["tool_key"] if link else None, published,
                          exec_link[0]["tool_key"] if exec_link else None)
         if run:
             res.steps = [{"name": s.action, "status": s.status, "actual": s.actual, "reason": s.reason}
                          for s in run.steps]
             res.started, res.stopped = _epoch_ms(run.created_at), _epoch_ms(run.finished_at)
-            res.evidence = [_materialise(svc, ev, root) for ev in _select(run.evidence, item.verdict, policy)]
-            if item.verdict == "data_issue":
+            res.evidence = [_materialise(svc, ev, root) for ev in _select(run.evidence, verdict, policy)]
+            if verdict == "data_issue":
                 notes = [s.reason or s.actual for s in run.steps if s.status == "data_issue" and (s.reason or s.actual)]
                 res.lines.append(f"data issue: {'; '.join(notes) or run.actual or 'not described'}")
             res.lines += [f"Observation: {o}" for o in run.observations]

@@ -375,3 +375,19 @@ def test_cli_sets_evidence_as_a_list_of_kinds(run_cli, svc, world):
                 evidence__passed="final_screenshot,video", evidence__failed="none")
     assert svc.get_project("ACME").settings["test_management"]["evidence"] == {
         "passed": ["final_screenshot", "video"], "failed": []}
+
+
+def test_collect_publishes_a_run_again_after_a_rerun(svc, world):
+    """Failed in the round, failed in a rerun, then passed by Run again in the round: the latest attempt is
+    published, as the execution page shows it."""
+    key = world["keys"]["fail"]
+    sub = svc.rerun_execution(world["exec"], tests=[key])["execution"].key
+    svc.approve_gate(sub, "execution")
+    r = svc.start_run(key, 1, "staging", method="manual", execution=sub)
+    svc.record_step(r.id, 1, "assertion_failed", "still", "expected toast")
+    svc.finish_run(r.id, "broken", "fail", ["Still broken"])
+    again = svc.start_run(key, 1, "staging", method="manual", execution=world["exec"])
+    svc.record_step(again.id, 1, "passed", "ok")
+    svc.finish_run(again.id, "ok", "pass")
+    item = next(i for i in results.collect(svc, world["exec"]) if i.test_key == key)
+    assert item.verdict == "pass" and not any("Still broken" in line for line in item.lines)

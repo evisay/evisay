@@ -222,6 +222,8 @@ class ExecutionsMixin(ServiceBase):
             row = self._execution_row(conn, key, lock=True)
             if row["status"] == "finished":
                 raise Invalid(f"execution {key} is already finished")
+            if row["status"] != "open":
+                raise Invalid(f"execution {key} is {row['status']}; reopen it first (evisay execution reopen {key})")
             conn.execute("update executions set status = 'finished', finished_at = now() where id = %s", (row["id"],))
             return self._execution_view(conn, self._execution_row(conn, key))
 

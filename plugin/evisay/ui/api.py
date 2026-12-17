@@ -508,7 +508,10 @@ def _finish_manual(svc, r, note, verdict):
     close = (ex.status == "open" and not ex.standalone and bool(ex.items)
              and all(i.verdict == "pass" for i in ex.items))
     if close:
-        svc.finish_execution(ex.key)
+        try:
+            svc.finish_execution(ex.key)
+        except Invalid:  # finished meanwhile (another tab or person): it is finished either way
+            close = svc.get_execution(ex.key).status == "finished"
     return {"run": run.to_dict(), "execution_finished": close}
 
 

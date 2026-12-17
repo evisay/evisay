@@ -741,3 +741,10 @@ def test_cli_cancel_and_reopen(run_cli, tmp_path):
     e = run_cli("execution", "start", key, "--env", "staging")["execution"]["key"]
     assert run_cli("execution", "cancel", e, "--reason", "build broken")["execution"]["status"] == "cancelled"
     assert run_cli("execution", "reopen", e)["execution"]["status"] == "open"
+
+
+def test_finish_refuses_a_cancelled_execution(svc, three):
+    e = started(svc, ["ACME-T1"])
+    svc.cancel_execution(e.key, "wrong build")
+    with pytest.raises(Invalid, match="reopen"):
+        svc.finish_execution(e.key)

@@ -299,7 +299,8 @@ def _execution_doc(svc, key, now) -> tuple[str, str]:
     out = [_front(e.project_key, e.key, None, next(iter(sessions)) if len(sessions) == 1 else None, e.created_by, now),
            f"# Execution {e.key}: {e.title}", "",
            f"- Status: {e.status}", f"- Environment: {e.environment}", f"- Started: {e.created_at}",
-           f"- Finished: {e.finished_at or 'not finished'}"]
+           (f"- Cancelled: {e.finished_at} — {e.cancel_reason}" if e.status == "cancelled"
+            else f"- Finished: {e.finished_at or 'not finished'}")]
     if e.parent_key:
         out.append(f"- Rerun of: {refs.ref('execution', e.parent_key, key=e.parent_key)}")
     if e.plan_keys:
