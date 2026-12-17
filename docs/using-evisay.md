@@ -31,8 +31,9 @@ installs its own x64 Python 3.12 on the first start (see the setup skill's Windo
 - Logins with an authenticator app (2FA codes) run without you, for test accounts: register the account as a
   `login_totp` credential and give Evisay its authenticator key once. The key is shown only while 2FA is set up, so
   set it up (again) with Evisay watching: `evisay secret capture-totp` reads it from the setup page itself (Playwright
-  CLI driver) and stores it without showing it; or store it yourself with `! evisay secret set <alias>.totp`. Evisay
-  then types the current code. Whoever holds the key holds the second factor: use it for test accounts only. SMS,
+  CLI driver) and stores it without showing it; or store it yourself with `! evisay secret set <alias>.totp` (the key
+  or the setup page's `otpauth://` link). Settings does both (Set… or Read from browser… on the login's totp row), and
+  Show code gives the current code for a manual run. Evisay then types the current code. Whoever holds the key holds the second factor: use it for test accounts only. SMS,
   e-mail or push codes and SSO still need you to sign in once, and the login is saved.
 
 ## Apps and machines
@@ -41,7 +42,8 @@ A project tests one web app (`web`) unless you add more: `evisay app add admin -
 `evisay app add client --kind desktop --base-version N` (N from `evisay project show`). Each environment then gives every app its address (`evisay env app-set dev1 admin --url …`, or
 `--build` for a desktop client), and test steps can name the app they act on, so one test can cross from the
 desktop client to the website. Where *you* run an app — this computer, a VM, Docker, a remote screen — is your own
-setting (`evisay machine add`, `evisay machine use`), never stored in the project.
+setting (`evisay machine add`, `evisay machine use`, or Settings → This machine → Machines and "Where <project>'s
+apps run"), never stored in the project.
 
 With the Playwright CLI driver, Evisay reaches each app where you run it: a browser on this computer, a Playwright
 server in a VM (`--kind playwright-server --endpoint ws://…`), a browser or app with a debugging port (`--kind cdp
@@ -226,7 +228,8 @@ one-time link.
   ones; tests keep naming only the login. Set them in Settings, or `evisay secret set shop-admin@dev1.password`.
 - **Settings:** the project's environments (address and exploration flag), tracker and test management, its secrets
   (shown only as set or missing; replace or forget them, never read them), and this machine's own settings (browser
-  driver, your name and email, agent models). Changes go through the same checks as setup.
+  driver, your name and email, agent models, your machines and where each app runs). Changes go through the same
+  checks as setup.
 - **Bugs:** drafts and filed bugs; each run shows its bug as the draft or as a link to the tracker issue.
 - **Areas:** a tree of areas with their tests, pages and knowledge; file tests into several areas at once, rename,
   move, merge or retire an area, set its exploration safety, accept the reviewer's area suggestions. A name is used

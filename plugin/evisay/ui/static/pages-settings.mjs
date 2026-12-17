@@ -140,13 +140,54 @@ export function SettingsPage({ project }) {
     await post(`/api/p/${enc(project)}/settings/secret/forget`, target(s, f, env));
     notify("Forgotten");
   });
+  // An authenticator key: read from the 2FA setup page open in a browser session; the current code, never the key.
+  const capture = (s, env) => guard(async () => {
+    const session = await openDialog(SessionBody, { title: where(s, { field: "totp" }, env), sessions: d.machine.sessions });
+    if (!session) return;
+    await post(`/api/p/${enc(project)}/settings/secret/capture`, { alias: s.alias, ...(env ? { env } : {}), session });
+    notify("Authenticator key saved");
+  });
+  const showCode = (s, env) => guard(async () => {
+    const r = await post(`/api/p/${enc(project)}/settings/secret/code`, { alias: s.alias, ...(env ? { env } : {}) });
+    notify(`Code for ${s.alias}: ${r.code} (valid ${r.valid_for_seconds} s more)`);
+  });
   // Set / Change and Forget for one value; the hidden words name it for screen readers (and for the page tests).
   const cellButtons = (s, f, env) => {
     const named = html`<span class="sr-only"> ${f.field || "token"} ${env ? `on ${env}` : "for all environments"}</span>`;
     return html`<button type="button" class="btn small" disabled=${busy} onClick=${replace(s, f, env)}>${
         f.set ? "Change…" : "Set…"}${named}</button>
-      ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f, env)}>Forget…${named}</button>` : null}`;
+      ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f, env)}>Forget…${named}</button>` : null}
+      ${f.field === "totp" ? html`<button type="button" class="btn small" disabled=${busy} onClick=${capture(s, env)}
+          title="Read the key from the 2FA setup page open in a Playwright CLI session">Read from browser…${named}</button>
+        ${f.set ? html`<button type="button" class="btn small" disabled=${busy} onClick=${showCode(s, env)}>Show code${named}</button>` : null}` : null}`;
   };
+  // Machines: this user's, every project. Where each app of this project runs on this machine's user.
+  const addMachine = guard(async () => {
+    const v = await openDialog(MachineAddBody, { kinds: d.machine.machine_kinds });
+    if (!v) return;
+    await post(`/api/settings/machines/add`, v);
+    notify(`Machine ${v.name} added`);
+  });
+  const removeMachine = (name) => guard(async () => {
+    const ok = await confirmDialog({ title: `Remove ${name}`, okLabel: "Remove", danger: true,
+      message: "Refused while an app of any project runs on it." });
+    if (!ok) return;
+    await post(`/api/settings/machines/remove`, { name });
+    notify(`${name} removed`);
+  });
+  const startMachine = (name) => guard(async () => {
+    notify(`Starting ${name}…`);
+    await post(`/api/settings/machines/start`, { name });
+    notify(`${name} started`);
+  });
+  const stopMachine = (name) => guard(async () => {
+    await post(`/api/settings/machines/stop`, { name });
+    notify(`${name} stopped`);
+  });
+  const useMachine = (env, app, machine) => guard(async () => {
+    await post(`/api/p/${enc(project)}/settings/machines/use`, { env, app, machine });
+    notify(`${app} on ${env} runs on ${machine}`);
+  });
   const setMachine = (name, value) => guard(async () => {
     await post(`/api/settings/machine`, { name, value });
     notify(`${MACHINE_LABELS[name] || name} saved`);
@@ -460,8 +501,83 @@ export function SettingsPage({ project }) {
             <option value="">${teamDefault(k)}</option>
             ${d.machine.choices[k].map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select></td></tr>`)}
       </tbody></table>
+      <h3>Machines</h3>
+      <p class="muted">Where your browsers and drivers run: this computer (local), a Playwright server, a browser over
+        CDP, or a Docker container Evisay starts. Only you see them.</p>
+      <table class="tbl"><thead><tr><th>Machine</th><th>Kind</th><th>Where</th><th></th></tr></thead><tbody>
+        ${d.machine.machines.map((m) => html`<tr key=${m.name}><td>${m.name}</td>
+          <td>${m.kind}${m.drivable ? "" : html` <span class="muted small">not drivable yet (EVI-39)</span>`}</td>
+          <td class="muted">${m.builtin ? "this computer" : [m.endpoint, m.image, m.network, m.port && `port ${m.port}`,
+              m.host && `${m.host}${m.via ? ` via ${m.via}` : ""}`].filter(Boolean).join(" · ") || "—"}</td>
+          <td class="buttons">${m.kind === "docker" ? html`
+            <button type="button" class="btn small" disabled=${busy} onClick=${startMachine(m.name)}>Start<span class="sr-only"> ${m.name}</span></button>
+            <button type="button" class="btn small" disabled=${busy} onClick=${stopMachine(m.name)}>Stop<span class="sr-only"> ${m.name}</span></button>` : null}
+            ${m.builtin ? null : html`<button type="button" class="btn small" disabled=${busy}
+              onClick=${removeMachine(m.name)}>Remove…<span class="sr-only"> ${m.name}</span></button>`}</td></tr>`)}
+      </tbody></table>
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${addMachine}>Add machine…</button></div>
+      <h3>Where ${project}'s apps run</h3>
+      <p class="muted small">For you only; local unless you choose a machine.</p>
+      <table class="tbl"><thead><tr><th>Environment</th>${d.apps.map((a) => html`<th key=${a.name}>${a.name}</th>`)}</tr></thead>
+        <tbody>${d.environments.map((e) => html`<tr key=${e.name}><th>${e.name}</th>${d.apps.map((a) => html`<td key=${a.name}>
+          <label><span class="sr-only">Machine for ${a.name} on ${e.name}</span><select aria-label=${`Machine for ${a.name} on ${e.name}`} disabled=${busy}
+            value=${((d.machine_for || {})[e.name] || {})[a.name] || "local"}
+            onChange=${(ev) => useMachine(e.name, a.name, ev.target.value)()}>
+            ${d.machine.machines.filter((m) => m.drivable).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
+          </select></label></td>`)}</tr>`)}</tbody></table>
     </section>
   </div>`;
+}
+
+const MACHINE_KIND_LABELS = { "playwright-server": "Playwright server", cdp: "Browser over CDP", docker: "Docker container",
+  screen: "Remote screen (not drivable yet)", runner: "Runner (not drivable yet)" };
+const MACHINE_FIELDS = { "playwright-server": ["endpoint"], cdp: ["endpoint"], docker: ["image", "network", "port"],
+  screen: ["host", "via"], runner: ["host", "via"] };
+const MACHINE_FIELD_LABELS = { endpoint: "Endpoint", image: "Image", network: "Network", port: "Port", host: "Host", via: "Via" };
+const MACHINE_FIELD_HINTS = { endpoint: "the ws or http address of the server or browser", image: "default: Evisay's Playwright image",
+  network: "a Docker network to join (optional)", port: "host port of its Playwright server (default 3000)" };
+
+function MachineAddBody({ kinds, close }) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState(kinds[0]);
+  const [values, setValues] = useState({});
+  const fields = MACHINE_FIELDS[kind] || [];
+  const body = { name: name.trim(), kind,
+    ...Object.fromEntries(fields.map((f) => [f, (values[f] || "").trim()]).filter(([, v]) => v)) };
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (body.name) close(body); }}>
+    <h3>Add machine</h3>
+    <label class="field">Name <input aria-label="Machine name" value=${name} placeholder="grid"
+      onInput=${(e) => setName(e.target.value)} /><span class="muted small">Lower-case letters, digits, '-' or '_'.</span></label>
+    <label class="field">Kind <select aria-label="Kind" value=${kind} onChange=${(e) => setKind(e.target.value)}>
+      ${kinds.map((k) => html`<option key=${k} value=${k}>${MACHINE_KIND_LABELS[k] || k}</option>`)}</select></label>
+    ${fields.map((f) => f === "via"
+      ? html`<label class="field" key=${f}>Via <select aria-label="Via" value=${values.via || ""}
+          onChange=${(e) => setValues({ ...values, via: e.target.value })}><option value="">—</option>
+          <option value="rdp">rdp</option><option value="vnc">vnc</option></select></label>`
+      : html`<label class="field" key=${f}>${MACHINE_FIELD_LABELS[f]} <input aria-label=${MACHINE_FIELD_LABELS[f]}
+          value=${values[f] || ""} onInput=${(e) => setValues({ ...values, [f]: e.target.value })} />
+          ${MACHINE_FIELD_HINTS[f] ? html`<span class="muted small">${MACHINE_FIELD_HINTS[f]}</span>` : null}</label>`)}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!body.name}>Save</button>
+    </div>
+  </form>`;
+}
+
+function SessionBody({ title, sessions, close }) {
+  const [session, setSession] = useState((sessions || [])[0] || "");
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (session.trim()) close(session.trim()); }}>
+    <h3>Read the authenticator key: ${title}</h3>
+    <p class="muted small">Open the 2FA setup page (the one with the QR code) in a Playwright CLI session; Evisay reads
+      the key from it and stores it on this machine. The key is never shown.</p>
+    <label class="field">Session <input aria-label="Session" list="browser-sessions" value=${session}
+      placeholder="default" onInput=${(e) => setSession(e.target.value)} />
+      <datalist id="browser-sessions">${(sessions || []).map((n) => html`<option key=${n} value=${n} />`)}</datalist></label>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!session.trim()}>Read the key</button>
+    </div>
+  </form>`;
 }
 
 function MachineTextBody({ label, value: v0, close }) {

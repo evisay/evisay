@@ -2698,3 +2698,46 @@ def test_dialog_text_wraps_inside_the_dialog():
     css = (Path(__file__).parents[1] / "evisay/ui/static/style.css").read_text()
     assert ".copy-command pre{" in css and "pre-wrap" in css.split(".copy-command pre{", 1)[1].split("}", 1)[0]
     assert ".dialog select{" in css and "max-width:100%" in css.split(".dialog select{", 1)[1].split("}", 1)[0]
+
+
+def test_settings_page_machines_add_start_and_where_apps_run(seeded, svc):
+    from evisay import config
+    config.set_machine("box", {"kind": "docker"})
+    config.set_machine("lab", {"kind": "screen", "host": "lab.local", "via": "rdp"})
+    ok = {"ok": True, "machine": {}}
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Add machine…"}, {"wait": 100}, {"type": ["Machine name", "grid"]},
+        {"choose": ["Kind", "playwright-server"]}, {"wait": 50}, {"type": ["Endpoint", "ws://grid:3000"]},
+        {"wait": 50}, {"click": "Save"}, {"wait": 150},
+        {"click": "Start box"}, {"wait": 150},
+        {"choose": ["Machine for web on staging", "box"]}, {"wait": 150}]}],
+        canned={"POST /api/settings/machines/add": ok, "POST /api/settings/machines/start": ok,
+                "POST /api/p/ACME/settings/machines/use": {"ok": True, "use": {}, "machine_for": {}}})
+    (page,) = result["steps"]
+    for want in ("Machines", "local", "box", "docker", "lab", "not drivable yet", "Where ACME's apps run"):
+        assert want in page["text"], want
+    posts = [(p["path"], p["body"]) for p in result["posts"]]
+    assert posts[0] == ("/api/settings/machines/add", {"name": "grid", "kind": "playwright-server",
+                                                      "endpoint": "ws://grid:3000"})
+    assert posts[1] == ("/api/settings/machines/start", {"name": "box"})
+    assert posts[2] == ("/api/p/ACME/settings/machines/use", {"env": "staging", "app": "web", "machine": "box"})
+
+
+def test_settings_page_totp_shows_the_code_and_reads_a_browser_session(seeded, svc):
+    from evisay import secrets
+    svc.add_credential("ACME", "shop-admin", "login_totp")
+    secrets.provider().set("shop-admin.totp", "JBSWY3DPEHPK3PXP")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Show code totp for all environments"}, {"wait": 150},
+        {"click": "Read from browser… totp on staging"}, {"wait": 100}, {"type": ["Session", "default"]},
+        {"wait": 50}, {"click": "Read the key"}, {"wait": 150}]}],
+        canned={"POST /api/p/ACME/settings/secret/code": {"ok": True, "alias": "shop-admin", "code": "492039",
+                                                          "valid_for_seconds": 17},
+                "POST /api/p/ACME/settings/secret/capture": {"ok": True, "alias": "shop-admin@staging",
+                                                             "captured": True, "source": "otpauth"}})
+    (page,) = result["steps"]
+    assert "492039" in page["acted"][1] and "JBSWY3DPEHPK3PXP" not in json.dumps(result)
+    posts = [(p["path"], p["body"]) for p in result["posts"]]
+    assert posts == [("/api/p/ACME/settings/secret/code", {"alias": "shop-admin"}),
+                     ("/api/p/ACME/settings/secret/capture", {"alias": "shop-admin", "env": "staging",
+                                                              "session": "default"})]
