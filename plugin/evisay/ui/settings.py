@@ -497,7 +497,7 @@ def save_tm_sync(svc, b: dict, project: str) -> dict:
     changes = {k: b[k] for k in SYNC_KEYS if k in b}
     if "statuses" in b:
         if not isinstance(b["statuses"], dict):
-            raise Invalid("statuses must map each tool status to ready, needs_work, obsolete or skip")
+            raise Invalid("statuses must map each tool status to ready, needs_work, needs_change, obsolete or skip")
         changes["statuses"] = {str(k).strip(): v for k, v in b["statuses"].items() if str(k).strip() and v}
     for key, value in changes.items():
         path = f"test_management.sync.{key}"

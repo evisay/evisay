@@ -36,7 +36,8 @@ _KEYS = ("tool", "server", "project", "folder_root", "evidence", "statuses", "sy
 # Sync with the tool is configured per project (test_management.sync) and follows that configuration.
 SYNC_DIRECTIONS = ("from_tool", "to_tool", "both")
 SYNC_TRUTH = ("tool", "evisay", "ask")
-SYNC_GROUPS = ("ready", "needs_work", "obsolete", "skip")
+# ready: imported approved; needs_work: imported as a draft; needs_change: imported approved with a needs-change mark
+SYNC_GROUPS = ("ready", "needs_work", "needs_change", "obsolete", "skip")
 SYNC_DEFAULTS = {"enabled": False, "direction": "from_tool", "source_of_truth": "ask", "interval_hours": 4,
                  "scopes": [], "statuses": {}, "folders": {}, "no_status": None}
 

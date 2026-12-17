@@ -141,8 +141,8 @@ If your team already keeps tests in Xray, TestRail or Allure TestOps, bring them
   on its own and syncing in the background come later, and your answers are kept for then.
 - "import the tests from Xray folder /Checkout" or "import all TestRail tests" — Evisay reads the tool and shows a
   plan before anything is created:
-  - **Statuses.** You say what each of the tool's statuses means: ready (the test arrives approved), needs work (a
-    draft), obsolete (kept, never run) or do not import. A tool without statuses for tests asks one question: all
+  - **Statuses.** You say what each of the tool's statuses means: approved, draft, approved but marked
+    needs change (the mark notes the tool's status), obsolete (kept, never run) or skip (not imported). A tool without statuses for tests asks one question: all
     ready, or all drafts.
   - **Folders.** You decide per folder whether it becomes an existing area, a new area, or no area; a decision
     covers its subfolders. The tool's folder is kept on every test either way.

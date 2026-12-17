@@ -613,7 +613,9 @@ const KIND_WORDS = { final_screenshot: "Final screenshot", step_screenshots: "Sc
 const KIND_NEEDS = { final_screenshot: "screenshot", step_screenshots: "screenshot", video: "video", console: "console",
                      network: "network", a11y: "a11y" };
 const RESULT_WORDS = { pass: "Passed", fail: "Failed", blocked: "Blocked", data_issue: "Data issue", not_run: "Not run" };
-const GROUP_WORDS = { ready: "ready", needs_work: "needs work", obsolete: "obsolete", skip: "skip" };
+// what an imported test becomes (the stored names are older: ready is approved, needs_work is a draft)
+const GROUP_WORDS = { ready: "approved", needs_work: "draft", needs_change: "approved, marked needs change",
+  obsolete: "obsolete", skip: "skip (not imported)" };
 const DIRECTION_WORDS = { from_tool: "from the tool", to_tool: "to the tool", both: "both ways" };
 const TRUTH_WORDS = { tool: "the tool", evisay: "Evisay", ask: "ask each time" };
 const waiting = (text) => html`<span class="muted">${text}</span>`;
