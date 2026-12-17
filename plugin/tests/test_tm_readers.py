@@ -279,3 +279,24 @@ def test_allure_scope_listing_and_saved_answers(allure, tmp_path):
                 (tmp_path / call["file"]).write_text(json.dumps(obj))
     assert carried == direct and rounds <= 5
     assert isinstance(readers.reader_for("lucius-mcp"), type(_allure_reader()))
+
+
+class _Answers:
+    def __init__(self, answers):
+        self.answers, self.calls = answers, []
+
+    def call(self, tool, arguments=None):
+        self.calls.append((tool, arguments))
+        value = self.answers[tool]
+        return type("R", (), {"json": lambda _self: value})()
+
+
+def test_testrail_lists_projects_and_statuses():
+    c = _Answers({"query_project": {"projects": [{"id": 1, "name": "Shop", "suite_mode": 1}]},
+                  "get_statuses": [{"id": 1, "name": "passed", "label": "Passed"}, {"id": 5, "name": "failed"}]})
+    assert TestRailReader().list_projects(c) == [{"id": "1", "name": "Shop"}]
+    assert c.calls[0] == ("query_project", {"payload": {"action": "many"}})
+    assert TestRailReader().list_statuses(c) == ["Passed", "failed"]
+    bare = _Answers({"query_project": [{"id": 2, "name": "Admin"}], "get_statuses": {"statuses": [{"label": "Blocked"}]}})
+    assert TestRailReader().list_projects(bare) == [{"id": "2", "name": "Admin"}]
+    assert TestRailReader().list_statuses(bare) == ["Blocked"]
