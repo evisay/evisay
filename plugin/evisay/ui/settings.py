@@ -22,7 +22,8 @@ ENV_NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 TRACKER_FIELDS = ("base_url", "project", "default_repo", "email")
 TRACKER_ACCESS = ("api", "mcp")
 AGENTS = ("tech-analyst", "explorer", "test-reviewer", "test-executor")
-EVIDENCE_DEFAULTS = {"video": "failures", "steps": "light"}  # service.runs reads evidence.video with this default
+# what runs use when evidence.* is not set (service.runs: video; capture: network)
+EVIDENCE_DEFAULTS = {"video": "failures", "steps": "light", "network": "full"}
 EXPLORATION_KEYS = (*SAFETY_DEFAULTS, *SLOW_DEFAULTS, "allowed_origins")
 MACHINE_SETTINGS = ("browser_driver", "user.name", "user.email", "ui.base_url",
                     *(f"agents.{a}.{x}" for a in AGENTS for x in ("model", "effort")))
@@ -153,6 +154,7 @@ def _simple_sections(settings: dict) -> dict:
             "code": {"repos": code.get("repos") or {}, "automation_repo": (settings.get("automation") or {}).get("repo"),
                      "hosts": list(setting_checks.CODE_HOSTS)},
             "agents": {"values": settings.get("agents") or {},
+                       "defaults": {a: agent_models.defaults(a) for a in AGENTS},  # each agent's own model, effort
                        "choices": {"agents": list(AGENTS), "models": list(agent_models.MODELS),
                                    "efforts": list(agent_models.EFFORTS)}},
             "browser_driver": settings.get("browser_driver")}

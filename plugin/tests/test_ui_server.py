@@ -1775,7 +1775,7 @@ def test_settings_simple_sections_write_and_refuse(ui, svc, project):
     assert sp("browser-driver", {"driver": "selenium"})[0] == 400
     d = js(get(port, "/api/p/ACME/settings", cookie)[1])
     assert d["evidence"]["values"] == {"video": "always", "steps": "full"}
-    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light"}
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"}
     assert d["exploration"]["values"]["budget_minutes"] == 30 and d["exploration"]["defaults"]["budget_entries"] == 40
     assert d["code"]["automation_repo"] == "/r/e2e" and d["agents"]["values"]["explorer"]["model"] == "opus"
     assert "opus" in d["agents"]["choices"]["models"] and d["browser_driver"] == "cli"
@@ -1835,7 +1835,7 @@ def test_settings_new_project_renders_defaults(ui, svc):
     cookie = login(srv, port)
     post(port, "/api/projects/create", {"key": "NEW", "name": "New"}, cookie)
     d = js(get(port, "/api/p/NEW/settings", cookie)[1])
-    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light"} and d["roles"] == {}
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"} and d["roles"] == {}
     assert d["code"]["repos"] == {} and d["setup"]["steps"]
     assert d["project"] == {"key": "NEW", "name": "New", "active": False}
     assert d["setup"]["commands"] == {}  # no Playwright MCP or desktop tool to install: nothing to copy
@@ -1858,3 +1858,13 @@ def test_settings_role_and_repo_by_name_even_with_a_dot(ui, svc, project):
     assert svc.get_project("ACME").settings["roles"]["guest"] == {}
     assert sp("roles", {"name": "admin", "description": ""})[0] == 200
     assert svc.get_project("ACME").settings["roles"]["admin"] == {}
+
+
+def test_settings_say_what_default_means(ui, svc, project):
+    """'default' is shown with what applies: each agent's own model and effort, and evidence.network full."""
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert d["agents"]["defaults"]["explorer"] == {"model": "sonnet", "effort": "high"}
+    assert d["agents"]["defaults"]["tech-analyst"] == {"model": "opus", "effort": None}
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"}

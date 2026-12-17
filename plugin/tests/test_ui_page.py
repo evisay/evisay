@@ -2449,7 +2449,8 @@ def test_setup_page_creates_a_project_and_makes_it_active(seeded):
                "POST /api/projects/active": {**ok, "active_project": "ACME"}})
     home, setup = result["steps"]
     assert home["hash"] == "#/setup", (home["text"][:300], result["calls"])
-    for want in ("Setup", "Who is testing", "Your name", "Projects", "ACME", "Make active", "Create project…"):
+    for want in ("Setup", "Who is testing", "Your name", "Projects", "ACME", "Make active", "Create project…",
+                 "No active project yet"):  # the seeded machine has projects but none active
         assert want in setup["text"], want
     bodies = {p_["path"]: p_["body"] for p_ in result["posts"]}
     assert bodies["/api/projects/create"] == {"key": "SHOP", "name": "Shop"}
@@ -2489,3 +2490,15 @@ def test_settings_overview_and_section_order(seeded, svc):
     assert bodies["code"] == {"base_version": v, "name": "web", "path": "/r/web", "remote": "acme/web",
                               "host": "github"}
     assert bodies["agents"] == {"base_version": v, "agent": "explorer", "model": "opus", "effort": None}
+    # "default" names what applies: the agent's own model and effort, the team's when set, evidence's own values
+    for want in ("default (sonnet)", "default (high)", "default (opus)", "default (Claude Code's)", "Network",
+                 "full (default)"):
+        assert want in text, want
+
+
+def test_this_machine_default_names_the_teams_choice(seeded, svc):
+    """Under This machine, an agent's "default" is what the team set, else the agent's own."""
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "agents": {"explorer": {"model": "opus"}}})
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "team's (opus)" in text

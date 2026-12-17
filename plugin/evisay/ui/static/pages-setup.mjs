@@ -81,7 +81,10 @@ export function SetupPage() {
   };
   return html`<div class="detail settings">
     <div class="headline"><h1>Setup</h1></div>
-    <section><${SetupOverview} setup=${d} onFix=${fix} /></section>
+    <section>
+      <p class="muted">${d.active_project ? `Steps of the active project, ${d.active_project}, and of this machine.`
+        : "No active project yet: create one below, or make one active."}</p>
+      <${SetupOverview} setup=${d} onFix=${fix} /></section>
     <section><h2>Who is testing</h2>
       <table class="tbl kv"><tbody>
         <tr><th>Your name</th><td>${d.machine.values["user.name"] || html`<span class="warn">missing</span>`}</td></tr>

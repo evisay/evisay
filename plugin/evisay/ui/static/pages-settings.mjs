@@ -14,6 +14,7 @@ const EXPLORATION = [
   ["exclude_paths", "Paths never opened", "list"], ["slow_page_ms", "A page is slow after (ms)", "int"],
   ["slow_action_ms", "An action is slow after (ms)", "int"],
 ];
+const EVIDENCE_WORDS = { video: "Video", steps: "Steps", network: "Network" };
 const POLICY_WORDS = { look: "look only", submit_safe: "safe submits" };
 const shown = (v) => (Array.isArray(v) ? v.join(", ") || "none" : POLICY_WORDS[v] || String(v));
 const fromText = (kind, text) => {
@@ -192,6 +193,14 @@ export function SettingsPage({ project }) {
     notify("Test management saved");
   });
   const agentKeys = Object.keys(d.machine.values).filter((k) => k.startsWith("agents."));
+  // what applies on this machine without your own choice: the team's, else the agent's own
+  const teamDefault = (key) => {
+    const [, agent, field] = key.split(".");
+    const team = (d.agents.values[agent] || {})[field];
+    if (team) return `team's (${team})`;
+    const own = (d.agents.defaults[agent] || {})[field];
+    return `default (${own || "Claude Code's"})`;
+  };
   const setDriver = (driver) => guard(async () => {
     await post(`/api/p/${enc(project)}/settings/browser-driver`, { ...base, driver: driver || null });
     notify("Browser driver saved");
@@ -402,12 +411,13 @@ export function SettingsPage({ project }) {
     </section>
 
     <section ref=${at("evidence")}><h2>Evidence <${Scope} team /></h2>
-      ${Object.entries(ev.choices).map(([k, choices]) => html`<label class="field" key=${k}>${k === "video" ? "Video" : "Steps"}
+      ${Object.entries(ev.choices).map(([k, choices]) => html`<label class="field" key=${k}>${EVIDENCE_WORDS[k] || k}
         <select value=${ev.values[k] || ""} disabled=${busy} onChange=${(e) => setEvidence(k, e.target.value)()}>
           <option value="">${ev.defaults[k]} (default)</option>
           ${choices.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select></label>`)}
       <p class="muted small">Video: failures keeps a run's video only when it fails. Steps: full keeps the page's HTML after
-        every step, for audits. With the Playwright MCP driver, video needs its --caps devtools option.</p>
+        every step, for audits. Network: full keeps each step's network list. With the Playwright MCP driver, video needs
+        its --caps devtools option.</p>
     </section>
 
     <section ref=${at("code")}><h2>Code <${Scope} team /></h2>
@@ -432,11 +442,11 @@ export function SettingsPage({ project }) {
       <table class="tbl"><tbody>${ag.choices.agents.map((a) => html`<tr key=${a}><th>${a}</th>
         <td><label class="field">${a} model <select value=${(ag.values[a] || {}).model || ""} disabled=${busy}
             onChange=${(e) => setAgent(a, "model", e.target.value)()}>
-          <option value="">default</option>${ag.choices.models.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+          <option value="">default (${ag.defaults[a].model})</option>${ag.choices.models.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
         </select></label></td>
         <td><label class="field">${a} effort <select value=${(ag.values[a] || {}).effort || ""} disabled=${busy}
             onChange=${(e) => setAgent(a, "effort", e.target.value)()}>
-          <option value="">default</option>${ag.choices.efforts.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+          <option value="">default (${ag.defaults[a].effort || "Claude Code's"})</option>${ag.choices.efforts.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
         </select></label></td></tr>`)}</tbody></table>
     </section>
 
@@ -454,7 +464,7 @@ export function SettingsPage({ project }) {
         ${agentKeys.map((k) => html`<tr key=${k}><th>${k.replace("agents.", "").replace(".", " · ")}</th>
           <td><select aria-label=${k} value=${d.machine.values[k] || ""} disabled=${busy}
               onChange=${(e) => setMachine(k, e.target.value)()}>
-            <option value="">default</option>
+            <option value="">${teamDefault(k)}</option>
             ${d.machine.choices[k].map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select></td></tr>`)}
       </tbody></table>
     </section>
