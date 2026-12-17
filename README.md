@@ -6,16 +6,14 @@ Evisay (formerly Assay). Moving from Assay? See [docs/migrating-to-evisay.md](do
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE)
 ![Free](https://img.shields.io/badge/price-free-brightgreen)
 
-**Generating tests with AI is easy. Knowing what to test, and why, is not.**
+**An AI QA partner that shows its work.**
 
-Evisay works on that second part, with you rather than instead of you. It investigates the story, the docs and the
-code, challenges assumptions (yours included), points out what nobody knows yet, asks instead of guessing, and waits
-for your approval before anything counts as known.
+Every rule it learns quotes its source. Every claim about the code comes with a file and a line. Every test run has
+a screenshot for each step. And nothing counts as known until you say so: hooks enforce that, not good intentions,
+so a helper agent cannot approve its own work.
 
-Every investigation, review and exploratory session leaves something behind: product knowledge backed by evidence,
-written down and kept current, so the next task starts from what the team already knows instead of from scratch.
-
-It's free, it runs on your machine, and it's a work in progress that keeps growing.
+Because you can check everything it learned, it can keep learning. Each story, review and exploratory session adds to
+what the team knows, and the next one starts from there instead of from zero.
 
 ## How it works
 
@@ -24,14 +22,13 @@ dialog", "check PR 45") and it does the slow parts of QA with you: reads the sto
 the app, designs and reviews test cases, runs them in a real browser or desktop app, and reviews pull requests
 against the story.
 
-- **It remembers.** Everything it learns about your product is kept as knowledge, each rule quoting the document,
-  story, interview answer or screen it came from, so you can always see why it believes something.
+- **It challenges the story before testing it.** Missing return paths, rules that contradict each other or the
+  knowledge, hidden assumptions, what could go wrong: found while analysing, not after release.
 - **It asks instead of guessing.** When the story, the docs and the app disagree, you get a question, not an
   invented requirement.
-- **It proves.** Every run is pinned to the exact test version it executed, with a screenshot per step and, for
-  failures, the page snapshot, console errors, failed requests and a video.
-- **You decide.** Knowledge, tests, bugs, tracker writes and PR comments all wait for your yes. This is enforced by
-  hooks, not by good intentions: a helper agent cannot approve its own work.
+- **Failures come with everything.** The page snapshot, console errors, failed requests and a video, next to the
+  expected result and the rule it rests on.
+- **You decide.** Knowledge, tests, bugs, tracker writes and PR comments all wait for your yes.
 - **Your data stays yours.** Tests, runs, evidence and knowledge live in a database on your machine (or a
   PostgreSQL you run). No Evisay cloud, no account.
 
