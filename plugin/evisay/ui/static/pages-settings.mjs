@@ -506,7 +506,7 @@ function TmSection({ d, project, base, busy, guard }) {
     const v = await openDialog(ToolBody, { tool: tm.tool || "", tools: c.tools });
     if (!v || v.tool === tm.tool) return;
     await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, tool: v.tool, server: "", project: "" });
-    notify(`Tool: ${v.tool}`);
+    notify(v.tool ? `Tool: ${v.tool}` : "No test-management tool");
   });
   const chooseServer = guard(async () => {
     for (;;) {
@@ -628,10 +628,11 @@ function ToolBody({ tool, tools, close }) {
   const [pick, setPick] = useState(known ? tool : "other");
   const [name, setName] = useState(known ? "" : tool);
   const chosen = pick === "other" ? name.trim() : pick;
-  return html`<form onSubmit=${(e) => { e.preventDefault(); if (chosen) close({ tool: chosen }); }}>
+  const clear = !chosen && pick !== "other" && !!tool;  // set back to no tool
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (chosen || clear) close({ tool: chosen }); }}>
     <h3>Test-management tool</h3>
     <label class="field">Tool <select aria-label="Tool" value=${pick} onChange=${(e) => setPick(e.target.value)}>
-      <option value="">choose…</option>
+      <option value="">${tool ? "No test-management tool" : "choose…"}</option>
       ${tools.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}
       <option value="other">Other…</option></select></label>
     ${pick === "other" ? html`<label class="field">Tool name <input aria-label="Tool name" value=${name}
@@ -640,7 +641,7 @@ function ToolBody({ tool, tools, close }) {
     <p class="muted small">Changing the tool is refused while tests are linked to the current one.</p>
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
-      <button type="submit" class="btn primary" disabled=${!chosen}>Save</button>
+      <button type="submit" class="btn primary" disabled=${!chosen && !clear}>Save</button>
     </div>
   </form>`;
 }

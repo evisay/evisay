@@ -415,6 +415,8 @@ def save_test_management(svc, b: dict, project: str) -> dict:
                 tm[key] = value
             else:
                 tm.pop(key, None)
+    if "tool" in b and not tm.get("tool"):  # no tool: what belongs to it goes too; what to attach stays
+        tm = {k: v for k, v in tm.items() if k == "evidence"}
     if "evidence" in b:
         if not isinstance(b["evidence"], dict):
             raise Invalid("evidence must be a mapping: passed, failed, video")

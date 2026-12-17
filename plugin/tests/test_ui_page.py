@@ -2681,3 +2681,20 @@ def test_execution_page_finishes_cancels_and_reopens(seeded, svc):
     assert [(p["path"], p["body"]) for p in result["posts"]] == [
         (f"/api/executions/{e}/cancel", {"reason": "Wrong build"}), (f"/api/executions/{done}/reopen", {})]
     assert "cancelled" in listing["text"]
+
+
+def test_tm_tool_can_be_set_back_to_none(seeded, svc):
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    v = svc.get_project("ACME").settings_version
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Choose tool…"}, {"wait": 100}, {"choose": ["Tool", ""]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={"POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
+    assert "No test-management tool" in result["steps"][0]["acted"][1]
+    assert result["posts"][0]["body"] == {"base_version": v, "tool": "", "server": "", "project": ""}
+
+
+def test_dialog_text_wraps_inside_the_dialog():
+    css = (Path(__file__).parents[1] / "evisay/ui/static/style.css").read_text()
+    assert ".copy-command pre{" in css and "pre-wrap" in css.split(".copy-command pre{", 1)[1].split("}", 1)[0]
+    assert ".dialog select{" in css and "max-width:100%" in css.split(".dialog select{", 1)[1].split("}", 1)[0]
