@@ -147,10 +147,11 @@ def test_tech_analyst_skill_skips_a_pull_request_key():
 
 # --- the docs ----------------------------------------------------------------------------------------------------------
 
-def test_readme_has_the_github_issues_section_with_its_limits():
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "## GitHub Issues" in text
-    section = text.split("## GitHub Issues", 1)[1]
+def test_integrations_doc_has_the_github_issues_section_with_its_limits():
+    """The setup lives in docs/integrations.md like every other tracker's; the README only names GitHub Issues."""
+    assert "GitHub Issues" in (ROOT / "README.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs" / "integrations.md").read_text(encoding="utf-8")
+    section = text.split("## GitHub Issues setup", 1)[1].split("\n## ", 1)[0]
     for needle in ("owner/repo#12", "evisay secret set github", "GITHUB_PERSONAL_ACCESS_TOKEN", "update_issue_comment",
                    "sub_issue_write", "Projects", "*.ghe.com", "-R owner/repo", "tracker.default_repo"):
         assert needle in section, needle

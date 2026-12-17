@@ -216,7 +216,8 @@ Known limits:
 
 - The sprint and fix version are the issue's milestone. The status is Open (with the issue status name when GitHub returns one) or Closed with its reason. Projects boards and issue fields are not read.
 - GitHub Enterprise Server served under a path prefix is not supported, and `*.ghe.com` hosts are not covered by the API connector or the CI check (only GitHub's remote MCP server reaches ghe.com).
-- Over MCP, the sub-issue tools and the comment-edit tools (`update_issue_comment` and the like) are refused.
+- Over MCP, the sub-issue tools (`sub_issue_write`) and the comment-edit tools (`update_issue_comment` and the like) are refused;
+  with `gh`, write the line with literal arguments and `-R owner/repo`.
 - Evidence files are not uploaded to GitHub: a bug's body names them.
 - When a token without push access files a bug, GitHub drops the labels, assignees, milestone or type it cannot set; Evisay reports what was dropped after the create.
 - The `gh` limits above.
