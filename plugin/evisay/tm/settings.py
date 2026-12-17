@@ -10,11 +10,13 @@ can only use a custom server, and a complete setting for it needs the statuses p
 from __future__ import annotations
 
 import copy
+import re
 
 from evisay import integrations
 from evisay.errors import Invalid
 
 CATEGORY = "test_management"
+_SERVER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 EVIDENCE_CHOICES = {"passed": ("final", "steps", "none"), "failed": ("full", "screenshots", "none"),
                     "video": ("failed", "never")}
 EVIDENCE_DEFAULT = {"passed": "final", "failed": "full", "video": "failed"}  # equals results.EVIDENCE_DEFAULT
@@ -138,7 +140,15 @@ def validate(setting, complete: bool = False) -> dict:
         if tool is None:
             raise Invalid("set test_management.tool before test_management.server")
         ids = _server_ids(tool)
-        if server not in ids:
+        if not integrations.is_catalog_tool(tool):
+            # an Other tool's server needs no mapping: any MCP server name, unless it is saved for another tool
+            if not isinstance(server, str) or not _SERVER_NAME.match(server):
+                raise Invalid(f"test_management.server must be an MCP server name (letters, digits, '.', '_', '-'), "
+                              f"not '{server}'")
+            other = (integrations.custom(CATEGORY).get(server) or {}).get("tool")
+            if other and other != tool:
+                raise Invalid(f"test_management.server '{server}' is saved on this machine for {other}, not {tool}")
+        elif server not in ids:
             raise Invalid(f"test_management.server '{server}' is not a known {tool} server; known or saved custom: "
                           f"{ids}. If the project already uses it, this machine has no mapping for it yet: run "
                           f"/evisay:setup test-management")

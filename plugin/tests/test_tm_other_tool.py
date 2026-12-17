@@ -135,7 +135,24 @@ def test_tool_rename_refused_while_links_exist(run_cli, svc, qa_home):
     assert "qase" in str(res) and "link" in str(res)
 
 
-def test_unknown_custom_server_message_points_to_setup(qa_home):
-    with pytest.raises(Invalid) as err:
-        settings.validate({"tool": "qase", "server": "qase-mcp"})
-    assert "/evisay:setup test-management" in str(err.value)
+def test_other_tool_server_needs_no_mapping(qa_home):
+    """No mapping step: an Other tool's server is any server name; Claude Code's agents read its tools themselves."""
+    out = settings.validate({"tool": "qase", "server": "qase-mcp", "project": "SHOP", "statuses": STATUSES},
+                            complete=True)
+    assert out["server"] == "qase-mcp"
+
+
+def test_other_tool_server_name_is_checked(qa_home):
+    with pytest.raises(Invalid, match="server name"):
+        settings.validate({"tool": "qase", "server": "qase mcp; rm"})
+
+
+def test_other_tool_cannot_take_a_server_saved_for_another_tool(qa_home):
+    integrations.save_custom("test_management", "zephyr", "zephyr-mcp", {"create_test": "create_case"})
+    with pytest.raises(Invalid, match="zephyr"):
+        settings.validate({"tool": "qase", "server": "zephyr-mcp"})
+
+
+def test_catalog_tool_still_needs_a_known_server(qa_home):
+    with pytest.raises(Invalid, match="not a known testrail server"):
+        settings.validate({"tool": "testrail", "server": "made-up"})
