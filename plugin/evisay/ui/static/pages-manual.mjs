@@ -1,6 +1,8 @@
 // #/p/KEY/executions/E/manual: the user runs the execution's tests by hand. Each step is recorded as they click
-// (Passed, Failed… with what happened, Blocked… with why, Skipped), so a reload resumes; "Finish test" records the
-// verdict the steps propose. Only manual runs, as the logged-in user; the UI never starts an agent.
+// (Passed, Failed… with what happened, Blocked… with why, Skipped), so a reload resumes. When every step passed the
+// test passes by itself (or in one click: Pass all steps); otherwise "Finish test" records the verdict chosen. When
+// every test of the execution passed, the execution finishes. A test with a result can be run again in the same
+// execution: its first attempt stays the first pass. Only manual runs, as the logged-in user; never an agent.
 import { useEffect, useState } from "./vendor/htm-preact-standalone.mjs";
 import { get, post } from "./api.mjs";
 import { html, enc, useFetch, useGuard, Loading, notify, textDialog, confirmDialog, verdictClass } from "./components.mjs";
@@ -16,7 +18,7 @@ export function proposedVerdict(steps, recorded) {
   return "blocked";
 }
 
-function TestRunner({ project, execKey, item, onDone }) {
+function TestRunner({ project, execKey, item, hadResult, onDone }) {
   const [version, setVersion] = useState(null);
   const [run, setRun] = useState(null);
   const [recorded, setRecorded] = useState({}); // step number → status
@@ -40,6 +42,16 @@ function TestRunner({ project, execKey, item, onDone }) {
     const next = steps.findIndex((_, i) => !had[i + 1]);
     setCurrent(next === -1 ? steps.length + 1 : next + 1);
   });
+  // After the test ended (finished with a verdict, or all steps passed): the execution may have finished with it.
+  const ended = (r, verdict) => {
+    if (r.execution_finished) {
+      notify(`${execKey} finished: every test passed`);
+      location.hash = `#/p/${enc(project)}/executions/${enc(execKey)}`;
+      return;
+    }
+    notify(`${item.test_key}: ${verdict}`);
+    onDone(item.test_key, verdict);
+  };
   const record = (n, status) => guard(async () => {
     const body = { step: n, status };
     if (status === "assertion_failed") {
@@ -57,7 +69,11 @@ function TestRunner({ project, execKey, item, onDone }) {
     setRecorded(next);
     const after = steps.findIndex((_, i) => !next[i + 1]);
     setCurrent(after === -1 ? steps.length + 1 : after + 1);
+    if (steps.every((_, i) => next[i + 1] === "passed")) {  // every step passed: the test passes by itself
+      ended(await post(`/api/runs/${enc(run.id)}/finish`, { verdict: "pass", note }), "pass");
+    }
   });
+  const passAll = guard(async () => ended(await post(`/api/runs/${enc(run.id)}/pass`, {}), "pass"));
   const finish = guard(async () => {
     const chosen = verdict || proposal;
     if (chosen === "pass" && proposal !== "pass") {
@@ -65,10 +81,9 @@ function TestRunner({ project, execKey, item, onDone }) {
                                        message: "Not every step passed; the server refuses a pass then." });
       if (!ok) return;
     }
-    await post(`/api/runs/${enc(run.id)}/finish`, { verdict: chosen, note });
-    notify(`${item.test_key}: ${chosen}`);
-    onDone(item.test_key, chosen);
+    ended(await post(`/api/runs/${enc(run.id)}/finish`, { verdict: chosen, note }), chosen);
   });
+  const onlyPassed = Object.values(recorded).every((st) => st === "passed");
   return html`<div>
     <h2>${item.test_key} v${item.version}: ${version.title}</h2>
     ${version.preconditions ? html`<p><b>Preconditions:</b> ${version.preconditions}</p>` : null}
@@ -92,8 +107,12 @@ function TestRunner({ project, execKey, item, onDone }) {
             : html`<span class="muted">—</span>`}</td></tr>`;
       })}</tbody>
     </table>
+    ${run && onlyPassed && current <= steps.length ? html`<div class="actions"><button type="button" class="btn"
+        disabled=${busy} onClick=${passAll}>Pass all steps</button></div>` : null}
     ${!run ? html`<div class="actions"><button type="button" class="btn primary" disabled=${busy}
-        onClick=${start}>Start this test</button></div>`
+        onClick=${start}>${hadResult ? "Run again" : "Start this test"}</button>
+      ${hadResult ? html`<span class="muted small">Its first attempt stays the first pass; this one becomes the final
+        result.</span>` : null}</div>`
       : html`<div class="card">
         <p>Proposed verdict: <b>${proposal}</b></p>
         <label class="field">Verdict <select aria-label="Verdict" value=${verdict || proposal}
@@ -106,9 +125,9 @@ function TestRunner({ project, execKey, item, onDone }) {
   </div>`;
 }
 
-export function ManualRunPage({ project, execKey }) {
+export function ManualRunPage({ project, execKey, testKey }) {
   const state = useFetch(`/api/executions/${enc(execKey)}`);
-  const [chosen, setChosen] = useState(null);
+  const [chosen, setChosen] = useState(testKey || null);
   const [finished, setFinished] = useState({}); // verdicts recorded on this page, until the list refreshes
   const [busy, guard] = useGuard();
   const d = state.data;
@@ -147,7 +166,8 @@ export function ManualRunPage({ project, execKey }) {
           <span class=${verdictClass(verdictOf(i))}>${verdictOf(i) === "not_run" ? "not run" : verdictOf(i)}</span>
         </button>`)}</aside>
       <section class="grow">${item && e.status === "open"
-        ? html`<${TestRunner} key=${item.test_key} project=${project} execKey=${e.key} item=${item} onDone=${done} />`
+        ? html`<${TestRunner} key=${item.test_key} project=${project} execKey=${e.key} item=${item}
+            hadResult=${verdictOf(item) !== "not_run"} onDone=${done} />`
         : null}</section>
     </div>
   </div>`;

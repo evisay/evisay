@@ -405,7 +405,7 @@ class Execution(Record):
     project_key: str
     title: str
     environment: str
-    status: str  # open | finished
+    status: str  # open | finished | cancelled
     parent_key: str | None
     plan_keys: list[str]
     items: list[ExecutionItem]
@@ -414,6 +414,7 @@ class Execution(Record):
     created_at: datetime
     finished_at: datetime | None
     standalone: bool = False  # the one-item execution of a plain official run
+    cancel_reason: str | None = None  # why it was cancelled
 
 
 @dataclass(frozen=True)

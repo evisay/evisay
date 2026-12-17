@@ -31,7 +31,9 @@ with it stays.
    /plugin marketplace remove assay
    ```
 
-To go back at any point before step 4, disable `evisay@evisay` and re-enable assay@assay.
+To go back at any point before step 4, disable `evisay@evisay` and re-enable assay@assay. Going back works only
+until Evisay first changes the database: from the version that adds cancelled executions on, Assay 0.15 no
+longer opens it (a teammate still on Assay who shares your database needs to move too).
 
 ## In a terminal
 

@@ -5,7 +5,7 @@ import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { query, post } from "./api.mjs";
 import {
   html, enc, when, plural, useFetch, useProject, useGuard, Loading, copyRunCommand, copyLine, countLine, TmLink,
-  verdictClass, openDialog, copyText, ExportButton, SearchBox, matches,
+  verdictClass, openDialog, copyText, ExportButton, SearchBox, matches, notify, textDialog, confirmDialog,
 } from "./components.mjs";
 import { BugChips } from "./pages-bugs.mjs";
 import { kindOf, RunSummary, DiffersMarker, words } from "./pages-run.mjs";
@@ -85,6 +85,7 @@ export function ExecutionsPage({ project }) {
         onInput=${setTyped} />
       <label class="filter">Status <select aria-label="Status" value=${status} onChange=${(e) => setStatus(e.target.value)}>
         <option value="">any</option><option value="open">open</option><option value="finished">finished</option>
+        <option value="cancelled">cancelled</option>
       </select></label>
     </div>
     <${Loading} state=${state}>
@@ -96,7 +97,7 @@ export function ExecutionsPage({ project }) {
             ${e.parent_key ? html`<div class="muted small">rerun of ${e.parent_key}</div>` : null}</td>
           <td>${e.title}</td>
           <td>${e.environment}</td>
-          <td class=${e.status === "open" ? "warn" : ""}>${e.status}</td>
+          <td class=${e.status === "open" ? "warn" : e.status === "cancelled" ? "muted" : ""}>${e.status}</td>
           <td>${countLine(e.items.map((i) => (e.parent_key ? i.verdict : i.first_verdict)))}</td>
           <td>${e.parent_key ? html`<span class="muted">—</span>` : countLine(e.items.map((i) => i.final_verdict))}</td>
           <td class="muted">${when(e.created_at)}</td>
@@ -310,13 +311,34 @@ export function ExecutionDetailPage({ project, execKey }) {
   const rerunOf = e.parent_key || e.key;
   const toggle = (key) => setOpen(open === key ? null : key);
   const cols = top ? 8 : 7;
+  const closable = e.status === "open" && !e.standalone;
+  const finish = guard(async () => {
+    const left = e.items.filter((i) => i.verdict === "not_run").length;
+    const ok = await confirmDialog({ title: `Finish ${e.key}`, okLabel: "Finish execution",
+      message: left ? `${left} test${left === 1 ? " is" : "s are"} not run yet and stay not run.` : "Every test has a result." });
+    if (!ok) return;
+    await post(`/api/executions/${enc(e.key)}/finish`, {});
+    notify(`${e.key} finished`);
+  });
+  const cancel = guard(async () => {
+    const reason = await textDialog({ title: `Why cancel ${e.key}?`, label: "Tests not run stay not run.",
+                                      okLabel: "Cancel execution", multiline: true });
+    if (!reason) return;
+    await post(`/api/executions/${enc(e.key)}/cancel`, { reason });
+    notify(`${e.key} cancelled`);
+  });
+  const reopen = guard(async () => {
+    await post(`/api/executions/${enc(e.key)}/reopen`, {});
+    notify(`${e.key} is open again`);
+  });
+  const runAgain = (key) => { location.hash = `#/p/${enc(project)}/executions/${enc(e.key)}/manual/${enc(key)}`; };
 
   return html`<div class="detail">
     <div class="muted crumbs"><a href=${`#/p/${enc(project)}/executions`}>Executions</a> ›
       ${e.parent_key ? html`<a href=${`#/p/${enc(project)}/executions/${enc(e.parent_key)}`}>${e.parent_key}</a> › ` : null}${e.key}</div>
     <div class="headline">
       <h1>${e.title} <span class="muted">· ${e.environment}</span></h1>
-      <span class=${"pill" + (e.status === "open" ? " warn" : "")}>${e.status}</span>
+      <span class=${"pill" + (e.status === "open" ? " warn" : e.status === "cancelled" ? " muted" : "")}>${e.status}</span>
     </div>
     ${(d.tm_links || []).length ? html`<div class="muted line">Published to ${d.tm_links.map((l, i) =>
       html`${i ? " · " : ""}<${TmLink} key=${l.tool + l.tool_key} link=${l} />`)}</div>` : null}
@@ -334,8 +356,13 @@ export function ExecutionDetailPage({ project, execKey }) {
       ${e.status === "open" && !e.standalone ? html`<button type="button" class="btn primary"
         onClick=${() => { location.hash = `#/p/${enc(project)}/executions/${enc(e.key)}/manual`; }}>Run manually</button>`
         : null}
+      ${closable ? html`<button type="button" class="btn" disabled=${busy} onClick=${finish}>Finish</button>
+        <button type="button" class="btn" disabled=${busy} onClick=${cancel}>Cancel…</button>` : null}
+      ${e.status !== "open" && !e.standalone ? html`<button type="button" class="btn" disabled=${busy}
+        onClick=${reopen}>Reopen</button>` : null}
       <${ExportButton} kind="execution" id=${e.key} />
     </div>
+    ${e.status === "cancelled" && e.cancel_reason ? html`<p class="warn">Cancelled: ${e.cancel_reason}</p>` : null}
     <div class="muted line">
       ${e.parent_key ? html`Rerun of <a href=${`#/p/${enc(project)}/executions/${enc(e.parent_key)}`}>${e.parent_key}</a> · ` : null}
       ${e.plan_keys.length ? html`From plan ${e.plan_keys.map((k, i) => html`${i ? ", " : ""}<a key=${k}
@@ -375,7 +402,9 @@ export function ExecutionDetailPage({ project, execKey }) {
             const live = runs.filter((r) => !((d.run_summaries || {})[r.id] || {}).voided);
             return live.length ? html`<a class="runlink" href=${`#/runs/${enc(live[live.length - 1].id)}`} target="_blank"
               rel="noopener">Open run ↗</a> ` : null;
-          })()}<button type="button" class="btn small" aria-expanded=${open === item.test_key}
+          })()}${closable && item.verdict !== "not_run" ? html`<button type="button" class="btn small"
+              title="Run it again by hand in this execution; its first attempt stays the first pass"
+              onClick=${() => runAgain(item.test_key)}>Run again</button> ` : null}<button type="button" class="btn small" aria-expanded=${open === item.test_key}
               onClick=${() => toggle(item.test_key)}>${open === item.test_key ? "Hide details" : "Details"}</button></td>
         </tr>
         ${open === item.test_key ? html`<tr class="runrow"><td colspan=${cols}><${RunsOfTest} runs=${runs} summaries=${d.run_summaries || {}} /></td></tr>` : null}`)}

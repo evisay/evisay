@@ -33,3 +33,15 @@ def rerun(args):
 @command("execution", "finish", help="Finish an execution (items not run stay not_run)", args=[arg("key")])
 def finish(args):
     return {"execution": backend().finish_execution(args.key).to_dict()}
+
+
+@command("execution", "cancel", help="Cancel an open execution, saying why (items not run stay not_run)",
+         args=[arg("key"), arg("--reason", required=True)])
+def cancel(args):
+    return {"execution": backend().cancel_execution(args.key, args.reason).to_dict()}
+
+
+@command("execution", "reopen", help="Open a finished or cancelled execution again, to record more runs",
+         args=[arg("key")])
+def reopen(args):
+    return {"execution": backend().reopen_execution(args.key).to_dict()}

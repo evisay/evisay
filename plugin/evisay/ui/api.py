@@ -483,7 +483,36 @@ def _manual_step(svc, b, r):
 def _manual_finish(svc, b, r):
     _manual_only(svc, r)
     note = (_text(b, "note", required=False) or "").strip()
-    return {"run": svc.finish_run(r, note or "Run by hand in the web UI.", _text(b, "verdict")).to_dict()}
+    return _finish_manual(svc, r, note or "Run by hand in the web UI.", _text(b, "verdict"))
+
+
+def _manual_pass(svc, b, r):
+    """Pass all steps: every step without a result is recorded passed and the test passes. Refused once a step has
+    another result (that test's verdict is the user's to choose)."""
+    _manual_only(svc, r)
+    run = svc.get_run(r)
+    done = {s.step: s.status for s in run.steps}
+    other = [n for n in sorted(done) if done[n] != "passed"]
+    if other:
+        raise Invalid(f"step {other[0]} is {done[other[0]]}; choose this test's verdict instead of passing all steps")
+    for n in range(1, len(svc.get_test(run.test_key, run.test_version).steps) + 1):
+        if n not in done:
+            svc.record_step(r, n, "passed")
+    return _finish_manual(svc, r, "Run by hand in the web UI: every step passed.", "pass")
+
+
+def _finish_manual(svc, r, note, verdict):
+    """Finish the manual run; when every test of its execution now passes, the execution finishes too."""
+    run = svc.finish_run(r, note, verdict)
+    ex = svc.get_execution(run.execution_key)
+    close = (ex.status == "open" and not ex.standalone and bool(ex.items)
+             and all(i.verdict == "pass" for i in ex.items))
+    if close:
+        try:
+            svc.finish_execution(ex.key)
+        except Invalid:  # finished meanwhile (another tab or person): it is finished either way
+            close = svc.get_execution(ex.key).status == "finished"
+    return {"run": run.to_dict(), "execution_finished": close}
 
 
 def _mark(svc, b, t):
@@ -717,6 +746,10 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/executions/{KEY}/finish", lambda svc, b, e: {"execution": svc.finish_execution(e).to_dict()}),
     (rf"/api/runs/{ID}/steps", _manual_step),
     (rf"/api/runs/{ID}/finish", _manual_finish),
+    (rf"/api/runs/{ID}/pass", _manual_pass),
+    (rf"/api/executions/{KEY}/cancel",
+     lambda svc, b, e: {"execution": svc.cancel_execution(e, _text(b, "reason", required=False) or "").to_dict()}),
+    (rf"/api/executions/{KEY}/reopen", lambda svc, b, e: {"execution": svc.reopen_execution(e).to_dict()}),
     (rf"/api/p/{KEY}/settings/environment", lambda svc, b, p: settings_page.save_environment(svc, b, p)),
     (rf"/api/p/{KEY}/settings/environment/remove", lambda svc, b, p: settings_page.remove_environment(svc, b, p)),
     (rf"/api/p/{KEY}/settings/tracker", lambda svc, b, p: settings_page.save_tracker(svc, b, p)),

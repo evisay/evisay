@@ -203,8 +203,14 @@ one-time link.
 - **Executions:** each execution's first pass against its final results, with screenshots, video, console and network
   evidence. Trial runs of drafts are grouped into trial rounds, named after the exploration's goal.
 - **Run manually:** on Tests (chosen tests), a set or a plan, "Run manually…" starts an execution you run yourself:
-  each test's steps with Passed / Failed… / Blocked… / Skipped, then "Finish test" with the verdict the steps propose.
-  Starting it is your approval of that execution; only approved versions run. Text only for now (no screenshots).
+  each test's steps with Passed / Failed… / Blocked… / Skipped. When every step passed the test passes by itself
+  ("Pass all steps" does it in one click); otherwise "Finish test" records the verdict you choose. When every test of
+  the execution passed, the execution finishes. "Run again" runs a test again in the same execution: its first attempt
+  stays the first pass, the latest is final. Starting it is your approval of that execution; only approved versions
+  run. Text only for now (no screenshots).
+- **Execution status:** open, finished or cancelled. An open execution's page has Finish and Cancel… (with a reason;
+  tests not run stay not run); a finished or cancelled one has Reopen. In Claude Code: `evisay execution finish`,
+  `evisay execution cancel KEY --reason …`, `evisay execution reopen KEY`.
 - **Export:** an execution's "Export .md" lists each test's steps with expected, status and actual result; "Export .md"
   on the Tests page writes the chosen tests as one file (the current version of each, no history).
 - **Decide:** approve drafts, confirm knowledge, answer questions. On Approvals, tick several items (or "Select all

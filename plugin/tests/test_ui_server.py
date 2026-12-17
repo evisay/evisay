@@ -1488,6 +1488,78 @@ def test_manual_run_writes_refuse_agent_runs_and_approve_a_chat_execution(ui, sv
     assert post(port, "/api/p/ACME/executions", {"keys": [t.key], "environment": "nowhere"}, cookie)[0].status == 404
 
 
+
+def _two_step(svc, title):
+    t = svc.draft_test("ACME", title, "", [Step("Share", "Shared"), Step("Unshare", "Unshared")], story_ref="ACME-1")
+    return svc.approve_test(t.key, 1)
+
+
+def test_manual_pass_all_steps_and_the_execution_finishes_when_every_test_passed(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    a, b = _two_step(svc, "Share"), _two_step(svc, "Unshare")
+    e = js(post(port, "/api/p/ACME/executions", {"keys": [a.key, b.key], "environment": "staging"}, cookie)[1])
+    e = e["execution"]["key"]
+    ra = js(post(port, f"/api/executions/{e}/manual-runs", {"test": a.key}, cookie)[1])["run"]["id"]
+    assert post(port, f"/api/runs/{ra}/steps", {"step": 1, "status": "passed"}, cookie)[0].status == 200
+    resp, payload = post(port, f"/api/runs/{ra}/pass", {}, cookie)  # the rest pass in one click
+    assert resp.status == 200, payload
+    out = js(payload)
+    assert out["run"]["verdict"] == "pass" and out["execution_finished"] is False
+    assert [s.status for s in svc.get_run(ra).steps] == ["passed", "passed"]
+    rb = js(post(port, f"/api/executions/{e}/manual-runs", {"test": b.key}, cookie)[1])["run"]["id"]
+    post(port, f"/api/runs/{rb}/steps", {"step": 1, "status": "blocked", "reason": "No stand"}, cookie)
+    resp, payload = post(port, f"/api/runs/{rb}/pass", {}, cookie)
+    assert resp.status == 400 and "step 1" in js(payload)["error"]["message"]
+    post(port, f"/api/runs/{rb}/steps", {"step": 1, "status": "passed"}, cookie)
+    post(port, f"/api/runs/{rb}/steps", {"step": 2, "status": "passed"}, cookie)
+    resp, payload = post(port, f"/api/runs/{rb}/finish", {"verdict": "pass"}, cookie)
+    assert resp.status == 200 and js(payload)["execution_finished"] is True
+    assert svc.get_execution(e).status == "finished"
+
+
+def test_manual_finish_leaves_the_execution_open_after_a_fail(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    t = mk(svc, "Share")
+    e = js(post(port, "/api/p/ACME/executions", {"keys": [t.key], "environment": "staging"}, cookie)[1])
+    e = e["execution"]["key"]
+    rid = js(post(port, f"/api/executions/{e}/manual-runs", {"test": t.key}, cookie)[1])["run"]["id"]
+    post(port, f"/api/runs/{rid}/steps", {"step": 1, "status": "assertion_failed", "actual": "No", "reason": "No"},
+         cookie)
+    out = js(post(port, f"/api/runs/{rid}/finish", {"verdict": "fail"}, cookie)[1])
+    assert out["execution_finished"] is False and svc.get_execution(e).status == "open"
+
+
+def test_pass_all_refuses_an_agents_run(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    t = mk(svc, "Share")
+    e = svc.start_execution("ACME", [t.key], "staging")["execution"].key
+    svc.approve_gate(e, "execution")
+    agent = svc.start_run(t.key, 1, "staging", execution=e)
+    resp, payload = post(port, f"/api/runs/{agent.id}/pass", {}, cookie)
+    assert resp.status == 400 and "manual" in js(payload)["error"]["message"]
+
+
+def test_execution_cancel_and_reopen_from_the_ui(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    t = mk(svc, "Share")
+    e = svc.start_execution("ACME", [t.key], "staging")["execution"].key
+    assert post(port, f"/api/executions/{e}/cancel", {"reason": ""}, cookie)[0].status == 400
+    resp, payload = post(port, f"/api/executions/{e}/cancel", {"reason": "Stand down"}, cookie)
+    assert resp.status == 200, payload
+    assert js(payload)["execution"]["status"] == "cancelled"
+    assert js(payload)["execution"]["cancel_reason"] == "Stand down"
+    resp, payload = post(port, f"/api/executions/{e}/reopen", {}, cookie)
+    assert resp.status == 200 and js(payload)["execution"]["status"] == "open"
+
+
 # ---- settings ----
 
 def _settings_post(port, cookie, path, body):

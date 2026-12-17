@@ -60,6 +60,9 @@ const ROUTES = [
    (p, r) => html`<${Shell} project=${p} tab="executions"><${TrialRoundPage} key=${r} project=${p} roundId=${r} /><//>`],
   [new RegExp(`^/p/${KEY}/executions/${KEY}/manual$`),
    (p, e) => html`<${Shell} project=${p} tab="executions"><${ManualRunPage} key=${e} project=${p} execKey=${e} /><//>`],
+  [new RegExp(`^/p/${KEY}/executions/${KEY}/manual/${KEY}$`),
+   (p, e, t) => html`<${Shell} project=${p} tab="executions"><${ManualRunPage} key=${e + "/" + t} project=${p}
+     execKey=${e} testKey=${t} /><//>`],
   [new RegExp(`^/p/${KEY}/executions/${KEY}$`),
    (p, e) => html`<${Shell} project=${p} tab="executions"><${ExecutionDetailPage} key=${e} project=${p} execKey=${e} /><//>`],
   [new RegExp(`^/p/${KEY}/settings$`),
