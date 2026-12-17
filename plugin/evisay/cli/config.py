@@ -24,6 +24,9 @@ def secret_set(args):
     value = sys.stdin.readline().rstrip("\n")
     if not value:
         raise Invalid("no secret value on stdin")
+    if args.alias.endswith(".totp"):  # an authenticator key: the key or its otpauth:// link, stored normalised
+        from evisay import totp_capture
+        value = totp_capture.key_from_input(value)
     secrets.provider().set(args.alias, value)
     out = {"alias": args.alias}
     from evisay import mcp_secrets

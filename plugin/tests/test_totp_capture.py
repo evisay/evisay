@@ -113,3 +113,26 @@ def test_page_saved_as_json_string(page, capsys):
     code, out = _run(capsys, "secret", "capture-totp", "editor", "--session", "s1")
     assert code == 0 and out["source"] == "otpauth"
     assert secrets.provider().get("editor.totp") == KEY
+
+
+@pytest.mark.parametrize("typed", [
+    KEY, "jbsw y3dp ehpk 3pxp", "JBSW-Y3DP-EHPK-3PXP", f"otpauth://totp/Acme:qa%40acme.test?secret={KEY}&issuer=Acme",
+    f"  otpauth://totp/x?issuer=Acme&secret={KEY.lower()}&period=30\n"])
+def test_key_from_input_reads_a_key_or_an_otpauth_link(typed):
+    from evisay import totp_capture
+    assert totp_capture.key_from_input(typed) == KEY
+
+
+@pytest.mark.parametrize("typed", ["", "hello world", "123456", "otpauth://totp/x?issuer=Acme", "JBSWY3DP!!"])
+def test_key_from_input_refuses_what_is_not_a_key(typed):
+    from evisay import totp_capture
+    from evisay.errors import Invalid
+    with pytest.raises(Invalid, match="authenticator key"):
+        totp_capture.key_from_input(typed)
+
+
+def test_secret_set_stores_a_totp_key_normalised(run_cli, monkeypatch):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"otpauth://totp/x?secret={KEY}\n"))
+    run_cli("secret", "set", "shop-admin.totp")
+    assert secrets.provider().get("shop-admin.totp") == KEY
