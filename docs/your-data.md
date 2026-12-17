@@ -1,6 +1,7 @@
 # Your data
 
-Where Evisay keeps everything, how to use a shared database, and how to back up, restore and merge.
+Where Evisay keeps everything, how to use a shared database, how to back up, restore and merge, and how to give
+a project to a teammate.
 
 ## Where it lives
 
@@ -47,6 +48,31 @@ commands (the `use` switch is yours to run, not a helper agent's):
   `evisay db use remote --url …`, `evisay restore x.evisay`. `db use`, `backup` and `restore` are for you to run, not a
   helper agent. That path loads one person's whole database into an empty shared one; when two or more people each
   have their own, use the cut-over below.
+
+## Give a project to a teammate
+
+This hands over a copy: from then on each of you works in your own database. To work on the same data together,
+use a shared database instead (above, and the cut-over below).
+
+On your machine:
+
+1. `evisay evidence sync`, so every screenshot and video is in the database and goes into the bundle.
+2. `evisay backup --project KEY --out KEY.evisay`. If it is refused because a secret value appears in the data, add
+   `--redact-secrets`.
+3. Send them the file. It holds the project's tests, knowledge, runs, evidence and the names and emails of the people
+   who worked on it, but no secrets and none of your machine's settings. Treat it like any other work data.
+
+On their machine, with a fresh install:
+
+1. Install the plugin. In the install questions, **leave Project key empty** and answer the rest (tracker, browser
+   driver). A Project key there creates an empty project with that key, and the restore is then refused because the
+   project exists; if that already happened, restore with `--replace-project KEY --confirm KEY` in step 3.
+2. Start a new Claude Code session, so the local database is set up, and check it with `evisay setup check`.
+3. `evisay restore KEY.evisay --dry-run` to check the file, then `evisay restore KEY.evisay`.
+4. `evisay project use KEY` to make it the active project.
+5. Add what never travels in the file. Run `/evisay:setup`, or open Settings, and set each item it shows as missing:
+   the tracker token (`evisay secret set <alias>`), the test logins (each one's values, `evisay secret set
+   <login>.<field>`), the test-management server on this machine, and their own name.
 
 ## What an import from your test-management tool stores
 
