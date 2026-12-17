@@ -171,8 +171,9 @@ def test_item_verdict_is_latest_finished_run(svc, three):
     got = svc.get_execution(e.key)
     assert [(i.test_key, i.verdict) for i in got.items] == [("ACME-T1", "pass"), ("ACME-T2", "not_run")]
     assert got.items[0].run_ids == [str(r1.id), str(r2.id)]
+    # run again in the same execution: the first attempt stays the first pass, the latest is final
     assert (got.items[0].first_verdict, got.items[0].final_verdict, got.items[0].version_changed) == (
-        "pass", "pass", None)
+        "fail", "pass", None)
 
 
 def test_running_run_does_not_override_finished_verdict(svc, three):
@@ -665,3 +666,78 @@ def test_rerun_default_includes_data_issue_items(svc, three):
     svc.finish_run(run.id, "x", "data_issue")
     e2 = svc.rerun_execution(e1.key)["execution"]
     assert [i.test_key for i in e2.items] == ["ACME-T1"]
+
+
+def test_first_pass_skips_a_voided_first_attempt(svc, three):
+    e = started(svc, ["ACME-T1"])
+    r1 = record(svc, e.key, "ACME-T1", "fail")
+    svc.void_run(r1.id, "wrong data")
+    record(svc, e.key, "ACME-T1", "blocked")
+    record(svc, e.key, "ACME-T1", "pass")
+    item = svc.get_execution(e.key).items[0]
+    assert (item.verdict, item.first_verdict, item.final_verdict) == ("pass", "blocked", "pass")
+
+
+def test_final_is_the_latest_attempt_across_the_round(svc, three):
+    """A rerun execution, then the test run again in the first execution: the latest attempt is final."""
+    e1 = started(svc, ["ACME-T1"])
+    record(svc, e1.key, "ACME-T1", "fail")
+    e2 = svc.rerun_execution(e1.key)["execution"]
+    svc.approve_gate(e2.key, "execution")
+    record(svc, e2.key, "ACME-T1", "fail")
+    record(svc, e1.key, "ACME-T1", "pass")
+    item = svc.get_execution(e1.key).items[0]
+    assert (item.first_verdict, item.final_verdict) == ("fail", "pass")
+
+
+def test_cancel_needs_a_reason_and_an_open_execution(svc, three):
+    e = started(svc, ["ACME-T1", "ACME-T2"])
+    record(svc, e.key, "ACME-T1", "pass")
+    with pytest.raises(Invalid, match="reason"):
+        svc.cancel_execution(e.key, "  ")
+    got = svc.cancel_execution(e.key, "stand went down")
+    assert (got.status, got.cancel_reason) == ("cancelled", "stand went down")
+    assert got.finished_at is not None and got.items[1].verdict == "not_run"
+    with pytest.raises(Invalid, match="cancelled"):
+        svc.cancel_execution(e.key, "again")
+    with pytest.raises(Invalid, match="cancelled"):
+        svc.start_run("ACME-T2", 1, "staging", execution=e.key)
+    assert [x.key for x in svc.list_executions("ACME", status="cancelled")] == [e.key]
+
+
+def test_reopen_a_finished_or_cancelled_execution(svc, three):
+    e = started(svc, ["ACME-T1"])
+    svc.finish_execution(e.key)
+    got = svc.reopen_execution(e.key)
+    assert (got.status, got.finished_at, got.cancel_reason) == ("open", None, None)
+    with pytest.raises(Invalid, match="open"):
+        svc.reopen_execution(e.key)
+    svc.cancel_execution(e.key, "wrong build")
+    assert svc.reopen_execution(e.key).cancel_reason is None
+    record(svc, e.key, "ACME-T1", "pass")
+
+
+def test_standalone_execution_is_neither_cancelled_nor_reopened(svc, three):
+    plain = svc.start_run("ACME-T1", 1, "staging")
+    with pytest.raises(Invalid, match="single run"):
+        svc.cancel_execution(plain.execution_key, "no")
+    pass_steps(svc, plain.id)
+    svc.finish_run(plain.id, "ok", "pass")
+    with pytest.raises(Invalid, match="single run"):
+        svc.reopen_execution(plain.execution_key)
+
+
+def test_cli_cancel_and_reopen(run_cli, tmp_path):
+    import json
+
+    run_cli("project", "create", "ACME", "--name", "Acme")
+    run_cli("project", "use", "ACME")
+    run_cli("project", "set", "ACME", "environments.staging", "https://staging.app.local", "--base-version", 1)
+    f = tmp_path / "one.json"
+    f.write_text(json.dumps({"title": "One", "steps": [{"action": "Share", "expected": "Shared"}],
+                             "story_ref": "ACME-1"}))
+    key = run_cli("test", "draft", "--file", f)["test"]["key"]
+    run_cli("test", "approve", key, "--version", 1)
+    e = run_cli("execution", "start", key, "--env", "staging")["execution"]["key"]
+    assert run_cli("execution", "cancel", e, "--reason", "build broken")["execution"]["status"] == "cancelled"
+    assert run_cli("execution", "reopen", e)["execution"]["status"] == "open"

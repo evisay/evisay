@@ -21,18 +21,22 @@ def _verdict_of(item: str) -> str:
 
 
 ITEM_VERDICT = _verdict_of("i")
-# A top-level item's final verdict: its verdict in the latest sub-execution that has a finished run of the test,
-# otherwise its own. A rerun created but not yet run leaves it unchanged.
+# A top-level item's first verdict: its earliest finished run (running it again in the same execution leaves it).
+FIRST_VERDICT = """coalesce((select r.verdict from runs r where r.execution_item_id = i.id and r.status = 'finished'
+                             and r.voided_at is null order by r.finished_at, r.created_at limit 1), 'not_run')"""
+# A top-level item's final verdict: the latest finished run of the test in the item itself or in the round's
+# sub-executions. A rerun created but not yet run leaves it unchanged.
 FINAL_VERDICT = f"""coalesce((select r.verdict from execution_items si
                               join executions se on se.id = si.execution_id
                               join runs r on r.execution_item_id = si.id and r.status = 'finished' and r.voided_at is null
-                              where se.parent_execution_id = i.execution_id and si.test_id = i.test_id
-                              order by se.created_at desc, se.seq desc, r.finished_at desc, r.created_at desc
-                              limit 1), {ITEM_VERDICT})"""
+                              where si.test_id = i.test_id
+                                and (si.id = i.id or se.parent_execution_id = i.execution_id)
+                              order by r.finished_at desc, r.created_at desc
+                              limit 1), 'not_run')"""
 RERUN_DEFAULT = ("fail", "blocked", "data_issue")  # a data issue reruns: the data may have been fixed
 ITEM_RUN_IDS = """coalesce((select array_agg(r.id::text order by r.created_at, r.id) from runs r
                              where r.execution_item_id = i.id), '{}')"""
-EXEC_STATUSES = ("open", "finished")
+EXEC_STATUSES = ("open", "finished", "cancelled")
 KEY_RE = re.compile(r"^(?P<project>.+)-(?P<kind>[TSP])\d+$")
 
 
@@ -45,6 +49,7 @@ class ExecutionsMixin(ServiceBase):
         top = row["parent_execution_id"] is None
         rows = conn.execute(f"""select i.position, t.key as test_key, v.version, pl.key as from_plan,
                                        {ITEM_VERDICT} as verdict, {ITEM_RUN_IDS} as run_ids,
+                                       {FIRST_VERDICT if top else "null::text"} as first_verdict,
                                        {FINAL_VERDICT if top else "null::text"} as final_verdict,
                                        i.needs_change,
                                        (select pv.version from execution_items pi
@@ -57,7 +62,7 @@ class ExecutionsMixin(ServiceBase):
                             (row["parent_execution_id"], row["id"])).fetchall()
         items = [ExecutionItem(r["test_key"], r["version"], r["position"], r["from_plan"], r["verdict"],
                                list(r["run_ids"]),
-                               first_verdict=r["verdict"] if top else None,
+                               first_verdict=r["first_verdict"],
                                final_verdict=r["final_verdict"],
                                version_changed=({"from": r["parent_version"], "to": r["version"]}
                                                 if r["parent_version"] not in (None, r["version"]) else None),
@@ -70,7 +75,7 @@ class ExecutionsMixin(ServiceBase):
             "select key from executions where parent_execution_id = %s order by created_at, seq", (row["id"],))]
         return Execution(row["key"], row["project_key"], row["title"], row["environment"], row["status"],
                          row["parent_key"], plans, items, subs, row["author"], row["created_at"], row["finished_at"],
-                         row["standalone"])
+                         row["standalone"], row["cancel_reason"])
 
     def _execution_row(self, conn, key: str, lock: bool = False):
         e = self._resolve_key(conn, "execution", key, missing=f"execution {key} does not exist")
@@ -219,6 +224,36 @@ class ExecutionsMixin(ServiceBase):
                 raise Invalid(f"execution {key} is already finished")
             conn.execute("update executions set status = 'finished', finished_at = now() where id = %s", (row["id"],))
             return self._execution_view(conn, self._execution_row(conn, key))
+
+    def cancel_execution(self, key: str, reason: str) -> Execution:
+        """Close an open execution without finishing it; tests not run stay not run."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise Invalid("say why the execution is cancelled (a reason)")
+        with self.db.connect() as conn:
+            row = self._execution_row(conn, key, lock=True)
+            self._not_single_run(row)
+            if row["status"] != "open":
+                raise Invalid(f"execution {row['key']} is {row['status']}; only an open one can be cancelled")
+            conn.execute("""update executions set status = 'cancelled', finished_at = now(), cancel_reason = %s
+                            where id = %s""", (reason, row["id"]))
+            return self._execution_view(conn, self._execution_row(conn, key))
+
+    def reopen_execution(self, key: str) -> Execution:
+        """Open a finished or cancelled execution again, to record more runs in it."""
+        with self.db.connect() as conn:
+            row = self._execution_row(conn, key, lock=True)
+            self._not_single_run(row)
+            if row["status"] == "open":
+                raise Invalid(f"execution {row['key']} is already open")
+            conn.execute("""update executions set status = 'open', finished_at = null, cancel_reason = null
+                            where id = %s""", (row["id"],))
+            return self._execution_view(conn, self._execution_row(conn, key))
+
+    @staticmethod
+    def _not_single_run(row) -> None:
+        if row["standalone"]:
+            raise Invalid(f"{row['key']} belongs to a single run; it closes with its run")
 
     def rerun_execution(self, key: str, tests: list[str] | None = None, not_run: bool = False,
                         environment: str | None = None, title: str | None = None) -> dict:

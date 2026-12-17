@@ -6,7 +6,7 @@ import re
 from evisay.errors import Invalid
 from evisay.models import TestPlan, TestSet
 from evisay.service.base import ServiceBase
-from evisay.service.executions import FINAL_VERDICT, ITEM_VERDICT
+from evisay.service.executions import FINAL_VERDICT, FIRST_VERDICT
 
 SET_SELECT = """select s.*, p.key as project_key, a.key as area_key, u.name as author
                 from test_sets s join projects p on p.id = s.project_id join users u on u.id = s.created_by
@@ -334,7 +334,7 @@ class SetsPlansMixin(ServiceBase):
                                      order by e.created_at desc, e.seq desc""", (plan["id"],)).fetchall()
             return [{"execution": r["key"], "created_at": r["created_at"],
                      "items": [dict(i) for i in conn.execute(
-                         f"""select t.key as test_key, {ITEM_VERDICT} as first_verdict, {FINAL_VERDICT} as final_verdict
+                         f"""select t.key as test_key, {FIRST_VERDICT} as first_verdict, {FINAL_VERDICT} as final_verdict
                              from execution_items i join tests t on t.id = i.test_id
                              where i.execution_id = %s and i.from_plan_id = %s order by i.position""",
                          (r["id"], plan["id"]))]}

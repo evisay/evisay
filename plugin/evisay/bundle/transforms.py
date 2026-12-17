@@ -33,6 +33,8 @@ NO_TRANSFORM_NEEDED: dict[int, str] = {
         "no existing row changes",
     41: "new empty tables (anomalies, anomaly_evidence), a wider key_aliases kind check and the archive guard's "
         "lookup; no existing row changes",
+    43: "a wider executions status check (cancelled) and a new nullable executions.cancel_reason; no existing row "
+        "changes",
 }
 
 
