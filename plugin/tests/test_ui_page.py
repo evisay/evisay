@@ -2610,3 +2610,74 @@ def test_other_tool_server_can_be_typed(seeded, svc):
                                                                      "configured": ["qase-mcp"]},
                 "POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
     assert result["posts"][0]["body"]["server"] == "qase-team"
+
+
+def _manual_exec(svc, steps=2):
+    t = svc.draft_test("ACME", "Share a note", "", [Step(f"Do {i}", f"Done {i}") for i in range(1, steps + 1)])
+    svc.approve_test(t.key, 1)
+    e = svc.start_execution("ACME", [t.key], "staging", title="By hand")["execution"].key
+    svc.approve_gate(e, "execution")
+    run = {"id": "00000000-0000-0000-0000-000000000001", "test_key": t.key, "test_version": 1, "method": "manual",
+           "status": "running", "steps": []}
+    return t.key, e, run
+
+
+def test_manual_test_passes_by_itself_when_every_step_passed(seeded, svc):
+    key, e, run = _manual_exec(svc)
+    result = _render(seeded, [{"hash": f"#/p/ACME/executions/{e}/manual", "actions": [
+        {"click": "Start this test"}, {"wait": 100}, {"click": "Passed"}, {"wait": 100},
+        {"click": "Passed"}, {"wait": 200}]}],
+        canned={f"POST /api/executions/{e}/manual-runs": {"ok": True, "run": run},
+                f"POST /api/runs/{run['id']}/steps": {"ok": True, "step": {}},
+                f"POST /api/runs/{run['id']}/finish": {"ok": True, "run": {**run, "verdict": "pass"},
+                                                      "execution_finished": True}})
+    assert [p["path"] for p in result["posts"]][-1] == f"/api/runs/{run['id']}/finish"
+    assert result["posts"][-1]["body"] == {"verdict": "pass", "note": ""}
+    page = result["steps"][0]
+    assert f"{e} finished: every test passed" in page["after"]
+    assert page["hash"] == f"#/p/ACME/executions/{e}"
+
+
+def test_manual_pass_all_steps_in_one_click(seeded, svc):
+    key, e, run = _manual_exec(svc, steps=3)
+    result = _render(seeded, [{"hash": f"#/p/ACME/executions/{e}/manual", "actions": [
+        {"click": "Start this test"}, {"wait": 100}, {"click": "Pass all steps"}, {"wait": 150}]}],
+        canned={f"POST /api/executions/{e}/manual-runs": {"ok": True, "run": run},
+                f"POST /api/runs/{run['id']}/pass": {"ok": True, "run": {**run, "verdict": "pass"},
+                                                    "execution_finished": False}})
+    assert [(p["path"], p["body"]) for p in result["posts"]][-1] == (f"/api/runs/{run['id']}/pass", {})
+    assert f"{key}: pass" in result["steps"][0]["after"]
+
+
+def test_run_again_in_the_same_execution(seeded, svc):
+    key, e, _ = _manual_exec(svc, steps=1)
+    r = svc.start_run(key, 1, "staging", execution=e)
+    pass_steps(svc, r.id)
+    svc.finish_run(r.id, "ok", "pass")
+    result = _render(seeded, [
+        {"hash": f"#/p/ACME/executions/{e}", "actions": [{"click": "Run again"}, {"wait": 100}]},
+        {"hash": f"#/p/ACME/executions/{e}/manual/{key}"}])
+    detail, manual = result["steps"]
+    assert detail["hash"] == f"#/p/ACME/executions/{e}/manual/{key}"
+    assert "Run again" in manual["buttons"] and "Start this test" not in manual["buttons"]
+    assert "first pass" in manual["text"]
+
+
+def test_execution_page_finishes_cancels_and_reopens(seeded, svc):
+    _, e, _ = _manual_exec(svc, steps=1)
+    _, done, _ = _manual_exec(svc, steps=1)
+    svc.cancel_execution(done, "Stand went down")
+    result = _render(seeded, [
+        {"hash": f"#/p/ACME/executions/{e}", "actions": [
+            {"click": "Cancel…"}, {"wait": 100}, {"type": [f"Why cancel {e}?", "Wrong build"]}, {"wait": 50},
+            {"click": "Cancel execution"}, {"wait": 150}]},
+        {"hash": f"#/p/ACME/executions/{done}", "actions": [{"click": "Reopen"}, {"wait": 150}]},
+        {"hash": "#/p/ACME/executions"}],
+        canned={f"POST /api/executions/{e}/cancel": {"ok": True, "execution": {}},
+                f"POST /api/executions/{done}/reopen": {"ok": True, "execution": {}}})
+    open_page, cancelled_page, listing = result["steps"]
+    assert "Finish" in open_page["buttons"] and "Reopen" not in open_page["buttons"]
+    assert "Cancelled: Stand went down" in cancelled_page["text"] and "Run manually" not in cancelled_page["buttons"]
+    assert [(p["path"], p["body"]) for p in result["posts"]] == [
+        (f"/api/executions/{e}/cancel", {"reason": "Wrong build"}), (f"/api/executions/{done}/reopen", {})]
+    assert "cancelled" in listing["text"]
