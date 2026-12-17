@@ -14,6 +14,7 @@ const EXPLORATION = [
   ["exclude_paths", "Paths never opened", "list"], ["slow_page_ms", "A page is slow after (ms)", "int"],
   ["slow_action_ms", "An action is slow after (ms)", "int"],
 ];
+const VIDEO_DRIVERS = ["cli", "cdp", "peekaboo"];  // record video as they are; mcp needs --caps devtools
 const EVIDENCE_WORDS = { video: "Video", steps: "Steps", network: "Network" };
 const POLICY_WORDS = { look: "look only", submit_safe: "safe submits" };
 const shown = (v) => (Array.isArray(v) ? v.join(", ") || "none" : POLICY_WORDS[v] || String(v));
@@ -239,6 +240,13 @@ export function SettingsPage({ project }) {
     notify("Exploration limits saved");
   });
   const ev = d.evidence;
+  // video per driver (test-executor driver guides): FlaUI never; Playwright MCP only with --caps devtools
+  const drivers = new Set(d.apps.map((a) => a.driver || a.effective_driver).filter(Boolean));
+  if (d.browser_driver) drivers.add(d.browser_driver);
+  const records = [...drivers].filter((x) => VIDEO_DRIVERS.includes(x));
+  const videoNote = [
+    drivers.size && !records.length ? "No driver of this project records video, so video settings change nothing." : "",
+    drivers.has("mcp") ? "Playwright MCP records video only with --caps devtools." : ""].filter(Boolean).join(" ");
   const setEvidence = (k, value) => guard(async () => {
     await post(`/api/p/${enc(project)}/settings/evidence`, { ...base, [k]: value || null });
     notify("Evidence saved");
@@ -415,9 +423,9 @@ export function SettingsPage({ project }) {
         <select value=${ev.values[k] || ""} disabled=${busy} onChange=${(e) => setEvidence(k, e.target.value)()}>
           <option value="">${ev.defaults[k]} (default)</option>
           ${choices.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select></label>`)}
+      ${videoNote ? html`<p class="warn small">${videoNote}</p>` : null}
       <p class="muted small">Video: failures keeps a run's video only when it fails. Steps: full keeps the page's HTML after
-        every step, for audits. Network: full keeps each step's network list. With the Playwright MCP driver, video needs
-        its --caps devtools option.</p>
+        every step, for audits. Network: full keeps each step's network list.</p>
     </section>
 
     <section ref=${at("code")}><h2>Code <${Scope} team /></h2>

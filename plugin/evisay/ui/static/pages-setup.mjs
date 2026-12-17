@@ -5,6 +5,8 @@ import { post } from "./api.mjs";
 import { html, enc, useFetch, useGuard, Loading, notify, openDialog } from "./components.mjs";
 
 const MARK = { ok: "✓", missing: "missing", optional: "optional" };
+// an optional step with nothing set: defaults apply where there are defaults; the rest is simply not set up
+const OPTIONAL_WORDS = { test_management: "not set up", roles: "none yet", code: "not set up" };
 
 // One row per setup step; Fix calls onFix with the section that fixes it. Notices are what no section can fix.
 export function SetupOverview({ setup, onFix }) {
@@ -13,7 +15,7 @@ export function SetupOverview({ setup, onFix }) {
     <table class="tbl"><tbody>${setup.steps.map((s) => html`<tr key=${s.id}>
       <td class=${s.status === "missing" ? "warn" : s.status === "ok" ? "ok" : "muted"}>${MARK[s.status]}</td>
       <th>${s.title}</th>
-      <td>${s.hint || html`<span class="muted">${s.status === "optional" ? "defaults apply" : ""}</span>`}</td>
+      <td>${s.hint || html`<span class="muted">${s.status === "optional" ? OPTIONAL_WORDS[s.id] || "defaults apply" : ""}</span>`}</td>
       <td class="buttons">${s.status === "ok" ? null : html`<button type="button" class="btn small"
         onClick=${() => onFix(s.section)}>Fix<span class="sr-only"> ${s.title}</span></button>`}</td>
     </tr>`)}</tbody></table>

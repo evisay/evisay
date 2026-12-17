@@ -2502,3 +2502,20 @@ def test_this_machine_default_names_the_teams_choice(seeded, svc):
     svc.update_project_settings("ACME", p.settings_version, {**p.settings, "agents": {"explorer": {"model": "opus"}}})
     text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
     assert "team's (opus)" in text
+
+
+def test_settings_say_not_set_up_and_when_no_driver_records_video(seeded, svc):
+    """Optional steps with no defaults read "not set up"; Evidence says when none of the project's drivers records
+    video (FlaUI never does; Playwright MCP only with --caps devtools)."""
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "browser_driver": "mcp", "apps": {
+        "web": {"kind": "web", "driver": "mcp"}, "admin": {"kind": "desktop", "driver": "flaui"}}})
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "Test managementnot set up" in text  # the overview row: title cell, then the words
+    assert "No driver of this project records video" in text
+    assert "Playwright MCP records video only with --caps devtools" in text
+
+
+def test_buttons_keep_a_gap_from_the_text_before_them():
+    css = (STATIC / "style.css").read_text()
+    assert "td .btn.small{margin-left" in css
