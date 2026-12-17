@@ -21,7 +21,9 @@ export function HomePage() {
   useEffect(() => {
     // one project and nothing archived to show: straight to it (archived ones keep the picker, with its toggle)
     if (projects.length === 1 && !archived && !hidden) location.replace(`#/p/${enc(projects[0].key)}/tests`);
-  }, [projects.length, archived, hidden]);
+    // no project at all: set one up
+    if (state.data && !projects.length && !archived && !hidden) location.replace(`#/setup`);
+  }, [state.data, projects.length, archived, hidden]);
   return html`<${Loading} state=${state}>
     <div class="headline"><h1>Projects</h1>
       ${hidden || archived ? html`<button type="button" class="btn" aria-pressed=${archived}

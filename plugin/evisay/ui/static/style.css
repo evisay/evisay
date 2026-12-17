@@ -28,6 +28,8 @@ border-radius:6px;padding:3px 10px;cursor:pointer;white-space:nowrap}
 .btn.danger{color:var(--bad);border-color:var(--bad)}
 .btn.primary.danger{background:var(--bad);color:#fff}
 .btn.small{font-size:12px;padding:1px 8px}
+td .btn.small{margin-left:8px}  /* a button after a value: Set address…, Change…, Make active */
+td.buttons .btn.small:first-child{margin-left:0}
 .btn.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .btn:focus-visible,.group:focus-visible,.tab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 

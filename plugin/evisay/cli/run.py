@@ -35,7 +35,7 @@ def _apps_used(svc, test, env: str, driver: str | None) -> dict:
     personal."""
     from evisay import apps, config
     from evisay.cli.env import show_env
-    from evisay.cli.flow import _platform
+    from evisay.setup_status import _platform
     from evisay.errors import QAError
 
     settings = svc.get_project(test.project_key).settings or {}

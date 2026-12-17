@@ -1733,3 +1733,138 @@ def test_settings_change_environments_tracker_secrets_and_driver(ui, svc, projec
     assert save("/api/settings/machine", {"name": "browser_driver", "value": "cli"})[0] == 200
     assert config.load()["browser_driver"] == "cli"
     assert save("/api/settings/machine", {"name": "database_url", "value": "postgres://x"})[0] == 400
+
+
+def _base(svc):
+    return {"base_version": svc.get_project("ACME").settings_version}
+
+
+def test_settings_simple_sections_write_and_refuse(ui, svc, project):
+    """Roles, evidence, exploration limits, code, automation, agent models and the project's browser driver are
+    written with the CLI's checks (evisay.setting_checks)."""
+    srv, port = ui
+    cookie = login(srv, port)
+    sp = lambda path, body: _settings_post(port, cookie, path, {**_base(svc), **body})  # noqa: E731
+    assert sp("roles", {"name": "admin", "description": "Admins", "login_url": "https://acme.test/login"})[0] == 200
+    assert svc.get_project("ACME").settings["roles"]["admin"] == {"description": "Admins",
+                                                                  "login_url": "https://acme.test/login"}
+    status, out = sp("roles", {"name": "bad name", "description": "x"})
+    assert status == 400 and "role name" in out["error"]["message"]
+    assert sp("roles", {"name": "admin", "login_url": "ftp://x"})[0] == 400
+    assert sp("roles/remove", {"name": "admin"})[0] == 200
+    assert "admin" not in (svc.get_project("ACME").settings.get("roles") or {})
+    assert sp("evidence", {"video": "always", "steps": "full"})[0] == 200
+    assert svc.get_project("ACME").settings["evidence"] == {"video": "always", "steps": "full"}
+    assert sp("evidence", {"video": "sometimes"})[0] == 400
+    assert sp("exploration", {"values": {"budget_minutes": 30, "action_policy": "submit_safe"}})[0] == 200
+    assert svc.get_project("ACME").settings["exploration"] == {"budget_minutes": 30, "action_policy": "submit_safe"}
+    assert sp("exploration", {"values": {"sso_origins": ["login.acme"]}})[0] == 400
+    assert sp("code", {"name": "web", "path": "/r/web", "remote": "acme/web", "host": "github"})[0] == 200
+    assert svc.get_project("ACME").settings["code"]["repos"]["web"] == {"path": "/r/web", "remote": "acme/web",
+                                                                        "host": "github"}
+    assert sp("code", {"name": "web", "path": "/r/web", "host": "bitbucket"})[0] == 400
+    assert sp("automation", {"repo": "/r/e2e"})[0] == 200
+    assert svc.get_project("ACME").settings["automation"] == {"repo": "/r/e2e"}
+    assert sp("code/remove", {"name": "web"})[0] == 200
+    assert "code" not in svc.get_project("ACME").settings  # the last repo gone, the empty section goes too
+    assert sp("agents", {"agent": "explorer", "model": "opus", "effort": "high"})[0] == 200
+    assert svc.get_project("ACME").settings["agents"]["explorer"] == {"model": "opus", "effort": "high"}
+    assert sp("agents", {"agent": "explorer", "model": "gpt"})[0] == 400
+    assert sp("browser-driver", {"driver": "cli"})[0] == 200
+    assert svc.get_project("ACME").settings["browser_driver"] == "cli"
+    assert sp("browser-driver", {"driver": "selenium"})[0] == 400
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert d["evidence"]["values"] == {"video": "always", "steps": "full"}
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"}
+    assert d["exploration"]["values"]["budget_minutes"] == 30 and d["exploration"]["defaults"]["budget_entries"] == 40
+    assert d["code"]["automation_repo"] == "/r/e2e" and d["agents"]["values"]["explorer"]["model"] == "opus"
+    assert "opus" in d["agents"]["choices"]["models"] and d["browser_driver"] == "cli"
+
+
+def test_settings_simple_sections_stale_version(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    assert _settings_post(port, cookie, "roles", {"base_version": 0, "name": "admin", "description": "x"})[0] == 409
+    assert "roles" not in svc.get_project("ACME").settings
+
+
+def test_settings_evidence_cleared_back_to_default(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _settings_post(port, cookie, "evidence", {**_base(svc), "video": "always", "steps": "full"})
+    assert _settings_post(port, cookie, "evidence", {**_base(svc), "video": None, "steps": "full"})[0] == 200
+    assert svc.get_project("ACME").settings["evidence"] == {"steps": "full"}
+    _settings_post(port, cookie, "exploration", {**_base(svc), "values": {"budget_minutes": 30}})
+    _settings_post(port, cookie, "exploration", {**_base(svc), "values": {"budget_minutes": None}})
+    assert "budget_minutes" not in (svc.get_project("ACME").settings.get("exploration") or {})
+
+
+def test_settings_include_setup_steps(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    steps = d["setup"]["steps"]
+    assert [s["id"] for s in steps][:3] == ["user", "project", "tracker"]
+    assert all("evisay " not in (s["hint"] or "") for s in steps)
+    assert {s["id"]: s["status"] for s in steps}["environments"] == "missing"
+
+
+def test_setup_create_project_and_make_it_active(ui, svc):
+    """A machine with no project: the Setup page shows the steps, creates a project and makes it the active one."""
+    from evisay import config
+
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/setup", cookie)[1])
+    assert {s["id"]: s["status"] for s in d["steps"]}["project"] == "missing"
+    assert d["projects"] == [] and d["active_project"] is None and "user.name" in d["machine"]["values"]
+    assert post(port, "/api/projects/create", {"key": "SHOP", "name": "Shop"}, cookie)[0].status == 200
+    assert post(port, "/api/projects/create", {"key": "SHOP", "name": "Shop"}, cookie)[0].status == 409
+    assert post(port, "/api/projects/create", {"key": "shop", "name": "x"}, cookie)[0].status == 400
+    assert post(port, "/api/projects/create", {"key": "NONAME", "name": " "}, cookie)[0].status == 400
+    assert post(port, "/api/projects/active", {"key": "NOPE"}, cookie)[0].status == 404
+    assert post(port, "/api/projects/active", {"key": "SHOP"}, cookie)[0].status == 200
+    assert config.load()["active_project"] == "SHOP"
+    d = js(get(port, "/api/setup", cookie)[1])
+    assert d["projects"] == [{"key": "SHOP", "name": "Shop", "active": True}] and d["active_project"] == "SHOP"
+    assert {s["id"]: s["status"] for s in d["steps"]}["project"] == "ok"
+
+
+def test_settings_new_project_renders_defaults(ui, svc):
+    srv, port = ui
+    cookie = login(srv, port)
+    post(port, "/api/projects/create", {"key": "NEW", "name": "New"}, cookie)
+    d = js(get(port, "/api/p/NEW/settings", cookie)[1])
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"} and d["roles"] == {}
+    assert d["code"]["repos"] == {} and d["setup"]["steps"]
+    assert d["project"] == {"key": "NEW", "name": "New", "active": False}
+    assert d["setup"]["commands"] == {}  # no Playwright MCP or desktop tool to install: nothing to copy
+
+
+def test_settings_role_and_repo_by_name_even_with_a_dot(ui, svc, project):
+    """Review I2/I3: entries are addressed by name (a dot stays in the name); a role saved with only its name is kept;
+    blanking a description keeps the role; Remove removes exactly that entry."""
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {"code": {"repos": {"acme.web": {"path": "/r/a"}}},
+                                                             "roles": {"admin": {"description": "Admins"}}})
+    sp = lambda path, body: _settings_post(port, cookie, path, {**_base(svc), **body})  # noqa: E731
+    assert sp("code", {"name": "acme.web", "path": "/r/b"})[0] == 200
+    assert svc.get_project("ACME").settings["code"]["repos"] == {"acme.web": {"path": "/r/b"}}
+    assert sp("code/remove", {"name": "acme.web"})[0] == 200
+    assert "code" not in svc.get_project("ACME").settings
+    assert sp("roles", {"name": "guest"})[0] == 200
+    assert svc.get_project("ACME").settings["roles"]["guest"] == {}
+    assert sp("roles", {"name": "admin", "description": ""})[0] == 200
+    assert svc.get_project("ACME").settings["roles"]["admin"] == {}
+
+
+def test_settings_say_what_default_means(ui, svc, project):
+    """'default' is shown with what applies: each agent's own model and effort, and evidence.network full."""
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert d["agents"]["defaults"]["explorer"] == {"model": "sonnet", "effort": "high"}
+    assert d["agents"]["defaults"]["tech-analyst"] == {"model": "opus", "effort": None}
+    assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"}

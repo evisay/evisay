@@ -1,15 +1,12 @@
 import re
 import shlex
 import shutil
-import subprocess
-import sys
-import sysconfig
 import uuid
 
-from evisay import agent_bindings, config, dispatch, paths, route as routing, secrets, trackers
+from evisay import agent_bindings, config, dispatch, route as routing
 from evisay.cli import arg, command
 from evisay.cli._common import PROJECT_ARG, backend, project_key
-from evisay.errors import Invalid, NotFound, QAError
+from evisay.errors import Invalid, NotFound
 
 
 @command("route", "", help="Detect intent and story key from a user message", args=[arg("message")])
@@ -174,41 +171,6 @@ def abort(args):
     return _finish(svc, args.agent_run_id, "aborted")
 
 
-def _driver_available(driver):
-    if driver == "flaui":
-        from evisay import winui
-
-        return winui.available()
-    if driver == "peekaboo":
-        from evisay import peekaboo
-
-        return peekaboo.available()
-    if driver in ("cli", "cdp"):  # cdp: desktop apps through playwright-cli
-        from evisay import procs
-
-        exe = procs.cli("playwright-cli")
-        if not exe:
-            return False
-        try:
-            return subprocess.run([*exe, "--version"], capture_output=True, timeout=20).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            return False
-    if driver == "mcp":
-        from pathlib import Path
-        candidates = [Path.home() / ".claude.json", Path.cwd() / ".mcp.json",
-                      Path.home() / ".claude" / "settings.json", Path.home() / ".claude" / "plugins"]
-        for c in candidates:
-            try:
-                if c.is_file() and "playwright" in c.read_text(errors="ignore").lower():
-                    return True
-                if c.is_dir() and any("playwright" in p.name.lower() for p in c.rglob("*") if p.is_dir()):
-                    return True
-            except OSError:
-                continue
-        return False
-    return False
-
-
 @command("setup", "finish", help="Mark the install as complete and apply the plugin's install settings")
 def finish(args):
     import os
@@ -241,143 +203,8 @@ def reuse(args):
     return plugin_config.reuse("keep" if args.keep else "replace", os.environ, backend)
 
 
-def _local_db(cfg: dict) -> bool:
-    return not cfg.get("database_url")
-
-
-def _platform() -> str:
-    return {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
-
-
 @command("setup", "check", help="Report what is set up and what is missing")
 def check(args):
-    import platform
+    from evisay import setup_status
 
-    cfg = config.load()
-    out = {"python": sys.version.split()[0], "platform": _platform(), "venv": paths.venv_dir().is_dir(),
-           "database": "ok", "project": cfg.get("active_project"), "tracker": "not_configured",
-           "browser_driver": cfg.get("browser_driver"), "driver_available": False, "hints": []}
-    hints = out["hints"]
-    # the interpreter's own build, not platform.machine(): under x64 emulation that names the hardware (ARM64)
-    if out["platform"] == "windows" and sysconfig.get_platform().lower().endswith(("arm64", "aarch64")) \
-            and _local_db(cfg):
-        hints.append("Evisay's Python is ARM64; the local database needs x64 Python 3.12 (run /evisay:setup again, "
-                     "or set database_url to another Postgres)")
-    try:
-        from evisay import launcher
-
-        if (command := launcher.hint()):
-            hints.append(command)
-    except Exception:  # never fail the check over the terminal command
-        pass
-    try:
-        svc = backend()
-    except QAError as exc:
-        out["database"] = f"error: {exc.message}"
-        hints.append("database: run /evisay:setup")
-        return out
-    from evisay import plugin_config
-
-    existing = plugin_config.existing_install(svc)
-    if existing:
-        out["existing_install"] = existing
-    pending = plugin_config.pending_changes()
-    if pending:
-        out["pending_changes"] = pending
-        hints.append("install answers differ from your saved settings: ask the user, then "
-                     "evisay setup reuse --keep or evisay setup reuse --replace")
-    if not out["project"]:
-        hints.append("project: evisay project create KEY --name NAME, then evisay project use KEY")
-    else:
-        settings = svc.get_project(out["project"]).settings
-        from evisay import apps
-
-        out["browser_driver"] = apps.effective_driver(cfg, settings, apps.default_app(settings))
-        out["apps"] = []
-        peekaboo_checked = flaui_checked = False
-        for name, entry in apps.apps_of(settings).items():
-            driver = apps.effective_driver(cfg, settings, name)
-            out["apps"].append({"name": name, "kind": entry["kind"], "driver": driver,
-                                "driver_available": bool(driver) and _driver_available(driver),
-                                "machines": {e: config.machine_for(out["project"], e, name)
-                                             for e in sorted((settings or {}).get("environments") or {})}})
-            if entry["kind"] == "desktop" and not driver:
-                hints.append(f"app {name}: set its driver to drive it (evisay app set {name} --driver cdp for an "
-                             "Electron or WebView2 app)")
-            if driver == "peekaboo" and out["apps"][-1]["driver_available"] and not peekaboo_checked:
-                from evisay import peekaboo
-
-                peekaboo_checked = True
-                hint = peekaboo.permission_hint(name)
-                if hint:
-                    hints.append(hint)
-                for server in peekaboo.misnamed_servers():
-                    hints.append(f"the MCP server {server} runs Peekaboo: add it again named peekaboo (claude mcp "
-                                 f"remove {server}; claude mcp add peekaboo -- peekaboo mcp), so Evisay's gates "
-                                 "recognise its tools")
-            if driver == "flaui" and not flaui_checked:
-                from evisay import winui
-
-                flaui_checked = True
-                hint = winui.setup_hint(name)
-                if hint:
-                    hints.append(hint)
-            for env_name, machine in out["apps"][-1]["machines"].items():
-                if machine != "local" and driver == "mcp":
-                    hints.append(f"app {name} on {env_name} runs on {machine}: that needs the Playwright CLI driver "
-                                 "(evisay config set browser_driver cli)")
-        from evisay import integrations
-
-        tm = settings.get("test_management")
-        if isinstance(tm, dict) and tm.get("tool"):
-            integrations.remember_tm_server(settings)  # the publish gate knows the project's server on this machine
-            out["test_management"] = integrations.status_line(tm)
-        tracker = settings.get("tracker") or {}
-        if tracker.get("type") and tracker.get("access") == "mcp":
-            out["tracker"] = "mcp"
-            hints.append(f"tracker: {tracker['type']} through its MCP server; check that /mcp lists it as connected")
-            if tracker["type"] in integrations.mapped_tracker_types():
-                # a tracker with a catalog map: say which server Claude Code has, and what it can do
-                out["tracker_server"] = integrations.status_line(tracker, "trackers")
-            ttype = trackers.for_settings({"tracker": tracker})
-            unsupported = ttype.mcp_unsupported(tracker) if ttype and ttype.mcp_unsupported else None
-            if unsupported:
-                hints.append(unsupported)
-        elif tracker.get("type"):
-            ttype = trackers.for_settings({"tracker": tracker})
-            alias = tracker.get("token_alias") or (ttype.default_token_alias if ttype else "youtrack")
-            out["tracker"] = "ok" if secrets.provider().get(alias) else "missing_token"
-            from evisay import plugin_config
-
-            if out["tracker"] == "missing_token" and plugin_config.tracker_mcp_available(tracker["type"]):
-                out["tracker"] = "mcp_available"  # Claude Code already reaches the tracker: no token needed
-                hints.append(f"tracker: Claude Code has the {tracker['type']} MCP server; use it instead of a token: "
-                             f"evisay project set {out['project']} tracker.access mcp --base-version N")
-            elif out["tracker"] == "missing_token":
-                hints.append(f"tracker token: evisay secret set {alias} (paste the token on stdin)")
-            if tracker["type"] in ("gitlab", "github") and not tracker.get("default_repo"):
-                form = "owner/repo" if tracker["type"] == "github" else "group/project"
-                hints.append("tracker: `#12` and bug filing need tracker.default_repo "
-                             f"(evisay project set {out['project']} tracker.default_repo {form} --base-version N)")
-        else:
-            hints.append("tracker: evisay project set KEY tracker.type youtrack, tracker.base_url, tracker.token_alias")
-    if not out["browser_driver"]:
-        hints.append("browser_driver: choose mcp (Playwright MCP plugin) or cli (playwright-cli): "
-                     "evisay project set KEY browser_driver mcp|cli or evisay config set browser_driver mcp|cli")
-    else:
-        out["driver_available"] = _driver_available(out["browser_driver"])
-        if not out["driver_available"]:
-            hints.append("mcp: install the Playwright plugin in Claude Code (/plugin install playwright)"
-                         if out["browser_driver"] == "mcp" else
-                         "cli: npm install -g @playwright/cli@latest, then playwright-cli install-browser")
-    if out["browser_driver"] == "mcp" or any(a["driver"] == "mcp" for a in out.get("apps") or []):
-        from evisay import mcp_secrets
-
-        mcp_secrets.write()  # it must exist before Claude Code passes its path: Playwright MCP does not start without it
-        out["playwright_mcp_secrets"] = "ok" if mcp_secrets.configured() else "not_configured"
-        if out["playwright_mcp_secrets"] != "ok":
-            hints.append(f"playwright_mcp: so the MCP driver can log in by itself, add  \"env\": "
-                         f"{{\"{mcp_secrets.ENV}\": \"{mcp_secrets.path().as_posix()}\"}}  to ~/.claude/settings.json "
-                         "(merge it into an existing env block), then start a new Claude Code session; Evisay keeps "
-                         "that file up to date from your stored credentials")
-    return out
+    return setup_status.check(backend)
