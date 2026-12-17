@@ -101,7 +101,12 @@ automatically on every pull request, see [PR check in CI](pr-check.md).
 
 Set it up once ("set up Evisay", the Test management step): Xray Cloud, TestRail, Allure TestOps, or another tool
 through "Other" (you name the tool, setup maps its server and asks for its status names), always through the tool's
-MCP server. Which servers are recommended or known: [Integrations](integrations.md#test-management).
+MCP server. Which servers are recommended or known: [Integrations](integrations.md#test-management). A catalog tool
+may also go through a server outside that list: in Settings, Server → "Another server in Claude Code…", by its name.
+
+The approval gate covers only the test-management tool of the active Evisay project. Calls to other tools' servers,
+or any call while no project with test management is active, pass untouched. On the project's own server, plain reads
+(`get_`, `list_`, `search_`…) always pass; everything else waits for your yes (`evisay tm approve`).
 
 - "publish ACME-T1 to Xray", or a set, plan or execution key — publishes approved tests only; a draft is refused.
   A test already published is updated through its saved link, never created twice; a set or plan adds its missing

@@ -26,11 +26,17 @@ def _text(value) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _new_entry(tracker_type, default_repo, base_url) -> dict:
-    """An entry; `base_url` is held only when set, so an entry without one reads (and is written) as before."""
+_UNKNOWN = object()
+
+
+def _new_entry(tracker_type, default_repo, base_url, tm=_UNKNOWN) -> dict:
+    """An entry; `base_url` is held only when set, so an entry without one reads (and is written) as before. `tm` is
+    the project's test-management tool (None: it has none); an entry written before it was remembered has no `tm`."""
     entry = {"type": _text(tracker_type), "default_repo": _text(default_repo)}
     if _text(base_url):
         entry["base_url"] = _text(base_url)
+    if tm is not _UNKNOWN:
+        entry["tm"] = _text(tm)
     return entry
 
 
@@ -39,17 +45,20 @@ def _entry(value) -> dict | None:
     if isinstance(value, str):  # the older form: the tracker type alone
         return _new_entry(value, None, None)
     if isinstance(value, dict):
-        return _new_entry(value.get("type"), value.get("default_repo"), value.get("base_url"))
+        return _new_entry(value.get("type"), value.get("default_repo"), value.get("base_url"),
+                          value.get("tm") if "tm" in value else _UNKNOWN)
     return None
 
 
 def remember(project_key: str, tracker_type: str | None, default_repo: str | None = None,
-             base_url: str | None = None) -> None:
+             base_url: str | None = None, tm=_UNKNOWN) -> None:
     """Record a project's tracker type (None: the project has no tracker), default repository and tracker URL. Never
     raises: the cache is only a convenience."""
     try:
         data = _read()
-        entry = _new_entry(tracker_type, default_repo, base_url)
+        if tm is _UNKNOWN and isinstance(data.get(project_key), dict) and "tm" in data[project_key]:
+            tm = data[project_key]["tm"]  # a tracker-only update keeps the test-management tool
+        entry = _new_entry(tracker_type, default_repo, base_url, tm)
         if data.get(project_key) == entry:
             return
         data[project_key] = entry
@@ -67,8 +76,10 @@ def remember_settings(project_key: str, settings: dict | None) -> None:
     try:
         tracker = (settings or {}).get("tracker") or {}
         tracker = tracker if isinstance(tracker, dict) else {}
+        tm = (settings or {}).get("test_management") or {}
+        tm = tm if isinstance(tm, dict) else {}
         remember(project_key, _text(tracker.get("type")), _text(tracker.get("default_repo")),
-                 _text(tracker.get("base_url")))
+                 _text(tracker.get("base_url")), _text(tm.get("tool")))
     except Exception:  # noqa: BLE001
         pass
 
@@ -162,3 +173,21 @@ def active_format() -> KeyFormat:
         return ttype.keys if ttype else DEFAULT_KEYS
     except Exception:  # noqa: BLE001
         return DEFAULT_KEYS
+
+
+def tm_tool(project_key: str | None = None):
+    """(known, tool): the project's test-management tool as remembered (default: the active project). known is False
+    when nothing about it is remembered yet; (True, None) when there is no project or it has no tool."""
+    try:
+        if project_key is None:
+            from evisay import config
+
+            project_key = config.load().get("active_project")
+        if not project_key:
+            return True, None
+        value = _read().get(project_key)
+        if isinstance(value, dict) and "tm" in value:
+            return True, _text(value["tm"])
+    except Exception:  # noqa: BLE001
+        pass
+    return False, None

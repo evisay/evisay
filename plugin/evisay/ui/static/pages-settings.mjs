@@ -781,21 +781,30 @@ function ServerBody({ tool, server, found, other, close }) {
   const options = found.catalog.map((s) => [s.id, `${s.label}${here.has(s.id) ? " ✓ in Claude Code" : ""}`]);
   if (server && !options.some(([id]) => id === server)) options.unshift([server, server]);  // always the stored one
   const [v, setV] = useState(server || (other ? "" : (options[0] || [""])[0]));
+  // a catalog tool may also go through a server outside the catalog: any server Claude Code has, saved by name
+  const [own, setOwn] = useState(false);
+  const [name, setName] = useState("");
+  const chosen = own ? name.trim() : v;
   const recommended = found.catalog[0];
-  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v) close({ server: v }); }}>
+  const typed = (label, value, onInput) => html`<label class="field">${label} <input aria-label=${label}
+      list="tm-configured" value=${value} placeholder="the MCP server's name in Claude Code" onInput=${onInput} />
+    <datalist id="tm-configured">${found.configured.map((n) => html`<option key=${n} value=${n} />`)}</datalist>
+    <span class="muted small">Its name as Claude Code lists it; a teammate's server may be named here before it is added.</span></label>`;
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (chosen) close({ server: chosen }); }}>
     <h3>${tool} server</h3>
-    ${other ? html`<label class="field">Server <input aria-label="Server" list="tm-configured" value=${v}
-        placeholder="the MCP server's name in Claude Code" onInput=${(e) => setV(e.target.value.trim())} />
-      <datalist id="tm-configured">${found.configured.map((n) => html`<option key=${n} value=${n} />`)}</datalist>
-      <span class="muted small">Its name as Claude Code lists it; a teammate's server may be named here before it is added.</span></label>`
-    : html`<label class="field">Server <select aria-label="Server" value=${v} onChange=${(e) => setV(e.target.value)}>
-      ${options.map(([id, label]) => html`<option key=${id} value=${id}>${label}</option>`)}</select></label>`}
-    ${!other && !found.found.length && recommended ? html`<p class="warn small">No ${tool} server in Claude Code.</p>
+    ${other ? typed("Server", v, (e) => setV(e.target.value.trim()))
+    : html`<label class="field">Server <select aria-label="Server" value=${own ? "other" : v}
+        onChange=${(e) => { const x = e.target.value; setOwn(x === "other"); if (x !== "other") setV(x); }}>
+      ${options.map(([id, label]) => html`<option key=${id} value=${id}>${label}</option>`)}
+      <option value="other">Another server in Claude Code…</option></select></label>
+      ${own ? html`${typed("Server name", name, (e) => setName(e.target.value))}
+        <p class="muted small">Agents read through it freely; anything else it does waits for your approval.</p>` : null}`}
+    ${!other && !own && !found.found.length && recommended ? html`<p class="warn small">No ${tool} server in Claude Code.</p>
       <p class="muted small">Add the recommended one, then Check again:</p><${CopyCommand} text=${recommended.install} />` : null}
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close({ again: true })}>Check again</button>
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
-      <button type="submit" class="btn primary" disabled=${!v}>Save</button>
+      <button type="submit" class="btn primary" disabled=${!chosen}>Save</button>
     </div>
   </form>`;
 }

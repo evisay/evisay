@@ -397,14 +397,14 @@ def test_url_quotes_a_key_in_the_path():
 def test_project_create_set_and_use_refresh_the_tracker_cache(run_cli):
     from evisay.trackers import active
     run_cli("project", "create", "ACME", "--name", "Acme")
-    assert active.entry("ACME") == {"type": None, "default_repo": None}
+    assert active.entry("ACME") == {"type": None, "default_repo": None, "tm": None}
     run_cli("project", "set", "ACME", "tracker.type", "youtrack", "--base-version", 1)
     assert active.tracker_type("ACME") == "youtrack"
     run_cli("project", "set", "ACME", "tracker.default_repo", "o/r", "--base-version", 2)
     assert active.default_repo("ACME") == "o/r"
     active._cache_file().unlink()
     run_cli("project", "use", "ACME")
-    assert active.entry("ACME") == {"type": "youtrack", "default_repo": "o/r"}
+    assert active.entry("ACME") == {"type": "youtrack", "default_repo": "o/r", "tm": None}
 
 
 def test_session_start_status_line_refreshes_the_tracker_cache(svc, monkeypatch):
@@ -414,7 +414,7 @@ def test_session_start_status_line_refreshes_the_tracker_cache(svc, monkeypatch)
     config.set_value("active_project", "ACME")
     monkeypatch.setattr(hooks, "_default_backend", lambda: svc)
     assert hooks._status_line().startswith("Evisay: project ACME")
-    assert active.entry("ACME") == {"type": "jira", "default_repo": "o/r"}
+    assert active.entry("ACME") == {"type": "jira", "default_repo": "o/r", "tm": None}
 
 
 def test_plugin_config_apply_refreshes_the_tracker_cache(qa_home, svc):

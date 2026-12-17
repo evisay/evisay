@@ -1736,7 +1736,7 @@ def test_settings_test_management_set_up_and_change(ui, svc, project):
     tm = svc.get_project("ACME").settings["test_management"]
     assert tm["tool"] == "testrail" and tm["project"] == "1" and tm["evidence"]["passed"] == ["step_screenshots"]
     v += 1
-    assert save({"tool": "testrail", "server": "no-such-server", "project": "1"})[0] == 400
+    assert save({"tool": "testrail", "server": "xray-cloud-plugin", "project": "1"})[0] == 400  # Xray's server
     assert save({"tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1",
                  "evidence": {"passed": "maybe"}})[0] == 400
     t = mk(svc, "Linked")

@@ -913,7 +913,8 @@ def is_read_tool(tool_name: str, matched: list[tuple[str, list[str]]]) -> bool:
     matched (gate_servers) lists it as a read. Reads are never pooled across servers: one server's read list cannot
     open another server's write. Nothing matched, or any matched server not listing it: not a read."""
     bare = _bare(tool_name)
-    return bool(matched) and all(bare in reads for _id, reads in matched)
+    # a server nothing is known about (no read list: unmapped, or recognised only by name) reads by the plain name rule
+    return bool(matched) and all(bare in reads or (not reads and bare in PLAIN_READS) for _id, reads in matched)
 
 
 # --- the tracker gate's rule (the PreToolUse hook, 3.9 syntax) --------------------------------------------------------
