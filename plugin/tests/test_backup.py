@@ -187,6 +187,17 @@ def test_backup_refuses_secret_in_a_user_row(svc, db, tmp_path):
     assert _left(tmp_path) == []
 
 
+def test_a_login_name_that_is_also_a_user_email_does_not_block_the_backup(svc, db, tmp_path):
+    svc.create_project("ACME", "Acme", {})
+    svc.open_question("ACME", "q")
+    for alias in ("sales-bypass.user", "acct.username", "acct@dev1.username", "zendesk.email", "sso.login"):
+        config.set_secret(alias, "someone@example.com")
+    with db.connect() as conn:
+        conn.execute("update users set email = %s", ("someone@example.com",))
+    backup(svc, tmp_path / "x.evisay", ["ACME"], False)
+    assert (tmp_path / "x.evisay").exists()
+
+
 def test_backup_refuses_corrupt_blob(svc, db, project, tmp_path):
     sha = hashlib.sha256(b"what it should be").hexdigest()
     with db.connect() as conn:

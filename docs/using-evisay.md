@@ -227,7 +227,8 @@ one-time link.
   next to the values for all environments. A run takes the values of the environment it runs on, else the shared
   ones; tests keep naming only the login. Set them in Settings, or `evisay secret set shop-admin@dev1.password`.
 - **Settings:** the project's environments (address and exploration flag), tracker and test management, its secrets
-  (shown only as set or missing; replace or forget them, never read them), and this machine's own settings (browser
+  (shown only as set or missing; replace or forget them, never read them; every other secret stored on this machine
+  is listed by name under "Other secrets on this machine"), and this machine's own settings (browser
   driver, your name and email, agent models, your machines and where each app runs). Changes go through the same
   checks as setup.
 - **Bugs:** drafts and filed bugs; each run shows its bug as the draft or as a link to the tracker issue.

@@ -42,9 +42,9 @@ class FileProvider:
     def aliases(self) -> list[str]:
         return config.secret_aliases()
 
-    def stored_values(self) -> list[str]:
+    def stored_values(self, skip=lambda alias: False) -> list[str]:
         """Values kept in the file, even where an environment override hides them from get()."""
-        return [v for v in (config.stored_secret(a) for a in config.secret_aliases()) if v]
+        return [v for v in (config.stored_secret(a) for a in config.secret_aliases() if not skip(a)) if v]
 
 
 _PROVIDERS = {"file": FileProvider}
@@ -62,20 +62,36 @@ def _b64(text: str) -> str:
     return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
 
+LOGIN_NAME_FIELDS = ("user", "username", "email", "login")
+
+
+def is_login_name(alias: str) -> bool:
+    """A login name (an alias's last field is user, username, email or login): who signs in, not a secret. Its
+    value may rightly appear in data (a user's email, a page showing who is signed in), so it is never scrubbed
+    and never blocks a backup; the password beside it still is a secret."""
+    return "." in alias and alias.rsplit(".", 1)[1] in LOGIN_NAME_FIELDS
+
+
+def _is_login_name_variable(name: str) -> bool:
+    return name.rsplit("_", 1)[-1].lower() in LOGIN_NAME_FIELDS
+
+
 def known_values() -> list[str]:
-    """Every stored secret value and EVISAY_SECRET_* env value of 4+ characters, plus the base64 form of each
-    value and of `username:password` for every credential that has both fields (the Basic auth header form),
-    longest first, distinct."""
+    """Every stored secret value and EVISAY_SECRET_* env value of 4+ characters, except login names, plus the
+    base64 form of each value and of `username:password` for every credential that has both fields (the Basic
+    auth header form), longest first, distinct."""
     prov = provider()
     values: set[str] = set()
     aliases = prov.aliases()
     for alias in aliases:
-        value = prov.get(alias)
+        value = None if is_login_name(alias) else prov.get(alias)
         if value:
             values.add(value)
-    values.update(getattr(prov, "stored_values", lambda: [])())
+    stored = getattr(prov, "stored_values", None)
+    if stored:
+        values.update(stored(skip=is_login_name))
     for name, value in os.environ.items():
-        if compat.is_secret_variable(name) and value:
+        if compat.is_secret_variable(name) and value and not _is_login_name_variable(name):
             values.add(value)
     raw = {v for v in values if len(v) >= MIN_SCRUB_LENGTH}
     out = set(raw)

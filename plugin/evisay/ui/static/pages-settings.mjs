@@ -420,6 +420,18 @@ export function SettingsPage({ project }) {
           environments.</p>
       </div>`)}
       ${!d.secrets.length ? html`<p class="muted">No secrets for this project.</p>` : null}
+      ${(d.other_secrets || []).length ? html`<h3>Other secrets on this machine</h3>
+        <p class="muted small">Stored here but not shown above: another project, a tool or an older name may still
+          use them, so forget one only when you know nothing needs it.</p>
+        <table class="tbl kv"><tbody>${d.other_secrets.map((o) => {
+          const s = { alias: o.alias }, f = { field: null, set: true };
+          const named = html`<span class="sr-only"> ${o.alias}</span>`;
+          return html`<tr key=${o.alias}><th>${o.alias}</th><td>••••••
+            ${o.login_name ? html`<span class="muted small">login name, not treated as a secret</span>` : null}
+            <button type="button" class="btn small" disabled=${busy} onClick=${replace(s, f, null)}>Change…${named}</button>
+            <button type="button" class="btn small" disabled=${busy} onClick=${forget(s, f, null)}>Forget…${named}</button>
+          </td></tr>`;
+        })}</tbody></table>` : null}
     </section>
 
     <section ref=${at("roles")}><h2>Roles <${Scope} project /></h2>

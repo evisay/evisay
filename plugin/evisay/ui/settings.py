@@ -110,6 +110,18 @@ def _machine_for(project: str) -> dict:
     return out
 
 
+def _other_secrets(svc, project: str) -> list[str]:
+    """Aliases stored on this machine that neither the project's tracker token nor one of its logins shows."""
+    settings = svc.get_project(project).settings or {}
+    kind = (settings.get("tracker") or {}).get("type")
+    mine = {kind} if kind else set()
+    for c in svc.list_credentials(project):
+        for f in c.fields:
+            mine.add(f"{c.alias}.{f}")
+            mine.update(f"{c.alias}@{e}.{f}" for e in (settings.get("environments") or {}))
+    return sorted(a for a in secrets.provider().aliases() if a not in mine)
+
+
 def show(svc, project: str) -> dict:
     p = svc.get_project(project)
     settings = p.settings or {}
@@ -143,7 +155,9 @@ def show(svc, project: str) -> dict:
                             "driver_names": dict(apps_mod.DRIVER_NAMES)},
             "rule_choices": {"when": list(env_rules.WHEN), "kinds": list(env_rules.KINDS)},
             "login_types": {t: list(f) for t, f in DEFAULT_FIELDS.items()},
-            "secrets": rows, "machine": _machine_view(), "machine_for": _machine_for(project), "exploration_flags": list(EXPLORATION_FLAGS),
+            "secrets": rows,
+            "other_secrets": [{"alias": a, "login_name": secrets.is_login_name(a)} for a in _other_secrets(svc, project)],
+            "machine": _machine_view(), "machine_for": _machine_for(project), "exploration_flags": list(EXPLORATION_FLAGS),
             "setup": setup_view(svc, project), **_simple_sections(settings),
             "project": {"key": p.key, "name": p.name, "active": cfg.get("active_project") == p.key}}
 
@@ -276,7 +290,10 @@ def _secret_alias(svc, b: dict, project: str) -> str:
     if field is None:
         if kind and alias == kind:
             return alias
-        raise Invalid(f"'{alias}' cannot be changed here: only the tracker token and registered credentials")
+        if alias in _other_secrets(svc, project):
+            return alias
+        raise Invalid(f"'{alias}' cannot be changed here: only the tracker token, registered credentials and "
+                      "secrets stored on this machine")
     cred = next((c for c in svc.list_credentials(project) if c.alias == alias), None)
     if cred is None:
         raise Invalid(f"'{alias}' is not a credential registered in {project}")

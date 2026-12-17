@@ -7,8 +7,8 @@ from evisay.cli._common import backend
 @command("backup", "",
          help="Export whole projects (--project KEY, repeatable, or --all) into a .evisay bundle: their rows, the "
               "users they reference (name and email only), and their evidence bytes. Refs and rows that point "
-              "outside the chosen projects are left out and counted. Refused when a stored secret value appears in "
-              "any row. Main session only.",
+              "outside the chosen projects are left out and counted. Refused when a stored secret value (not a login name) "
+              "appears in any row. Main session only.",
          args=[arg("--project", action="append", default=None, help="project key; repeat for several"),
                arg("--all", action="store_true", help="every project in the database"),
                arg("--out", required=True, help="the bundle file to write, e.g. acme.evisay"),

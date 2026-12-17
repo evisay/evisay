@@ -34,7 +34,8 @@ commands (the `use` switch is yours to run, not a helper agent's):
 - `evisay backup --project KEY` (repeatable) or `--all`, with `--out file.evisay`, writes whole projects into one
   bundle: their rows, the users they reference (name and email only) and their evidence bytes. A bundle never
   contains secrets (`secrets.yml`, tokens, passwords) or this machine's config; `evisay backup` is refused if a stored
-  secret value appears in any row. Rows that point outside the chosen projects are left out and counted.
+  secret value appears in any row. A login name (a secret whose name ends in `.user`, `.username`, `.email` or
+  `.login`) is not counted as a secret: it may rightly appear in data, such as a user's email. Rows that point outside the chosen projects are left out and counted.
 - `evisay restore file.evisay` loads a bundle into the current database in one transaction, checks row counts and
   every evidence hash, and rolls back on any mismatch. It is refused when a bundled project already exists there.
   To replace one project: `--replace-project KEY --confirm KEY` (the same key twice); other projects are never
