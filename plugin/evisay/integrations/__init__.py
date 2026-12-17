@@ -729,8 +729,9 @@ def detect(category: str) -> list[dict]:
     for hit in match(category, configured):
         hints = [h.lower() for h in next(s for s in servers(category, hit["tool"])
                                          if s["id"] == hit["server_id"])["recognise"]]
-        name = next(n for n, where in configured if any(h in f"{n} {where}".lower() for h in hints))
-        out.append({**hit, "server": name, "report": report(hit["capabilities"])})
+        # every configured instance of it (two names for one server are two entries), so each one is recognised
+        for name in [n for n, where in configured if any(h in f"{n} {where}".lower() for h in hints)]:
+            out.append({**hit, "server": name, "report": report(hit["capabilities"])})
     names = {n for n, _ in configured}
     customs = {k: v for k, v in custom(category).items() if k in names and isinstance(v, dict)}
     # the mapping the user approved for a configured server replaces a `known` (unverified) catalog hit for that same

@@ -398,8 +398,6 @@ def test_a_renamed_github_server_is_recognised_by_its_url_or_image(ght, tmp_path
                    "tool_input": {**REPO, "title": "t", "head": "b", "base": "main"}, **SUB}).allow
 
 
-@pytest.mark.xfail(strict=True, reason="two instances of one server: only the first configured name is recognised "
-                                       "(follow-up)")
 def test_two_renamed_instances_of_the_github_server_are_both_recognised(ght, tmp_path, monkeypatch):
     configure(tmp_path, monkeypatch, {"octo": OCTO, "ghlocal": GHLOCAL})
     for name in ("octo", "ghlocal"):
