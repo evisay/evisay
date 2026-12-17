@@ -22,6 +22,29 @@ def archived_message(row) -> str:
             f"unarchive it with: evisay project unarchive {row['key']}")
 
 
+def _tool_project(settings: dict | None) -> tuple | None:
+    """The test-management project these settings map to: (tool, server, project), or None when there is none."""
+    tm = (settings or {}).get("test_management") or {}
+    if not (tm.get("tool") and tm.get("project") not in (None, "")):
+        return None
+    return (tm["tool"], tm.get("server") or "", str(tm["project"]))
+
+
+def _refuse_a_taken_tool_project(conn, key: str, settings: dict | None) -> None:
+    """One Evisay project per project in a test-management tool: two would publish and import the same tests twice.
+    An archived project still holds its mapping (its links point there)."""
+    wanted = _tool_project(settings)
+    if wanted is None:
+        return
+    for row in conn.execute("select key, settings, archived_at from projects where key <> %s order by key", (key,)):
+        if _tool_project(row["settings"]) == wanted:
+            tool, _, project = wanted
+            held = f"{row['key']} (archived)" if row["archived_at"] is not None else row["key"]
+            raise Invalid(f"{tool} project {project} is already mapped to Evisay project {held}; one Evisay project "
+                          f"per {tool} project. Work in {row['key']}, or delete it first (evisay project delete "
+                          f"{row['key']} --confirm {row['key']})")
+
+
 class ProjectsMixin(ServiceBase):
     def create_project(self, key: str, name: str, settings: dict) -> Project:
         if not KEY_RE.match(key or ""):
@@ -29,6 +52,7 @@ class ProjectsMixin(ServiceBase):
         with self.db.connect() as conn:
             if conn.execute("select 1 from projects where key = %s", (key,)).fetchone():
                 raise Conflict(f"project '{key}' already exists")
+            _refuse_a_taken_tool_project(conn, key, settings)
             row = conn.execute("insert into projects (key, name, settings) values (%s, %s, %s) returning *",
                                (key, name, Jsonb(settings or {}))).fetchone()
         return _project(row)
@@ -53,6 +77,8 @@ class ProjectsMixin(ServiceBase):
             if row["settings_version"] != base_version:
                 raise Conflict(f"project '{key}' settings changed since version {base_version}",
                                current=_project(row).to_dict())
+            if _tool_project(settings) != _tool_project(row["settings"]):  # an unchanged mapping is not checked again
+                _refuse_a_taken_tool_project(conn, key, settings)
             row = conn.execute("""update projects set settings = %s, settings_version = settings_version + 1
                                   where id = %s returning *""", (Jsonb(settings), row["id"])).fetchone()
         return _project(row)

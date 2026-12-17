@@ -415,6 +415,13 @@ def apply(opts: dict, backend_factory, replace: bool = False) -> dict:
     try:
         project = svc.get_project(key)
     except NotFound:
+        # A key that names no project would add a second one next to the user's data: only when they choose that
+        # (`setup reuse replace`), never on its own.
+        existing = [p.key for p in svc.list_projects(include_archived=True)]
+        if existing:
+            saved = cfg.get("active_project") if cfg.get("active_project") in existing else ", ".join(existing)
+            if conflict("project_key", saved, key):
+                return done()
         settings = {"tracker": tracker_settings}
         if envs:
             settings["environments"] = envs

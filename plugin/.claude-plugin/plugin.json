@@ -65,7 +65,7 @@
     "project_key": {
       "type": "string",
       "title": "Project key",
-      "description": "Short key for your project in Evisay, usually the tracker's project key, for example ACME.",
+      "description": "The key of your project in Evisay, for example ACME. If Evisay already has your project, give its key (evisay project list shows them); a new key does not add a project until you confirm it in /evisay:setup.",
       "required": false
     },
     "project_name": {

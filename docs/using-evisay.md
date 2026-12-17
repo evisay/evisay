@@ -103,6 +103,8 @@ Set it up once ("set up Evisay", the Test management step): Xray Cloud, TestRail
 through "Other" (you name the tool, setup maps its server and asks for its status names), always through the tool's
 MCP server. Which servers are recommended or known: [Integrations](integrations.md#test-management). A catalog tool
 may also go through a server outside that list: in Settings, Server → "Another server in Claude Code…", by its name.
+One project in the tool belongs to one Evisay project: mapping a tool project that another Evisay project (archived
+or not) already holds is refused, since both would publish and import the same tests.
 
 The approval gate covers only the test-management tool of the active Evisay project. Calls to other tools' servers,
 or any call while no project with test management is active, pass untouched. On the project's own server, plain reads

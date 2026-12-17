@@ -303,9 +303,9 @@ def test_apply_does_not_overwrite_differing_settings(qa_home, svc):
     cfg = config.load()
     assert cfg["browser_driver"] == "cli" and cfg["active_project"] == "ACME"
     assert config.secret("youtrack") == "old-token"
-    assert set(out["pending"]) == {"browser_driver", "tracker_token", "active_project"}
-    # BETA does not exist yet, so it was created with the new answers; ACME's settings were not touched.
-    assert svc.get_project("BETA").settings["tracker"]["base_url"] == "https://yt2.example.test"
+    assert set(out["pending"]) == {"browser_driver", "tracker_token", "project_key"}
+    # BETA names no project: it is not added next to ACME until the user chooses replace.
+    assert [p.key for p in svc.list_projects()] == ["ACME"]
 
 
 def test_apply_differing_project_settings_are_pending_not_applied(qa_home, svc):
@@ -378,7 +378,7 @@ def test_session_start_message_when_pending(qa_home, svc, monkeypatch):
     msg = hooks.session_start(env={})
     assert "found your existing data" not in msg
     msg = hooks.session_start(env=opts_env(**NEW))
-    assert ("Evisay found your existing data (2 project(s): ACME, BETA). Some install answers differ from your saved "
+    assert ("Evisay found your existing data (1 project(s): ACME). Some install answers differ from your saved "
             "settings; run /evisay:setup to keep or replace them.") in msg
     assert "new-token" not in msg
 
@@ -511,3 +511,27 @@ def test_a_failure_is_retried_once_the_install_options_change(qa_home, monkeypat
     assert not started
     msg = hooks.session_start(env=opts_env(environments="dev1=https://dev1.example.test/"))
     assert started and not failed.exists()
+
+
+def test_install_never_adds_a_second_project_without_asking(qa_home, svc):
+    svc.create_project("JETPROFILE", "Jet", {})
+    config.set_value("active_project", "JETPROFILE")
+    out = plugin_config.apply({"tracker": "youtrack", "tracker_access": "mcp", "project_key": "BAD"}, lambda: svc)
+    assert [p.key for p in svc.list_projects(include_archived=True)] == ["JETPROFILE"]
+    assert "project_key" in out["pending"] and config.load()["active_project"] == "JETPROFILE"
+    [change] = [c for c in plugin_config.pending_changes() if c["field"] == "project_key"]
+    assert change["saved"] == "JETPROFILE" and change["new"] == "BAD"
+
+
+def test_install_adds_the_second_project_once_the_user_chooses_replace(qa_home, svc):
+    svc.create_project("JETPROFILE", "Jet", {})
+    config.set_value("active_project", "JETPROFILE")
+    plugin_config.apply({"tracker": "youtrack", "tracker_access": "mcp", "project_key": "BAD"}, lambda: svc,
+                        replace=True)
+    assert {p.key for p in svc.list_projects()} == {"JETPROFILE", "BAD"}
+
+
+def test_project_key_option_says_an_existing_key_should_be_reused():
+    manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+    text = manifest["userConfig"]["project_key"]["description"]
+    assert "usually the tracker" not in text and "already" in text
