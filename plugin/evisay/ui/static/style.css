@@ -242,3 +242,5 @@ fieldset.field{border:0;padding:0;display:flex;gap:12px;flex-wrap:wrap}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .card.login{margin:10px 0 16px;padding:12px 14px}.card.login h3{margin:0}
 .tbl.grid td{white-space:nowrap}
+.copy-command pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.dialog select{max-width:100%}

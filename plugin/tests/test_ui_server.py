@@ -2103,3 +2103,18 @@ def test_lists_redact_the_servers_own_token(ui, svc, project, monkeypatch):
     cookie = login(srv, port)
     status, out = _settings_post(port, cookie, "test-management/lists", {})
     assert status == 200 and token not in json.dumps(out)
+
+
+def test_settings_test_management_tool_can_be_cleared(ui, svc, project):
+    """No tool: the tool's server, project, folder root, statuses and sync go with it; what to attach stays."""
+    srv, port = ui
+    cookie = login(srv, port)
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "test_management": {
+        "tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1", "folder_root": "Evisay",
+        "statuses": {"pass": "Passed"}, "sync": {"enabled": True}, "evidence": {"passed": [], "failed": ["video"]}}})
+    v = svc.get_project("ACME").settings_version
+    resp, payload = post(port, "/api/p/ACME/settings/test-management",
+                         {"base_version": v, "tool": "", "server": "", "project": ""}, cookie)
+    assert resp.status == 200, payload
+    assert svc.get_project("ACME").settings["test_management"] == {"evidence": {"passed": [], "failed": ["video"]}}
