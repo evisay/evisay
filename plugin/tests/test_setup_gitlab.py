@@ -53,14 +53,6 @@ def test_tracker_repo_option_applies(svc):
     assert svc.get_project("ACME").settings["tracker"]["default_repo"] == "acme/notes"
 
 
-@pytest.mark.skip(reason="replaced by test_setup_github.py::test_version_is_bumped_to_0_18_0: the version moved to 0.18.0")
-def test_version_is_bumped_to_0_16_0():
-    import evisay
-
-    assert evisay.__version__ == "0.17.0"
-    assert 'version = "0.17.0"' in (PLUGIN / "pyproject.toml").read_text()
-
-
 # --- the action input --------------------------------------------------------------------------------------------------
 
 def test_action_input_tracker_repo_maps_to_the_plugin_option():

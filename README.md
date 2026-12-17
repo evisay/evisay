@@ -2,24 +2,34 @@
 
 Evisay (formerly Assay). Moving from Assay? See [docs/migrating-to-evisay.md](docs/migrating-to-evisay.md).
 
-**The QA engineer's AI partner that learns your product, proves what it tested, and never decides for you.**
-
 [![CI](https://github.com/evisay/evisay/actions/workflows/ci.yml/badge.svg)](https://github.com/evisay/evisay/actions/workflows/ci.yml)
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue)](LICENSE)
 ![Free](https://img.shields.io/badge/price-free-brightgreen)
 
-Evisay is a free plugin for Claude Code. You talk to it in plain language — "analyse ACME-12", "explore the sharing
-dialog", "check PR 45" — and it does the slow parts of QA: reads the story and the docs, explores the app, designs
-and reviews test cases, runs them in a real browser or desktop app, and reviews pull requests against the story.
+**Generating tests with AI is easy. Knowing what to test, and why, is not.**
 
-What makes it different from asking a chatbot to "write some tests":
+Evisay works on that second part, with you rather than instead of you. It investigates the story, the docs and the
+code, challenges assumptions (yours included), points out what nobody knows yet, asks instead of guessing, and waits
+for your approval before anything counts as known.
+
+Every investigation, review and exploratory session leaves something behind: product knowledge backed by evidence,
+written down and kept current, so the next task starts from what the team already knows instead of from scratch.
+
+It's free, it runs on your machine, and it's a work in progress that keeps growing.
+
+## How it works
+
+Evisay is a free plugin for Claude Code. You talk to it in plain language ("analyse ACME-12", "explore the sharing
+dialog", "check PR 45") and it does the slow parts of QA with you: reads the story, the docs and the code, explores
+the app, designs and reviews test cases, runs them in a real browser or desktop app, and reviews pull requests
+against the story.
 
 - **It remembers.** Everything it learns about your product is kept as knowledge, each rule quoting the document,
-  story, interview answer or screen it came from. The next story starts from what the team already knows.
+  story, interview answer or screen it came from, so you can always see why it believes something.
+- **It asks instead of guessing.** When the story, the docs and the app disagree, you get a question, not an
+  invented requirement.
 - **It proves.** Every run is pinned to the exact test version it executed, with a screenshot per step and, for
   failures, the page snapshot, console errors, failed requests and a video.
-- **It asks instead of guessing.** When the story, the docs and the app disagree, you get a question — not an
-  invented requirement.
 - **You decide.** Knowledge, tests, bugs, tracker writes and PR comments all wait for your yes. This is enforced by
   hooks, not by good intentions: a helper agent cannot approve its own work.
 - **Your data stays yours.** Tests, runs, evidence and knowledge live in a database on your machine (or a

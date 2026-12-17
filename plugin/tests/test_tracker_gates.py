@@ -200,32 +200,6 @@ def test_unknown_bash_pattern_name_is_an_error(tmp_path):
             hooks.load_policy(path)
 
 
-@pytest.mark.skip(reason="superseded by test_shipped_bash_rules_are_scoped_to_azure (Azure DevOps plan)")
-def test_shipped_policy_has_no_bash_rules_yet():
-    for block in hooks.load_policy()["profiles"].values():
-        assert all(not r["bash"] for r in block["require"])
-
-
-@pytest.mark.skip(reason="superseded by test_shipped_bash_rules_are_scoped_to_one_tracker (GitLab plan)")
-def test_shipped_bash_rules_are_scoped_to_azure():
-    """The shipped vendor-CLI rules (the Azure CLI's) never apply to a Jira or YouTrack project: each names its
-    tracker, and none names tools, so the glob rules are unchanged."""
-    rules = [r for block in hooks.load_policy()["profiles"].values() for r in block["require"] if r["bash"]]
-    assert len(rules) == 2
-    assert all(r.get("trackers") == ["azure"] and not r["tools"] for r in rules)
-
-
-@pytest.mark.skip(reason="replaced by test_shipped_bash_rules_are_scoped_to_one_tracker_github_too: the gh rules for "
-                         "GitHub-tracker projects add three tracker-scoped rules")
-def test_shipped_bash_rules_are_scoped_to_one_tracker():
-    """The shipped vendor-CLI rules (the Azure CLI's and GitLab's) never apply to a Jira or YouTrack project: each
-    names its tracker, and none names tools, so the glob rules are unchanged."""
-    rules = [r for block in hooks.load_policy()["profiles"].values() for r in block["require"] if r["bash"]]
-    assert len(rules) == 4
-    assert all(r.get("trackers") in (["azure"], ["gitlab"]) and not r["tools"] for r in rules)
-    assert sorted(r["trackers"][0] for r in rules) == ["azure", "azure", "gitlab", "gitlab"]
-
-
 def test_shipped_bash_rules_are_scoped_to_one_tracker_github_too():
     """The shipped vendor-CLI rules (the Azure CLI's, GitLab's and GitHub's) never apply to a Jira or YouTrack
     project: each names its tracker, and none names tools, so the glob rules are unchanged. GitHub's: the main
