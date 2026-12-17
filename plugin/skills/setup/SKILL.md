@@ -26,8 +26,10 @@ field to change is enough — the fields left blank keep the values Evisay has.
    the saved settings and nothing was changed: show the user the fields (names; token and database URL
    values are never shown), and ask which they want: **keep** the saved settings
    (`evisay setup reuse --keep`) or **replace** them with the install answers (`evisay setup reuse --replace`,
-   which first copies the saved settings to `~/.evisay/backups/<timestamp>/`). Never choose for them. Then
-   skip every step `evisay setup check` shows as done.
+   which first copies the saved settings to `~/.evisay/backups/<timestamp>/`). Never choose for them.
+   A pending `project_key` means the install's Project key names no project while others exist: replace adds
+   a second project next to them; keep leaves them as they are (then suggest setting the option to the
+   existing key). Then skip every step `evisay setup check` shows as done.
 
 1. **Install.** If `evisay setup check` fails or reports no venv, run `"${CLAUDE_PLUGIN_ROOT}/bin/evisay-setup"`.
    It finds Python 3.11 or 3.12; if the machine only has another version, it installs uv and a Python
