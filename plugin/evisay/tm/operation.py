@@ -110,7 +110,8 @@ def classify(tool_name: str):
         if not matched:
             # nothing recognised: a server whose name says it is a test-management tool (with no mapping on this
             # machine, e.g. a teammate's) is gated all the same; anything else is not a test-management server
-            looks = any(w in snorm for w in _LOOKS_LIKE_TM)
+            looks = any(w in snorm for w in _LOOKS_LIKE_TM) and integrations._bare(
+                tool_name) not in integrations.PLAIN_READS  # a plain read is never gated
             why = "the custom integrations could not be read" if custom_failed else "no mapping on this machine"
             return looks, why if looks else ""
         if integrations.is_read_tool(tool_name, matched):

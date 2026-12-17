@@ -694,15 +694,40 @@ def _log_implicit_phase(payload: dict, context: dict | None, get_svc: Callable[[
         return
 
 
-def _tm_gate(tool: str, profile: str) -> str | None:
+def _tm_not_this_projects_tool(tool: str, project: str | None) -> bool:
+    """True when the call is outside Evisay's work: no project is active (or bound), the project has no
+    test-management tool, or the server is a catalog server of another tool than the project's. Until the project's
+    tool is remembered (the next session start writes it), every test-management server stays gated."""
+    from evisay import integrations
+    from evisay.trackers import active
+    from evisay.tm import operation
+
+    known, used = active.tm_tool(project)
+    if not known:
+        return False
+    if used is None:
+        return True
+    catalog = integrations.tools("test_management")
+    if used not in catalog:
+        return False  # an Other tool: its server could be any of them
+    server = operation._server_part(tool)
+    ids = {m[0] for m in integrations.gate_servers(server)[0]} if server else set()
+    tools_of = {s["id"]: t for t, spec in catalog.items() for s in spec["servers"]}
+    return bool(ids) and all(i in tools_of for i in ids) and used not in {tools_of[i] for i in ids}
+
+
+def _tm_gate(tool: str, profile: str, project: str | None = None) -> str | None:
     """The publish gate: a tool of a test-management MCP server that is not on its read allow-list is a write, and
     is refused unless the main session has a publish operation open (evisay tm approve, after the user's yes).
-    Subagents never write there, open operation or not. A failure to decide refuses the call."""
+    Subagents never write there, open operation or not. Only the active (or bound) project's own tool is gated: work
+    outside Evisay passes. A failure to decide refuses the call."""
     try:
         from evisay.tm import operation
 
         gated, _why = operation.classify(tool)
         if not gated:
+            return None
+        if _tm_not_this_projects_tool(tool, project):
             return None
         if profile != "main":
             return (f"Writing to {tool} is reserved for the main session: return the request to it; it runs "
@@ -892,7 +917,8 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
         return ttype_cache[0][0]
 
     if tool.startswith("mcp__"):
-        refused = _tm_gate(tool, profile)
+        bound = (context or {}).get("project") if profile != "main" else None
+        refused = _tm_gate(tool, profile, str(bound) if bound else None)
         if refused:
             return deny(refused)
         refused = _tracker_mcp_gate(tool, _tool_input(payload), profile, rules, ttype, ttype_cache, svc_box,

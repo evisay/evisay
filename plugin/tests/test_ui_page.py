@@ -2628,6 +2628,21 @@ def test_other_tool_server_can_be_typed(seeded, svc):
     assert result["posts"][0]["body"]["server"] == "qase-team"
 
 
+@pytest.mark.parametrize("tool", ["allure-testops", "xray-cloud", "testrail"])
+def test_catalog_tool_server_can_be_another_server_in_claude_code(seeded, svc, tool):
+    """Any catalog tool through a server outside the catalog (testops, from npx): picked from Claude Code's servers."""
+    _tm_settings(svc, tool=tool)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Choose server…"}, {"wait": 150}, {"choose": ["Server", "other"]}, {"wait": 50},
+        {"type": ["Server name", "testops"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150}]}],
+        canned={"GET /api/p/ACME/settings/test-management/servers": {
+                    "ok": True, "found": [], "configured": ["testops"],
+                    "catalog": [{"id": "lucius-mcp", "label": "lucius-mcp", "level": "recommended", "install": "x"}]},
+                "POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
+    assert "Another server in Claude Code" in json.dumps(result)
+    assert result["posts"][0]["body"]["server"] == "testops"
+
+
 def _manual_exec(svc, steps=2):
     t = svc.draft_test("ACME", "Share a note", "", [Step(f"Do {i}", f"Done {i}") for i in range(1, steps + 1)])
     svc.approve_test(t.key, 1)

@@ -153,9 +153,17 @@ def test_other_tool_cannot_take_a_server_saved_for_another_tool(qa_home):
         settings.validate({"tool": "qase", "server": "zephyr-mcp"})
 
 
-def test_catalog_tool_still_needs_a_known_server(qa_home):
-    with pytest.raises(Invalid, match="not a known testrail server"):
-        settings.validate({"tool": "testrail", "server": "made-up"})
+def test_catalog_tool_takes_another_mcp_server_by_name(qa_home):
+    """A server outside the catalog (allure-testops-mcp from npx, named testops) is saved by name, as for an Other
+    tool: its plain reads pass and every other tool waits for a publish operation."""
+    for tool in integrations.tools("test_management"):  # every catalog tool, and an Other one
+        assert settings.validate({"tool": tool, "server": "my-own-mcp"})["server"] == "my-own-mcp", tool
+    assert settings.validate({"tool": "qase", "server": "my-own-mcp"})["server"] == "my-own-mcp"
+    with pytest.raises(Invalid, match="server name"):
+        settings.validate({"tool": "testrail", "server": "made up; rm"})
+    integrations.save_custom("test_management", "zephyr", "zephyr-mcp", {"create_test": "create_case"})
+    with pytest.raises(Invalid, match="zephyr"):
+        settings.validate({"tool": "testrail", "server": "zephyr-mcp"})
 
 
 def test_unmapped_project_server_plain_reads_pass(qa_home):

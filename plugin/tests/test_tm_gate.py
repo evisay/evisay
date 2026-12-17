@@ -16,6 +16,13 @@ XRAY_READ = "mcp__plugin_xray-cloud_xray__get_test"
 FROZEN = Path(__file__).parent / "fixtures" / "xray_cloud_plugin_tools.txt"
 
 
+@pytest.fixture(autouse=True)
+def active_project(qa_home):
+    """An active project whose test-management tool is not remembered yet: every test-management server is gated."""
+    from evisay import config
+    config.set_value("active_project", "ACME")
+
+
 def call(tool, **extra):
     return {"tool_name": tool, "tool_input": {"summary": "x"}, **extra}
 
@@ -179,10 +186,11 @@ def test_malformed_custom_entry_matching_the_server_is_gated(monkeypatch):
     entries = {"mytm": "oops", "listy": ["read_tools"], "nulls": {"read_tools": "get_case"},
                "good": {"read_tools": ["get_case"]}}
     monkeypatch.setattr(integrations, "custom", lambda cat: entries)
-    for t in ("mcp__mytm__create_case", "mcp__mytm__get_case", "mcp__plugin_x_mytm__create_case",
-              "mcp__listy__make_case", "mcp__nulls__get_case"):
+    for t in ("mcp__mytm__create_case", "mcp__plugin_x_mytm__create_case", "mcp__listy__make_case",
+              "mcp__nulls__create_case"):
         assert operation.classify(t)[0], t
         assert not decide(call(t)).allow, t
+    assert not operation.classify("mcp__mytm__get_case")[0]  # a plain read is never gated
     assert operation.classify("mcp__lucius-mcp__create_test_case")[0]
     assert operation.classify("mcp__good__make_case")[0]
     assert not operation.classify("mcp__good__get_case")[0]
@@ -204,17 +212,19 @@ def test_custom_entry_cannot_open_a_catalog_servers_writes(monkeypatch):
     assert not decide(call(XRAY_WRITE)).allow
     assert decide(call(XRAY_READ)).allow  # both list it
     monkeypatch.setattr(integrations, "custom", lambda cat: {"xray": {"read_tools": []}})
-    assert not decide(call(XRAY_READ)).allow  # matched servers disagree: not a read (fail closed)
+    assert decide(call(XRAY_READ)).allow  # an empty list knows nothing: a plain read name passes
+    assert not decide(call(XRAY_WRITE)).allow
     # even under the server's exact name, a recommended (verified) catalog entry keeps its say
     monkeypatch.setattr(integrations, "custom", lambda cat: {"plugin_xray-cloud_xray": {"read_tools": []}})
-    assert not decide(call(XRAY_READ)).allow
+    assert not decide(call(XRAY_WRITE)).allow
 
 
 def test_mapping_approved_for_a_known_server_replaces_its_empty_catalog_entry(monkeypatch):
     """`pestrail` is in the catalog as `known` with no read list, so every tool is gated. The mapping the user approved
     at setup, saved under that server's exact name, is what the gate uses then: its reads pass, writes stay gated."""
     monkeypatch.setattr(integrations, "custom", lambda cat: {})
-    assert not decide(call("mcp__pestrail__get_case")).allow
+    assert decide(call("mcp__pestrail__get_case")).allow  # a plain read, even with nothing known
+    assert not decide(call("mcp__pestrail__add_case")).allow
     monkeypatch.setattr(integrations, "custom", lambda cat: {
         "pestrail": {"tool": "testrail", "tools": {"create_test": "add_case"}, "read_tools": ["get_case", "add_case"]}})
     assert decide(call("mcp__pestrail__get_case")).allow
@@ -297,7 +307,67 @@ def test_hook_cli_denies_with_exit_2(tmp_path):
     import subprocess
     import sys
 
-    env = {**__import__("os").environ, "EVISAY_HOME": str(tmp_path / "h")}
+    env = dict(__import__("os").environ)  # this test's EVISAY_HOME, whose active project uses Xray
+    _uses("xray-cloud")
     p = subprocess.run([sys.executable, "-m", "evisay", "hook", "pre-tool-use"], input=json.dumps(call(XRAY_WRITE)),
                        capture_output=True, text=True, env=env, cwd=str(Path(hooks.__file__).parent.parent))
     assert p.returncode == 2 and "evisay tm approve" in p.stderr
+
+
+def _uses(tool):
+    from evisay.trackers import active
+    active.remember_settings("ACME", {"test_management": {"tool": tool}} if tool else {})
+
+
+def test_work_outside_evisay_is_not_gated():
+    """No active project, or one without test management: an Allure, Xray or TestRail call is not Evisay's to gate."""
+    from evisay import config
+    allure = "mcp__testops__list_test_cases"
+    assert not decide(call(XRAY_WRITE)).allow
+    _uses(None)
+    assert decide(call(XRAY_WRITE)).allow and decide(call(allure)).allow
+    config.set_value("active_project", None)
+    assert decide(call(XRAY_WRITE)).allow and decide(call(allure)).allow
+
+
+def test_only_the_projects_own_tool_is_gated():
+    _uses("testrail")
+    assert decide(call(XRAY_WRITE)).allow  # Xray is not this project's tool
+    _uses("xray-cloud")
+    assert not decide(call(XRAY_WRITE)).allow
+    assert not decide(call(XRAY_WRITE, **SUB)).allow
+    assert decide(call(XRAY_READ)).allow
+
+
+def test_a_tracker_update_keeps_the_remembered_tool():
+    from evisay.trackers import active
+    _uses("xray-cloud")
+    active.remember("ACME", "jira")
+    assert active.tm_tool("ACME") == (True, "xray-cloud")
+    assert not decide(call(XRAY_WRITE)).allow
+
+
+def test_a_plain_read_of_an_unmapped_server_is_never_gated():
+    """A server nothing maps (testops, from npx) still reads freely; its writes stay gated for the project's tool."""
+    _uses("allure-testops")
+    for read in ("mcp__testops__list_test_cases", "mcp__testops__get_launch", "mcp__testops__search_test_plans"):
+        assert decide(call(read)).allow, read
+    for write in ("mcp__testops__create_test_case", "mcp__testops__get_or_create_launch", "mcp__testops__run_query"):
+        assert not decide(call(write)).allow, write
+
+
+def test_a_read_name_that_can_write_stays_gated_on_an_unmapped_server():
+    _uses("testrail")
+    assert not decide(call("mcp__testrail-ish__get_cases")).allow  # TestRail's get_cases can write a file
+
+
+@pytest.mark.parametrize("tool", ["allure-testops", "xray-cloud", "testrail", "qase"])
+def test_the_projects_own_unmapped_server_reads_freely(tool):
+    """Whatever the tool, the project's own server outside the catalog reads freely; its writes need the user's yes."""
+    integrations.remember_tm_server({"test_management": {"tool": tool, "server": "testops"}})
+    _uses(tool)
+    assert decide(call("mcp__testops__list_test_cases")).allow
+    assert decide(call("mcp__testops__get_test_case")).allow
+    assert not decide(call("mcp__testops__create_test_case")).allow
+    operation.open("publish ACME-T1")
+    assert decide(call("mcp__testops__create_test_case")).allow

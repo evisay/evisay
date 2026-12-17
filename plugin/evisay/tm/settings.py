@@ -140,18 +140,17 @@ def validate(setting, complete: bool = False) -> dict:
         if tool is None:
             raise Invalid("set test_management.tool before test_management.server")
         ids = _server_ids(tool)
-        if not integrations.is_catalog_tool(tool):
-            # an Other tool's server needs no mapping: any MCP server name, unless it is saved for another tool
+        if not integrations.is_catalog_tool(tool) or server not in ids:
+            # an Other tool's server, or a catalog tool's server outside the catalog, needs no mapping: any MCP server
+            # name, unless it is saved for another tool (its plain reads pass the gate, other tools wait for approval)
             if not isinstance(server, str) or not _SERVER_NAME.match(server):
                 raise Invalid(f"test_management.server must be an MCP server name (letters, digits, '.', '_', '-'), "
                               f"not '{server}'")
-            other = (integrations.custom(CATEGORY).get(server) or {}).get("tool")
+            catalog_of = {sid: t for t in integrations.tools(CATEGORY) for sid in _server_ids(t)
+                          if integrations.is_catalog_tool(t)}
+            other = catalog_of.get(server) or (integrations.custom(CATEGORY).get(server) or {}).get("tool")
             if other and other != tool:
                 raise Invalid(f"test_management.server '{server}' is saved on this machine for {other}, not {tool}")
-        elif server not in ids:
-            raise Invalid(f"test_management.server '{server}' is not a known {tool} server; known or saved custom: "
-                          f"{ids}. If the project already uses it, this machine has no mapping for it yet: run "
-                          f"/evisay:setup test-management")
     for key in ("project", "folder_root"):
         if out.get(key) is not None and (not isinstance(out[key], str) or not out[key].strip()):
             raise Invalid(f"test_management.{key} must be a non-empty string")
