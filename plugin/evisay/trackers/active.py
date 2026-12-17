@@ -191,3 +191,17 @@ def tm_tool(project_key: str | None = None):
     except Exception:  # noqa: BLE001
         pass
     return False, None
+
+
+def forget(project_key: str) -> None:
+    """Drop a deleted project's entry. Never raises."""
+    try:
+        data = _read()
+        if data.pop(project_key, None) is None:
+            return
+        path = _cache_file()
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(data))
+        tmp.replace(path)
+    except Exception:  # noqa: BLE001
+        pass

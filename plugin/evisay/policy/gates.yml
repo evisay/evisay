@@ -234,7 +234,7 @@ profiles:
       - '\b(?:evisay|assay)["'']?\s+import\b(?![^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+import\b)(?![^|;&\n]*\s--dry-run(?=\s|$))'
       - '(?:^|(?<=[|;&\n]))(?=([^|;&\n]*?\b(?:evisay|assay)["'']?[^\S\n]+import\b))\1[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
       - '\b(?:evisay|assay)["'']?[^\S\n]*\n\s*import\b[^|;&\n]*(["''`#<>]|\$\(|\s--(\s|$))'
-      - '\b(?:evisay|assay)["'']?\s+(project\s+(archive|unarchive)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
+      - '\b(?:evisay|assay)["'']?\s+(project\s+(archive|unarchive|delete)|mark\s+(dismiss|close|add)|kb\s+(retire|unretire))\b'
       - '\b(?:evisay|assay)["'']?\s+credential\s+(add|remove)\b'
       - '\b(?:evisay|assay)["'']?\s+evidence\s+attach\b'
       # Environment rules and check-ins are the main session's (it carries out the steps, with the user's yes).

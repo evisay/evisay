@@ -251,6 +251,10 @@ stops it.
   `OLD is now NEW`.
 - `evisay project archive KEY --note "…"` makes a finished project read-only for everyone (only you, not a helper
   agent, can do it); `evisay project unarchive KEY` undoes it.
+- `evisay project delete KEY --confirm KEY` (or Setup → Delete…, typing the key) deletes a project and everything in
+  it. A backup goes to `~/.evisay/backups/deleted-KEY-<time>.evisay` first, with secrets replaced, and `evisay restore` brings
+  it back; `--no-backup` skips it. Evidence bytes no other project uses are removed too. On a shared database the
+  project is gone for everyone. Only you, not a helper agent, can do it.
 - `evisay kb retire ITEM [--into ITEM] --note "…"` takes a knowledge item out of current knowledge; `evisay kb unretire
   ITEM` brings it back.
 - `evisay kb check` marks pairs that look like duplicates or contradictions, and tests that cite retired knowledge.

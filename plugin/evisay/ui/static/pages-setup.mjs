@@ -32,12 +32,13 @@ export function CopyCommand({ text }) {
     <button type="button" class="btn small" onClick=${copy}>Copy</button></div>`;
 }
 
-export function TextBody({ title, fields, submit, close }) {
+export function TextBody({ title, fields, submit, note, close }) {
   const [values, setValues] = useState(Object.fromEntries(fields.map((f) => [f.name, f.value || ""])));
   const set = (name, v) => setValues((now) => ({ ...now, [name]: v }));
   return html`<form onSubmit=${(e) => { e.preventDefault(); close(Object.fromEntries(
       Object.entries(values).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]))); }}>
     <h3>${title}</h3>
+    ${note ? html`<p class="muted small">${note}</p>` : null}
     ${fields.map((f) => f.choices
       ? html`<label class="field" key=${f.name}>${f.label} <select value=${values[f.name]}
           onChange=${(e) => set(f.name, e.target.value)}>
@@ -72,6 +73,15 @@ export function SetupPage() {
     notify(`${v.key} created`);
     location.hash = `#/p/${enc(v.key)}/settings`;
   });
+  const remove = (p) => guard(async () => {
+    const v = await openDialog(TextBody, { title: `Delete ${p.key}? This cannot be undone`, submit: "Delete project",
+      note: `Everything in ${p.key} goes: tests, runs, evidence, knowledge. A backup is written to ~/.evisay/backups first
+        (evisay restore brings it back). On a shared database it is gone for everyone.`,
+      fields: [{ name: "confirm", label: `Type ${p.key} to confirm` }] });
+    if (!v) return;
+    const r = await post(`/api/projects/delete`, { key: p.key, confirm: v.confirm });
+    notify(r.backup ? `${p.key} deleted; backup: ${r.backup}` : `${p.key} deleted`);
+  });
   const activate = (p) => guard(async () => {
     await post(`/api/projects/active`, { key: p.key });
     notify(`${p.key} is the active project`);
@@ -101,7 +111,8 @@ export function SetupPage() {
         <td>${p.active ? html`<span class="ok">active</span>` : html`<button type="button" class="btn small"
           disabled=${busy} onClick=${activate(p)}>Make active<span class="sr-only"> ${p.key}</span></button>`}</td>
         <td class="buttons"><button type="button" class="btn small" onClick=${() => {
-          location.hash = `#/p/${enc(p.key)}/settings`; }}>Settings<span class="sr-only"> of ${p.key}</span></button></td>
+          location.hash = `#/p/${enc(p.key)}/settings`; }}>Settings<span class="sr-only"> of ${p.key}</span></button>
+          <button type="button" class="btn small" disabled=${busy} onClick=${remove(p)}>Delete…<span class="sr-only"> ${p.key}</span></button></td>
       </tr>`)}</tbody></table>` : html`<p class="muted">No project yet.</p>`}
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${create}>Create project…</button></div>
     </section>
