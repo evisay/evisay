@@ -2741,3 +2741,11 @@ def test_settings_page_totp_shows_the_code_and_reads_a_browser_session(seeded, s
     assert posts == [("/api/p/ACME/settings/secret/code", {"alias": "shop-admin"}),
                      ("/api/p/ACME/settings/secret/capture", {"alias": "shop-admin", "env": "staging",
                                                               "session": "default"})]
+
+
+def test_where_apps_run_keeps_a_machine_that_cannot_be_driven_yet(seeded, svc):
+    from evisay import config
+    config.set_machine("lab", {"kind": "screen", "host": "lab.local"})
+    config.set_machine_for("ACME", "staging", "web", "lab")
+    page = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]
+    assert "lab (not drivable yet)" in page["text"]

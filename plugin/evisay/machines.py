@@ -27,7 +27,7 @@ def add(name: str, kind: str, **fields) -> dict:
     if fields.get("via") not in (None, "", "rdp", "vnc"):
         raise Invalid("via must be rdp or vnc")
     if NEEDS[kind] and not fields.get(NEEDS[kind]):
-        raise Invalid(f"a {kind} machine needs --{NEEDS[kind]}")
+        raise Invalid(f"a {kind} machine needs an {NEEDS[kind]}")
     if name in config.machines():
         raise Invalid(f"you already have a machine {name}")
     entry = {"kind": kind, **{k: fields[k] for k in FIELDS if fields.get(k)}}

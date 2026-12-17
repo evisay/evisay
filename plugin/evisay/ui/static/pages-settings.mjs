@@ -523,7 +523,9 @@ export function SettingsPage({ project }) {
           <label><span class="sr-only">Machine for ${a.name} on ${e.name}</span><select aria-label=${`Machine for ${a.name} on ${e.name}`} disabled=${busy}
             value=${((d.machine_for || {})[e.name] || {})[a.name] || "local"}
             onChange=${(ev) => useMachine(e.name, a.name, ev.target.value)()}>
-            ${d.machine.machines.filter((m) => m.drivable).map((m) => html`<option key=${m.name} value=${m.name}>${m.name}</option>`)}
+            ${d.machine.machines.filter((m) => m.drivable || m.name === ((d.machine_for || {})[e.name] || {})[a.name])
+              .map((m) => html`<option key=${m.name} value=${m.name} disabled=${!m.drivable}>${m.name}${m.drivable ? ""
+                : " (not drivable yet)"}</option>`)}
           </select></label></td>`)}</tr>`)}</tbody></table>
     </section>
   </div>`;
