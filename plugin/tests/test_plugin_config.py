@@ -467,3 +467,47 @@ def test_session_start_reports_an_unreadable_environment_once(qa_home, svc, monk
     first = hooks.session_start(env)
     assert "name=https://new.acme.test" in first and "could not apply" not in first
     assert "new.acme.test" not in hooks.session_start(env)  # said once; not again on every session
+
+
+def _old_failure(qa_home, days_ago=9):
+    import os
+    import time
+    failed = qa_home / "state" / "setup.failed"
+    failed.parent.mkdir(parents=True, exist_ok=True)
+    failed.write_text("environments must be name=url pairs separated by commas")
+    then = time.time() - days_ago * 86400
+    os.utime(failed, (then, then))
+    return failed
+
+
+def test_a_failure_from_before_the_plugin_was_updated_is_retried(qa_home, monkeypatch, tmp_path):
+    """A failure older than the installed plugin (here: the rename to Evisay) no longer blocks: install again."""
+    started = []
+    monkeypatch.setattr(plugin_config, "_spawn_setup", lambda log: started.append(log))
+    root = tmp_path / "plugin"
+    root.mkdir()
+    (root / "pyproject.toml").write_text("[project]\nname='evisay'\n")
+    monkeypatch.setattr(plugin_config, "PLUGIN_ROOT", root)
+    failed = _old_failure(qa_home)
+    msg = hooks.session_start(env={})
+    assert started and "installing" in msg and not failed.exists()
+
+
+def test_a_failure_is_retried_once_the_install_options_change(qa_home, monkeypatch, tmp_path):
+    started = []
+    monkeypatch.setattr(plugin_config, "_spawn_setup", lambda log: started.append(log))
+    root = tmp_path / "plugin"
+    root.mkdir()
+    (root / "pyproject.toml").write_text("[project]\nname='evisay'\n")
+    import os
+    import time
+    then = time.time() - 30 * 86400
+    os.utime(root / "pyproject.toml", (then, then))
+    monkeypatch.setattr(plugin_config, "PLUGIN_ROOT", root)
+    failed = _old_failure(qa_home)
+    msg = hooks.session_start(env=opts_env(environments="https://dev1.example.test/"))
+    assert not started and "name=url" in msg and "(on " in msg  # still the same options: reported, with its date
+    msg = hooks.session_start(env=opts_env(environments="https://dev1.example.test/"))
+    assert not started
+    msg = hooks.session_start(env=opts_env(environments="dev1=https://dev1.example.test/"))
+    assert started and not failed.exists()
