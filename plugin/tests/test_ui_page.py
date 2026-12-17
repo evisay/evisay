@@ -2448,6 +2448,22 @@ def test_sections_say_project_not_team(seeded, svc):
     assert "Trackerproject" in text.replace(" ", "") and "Trackerteam" not in text.replace(" ", "")
 
 
+def test_settings_page_lists_other_stored_secrets_by_name(seeded, svc):
+    """Every stored secret shows: those no login of the project uses are listed by name, a login name marked as not
+    a secret, and can be changed or forgotten; no value reaches the page."""
+    from evisay import secrets
+    secrets.provider().set("sales.bypass.user", "OTHER-USER-VALUE")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Change… sales.bypass.user"}, {"wait": 100}, {"type": ["New value", "new-user"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={"POST /api/p/ACME/settings/secret": {"ok": True, "alias": "sales.bypass.user", "set": True}})
+    (page,) = result["steps"]
+    for want in ("Other secrets on this machine", "sales.bypass.user", "login name, not treated as a secret"):
+        assert want in page["text"], want
+    assert "OTHER-USER-VALUE" not in json.dumps(result)
+    assert result["posts"][0]["body"] == {"alias": "sales.bypass.user", "value": "new-user"}
+
+
 def test_settings_page_sets_a_login_value_for_one_environment(seeded, svc):
     """The login grid has a column for all environments and one per environment; Set… in a column posts the value
     for that environment only."""

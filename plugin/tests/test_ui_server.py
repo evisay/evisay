@@ -1655,6 +1655,26 @@ def test_settings_login_values_per_environment(ui, svc, project):
     assert secrets.provider().get("shop-admin@dev1.password") is None
 
 
+def test_settings_lists_every_other_stored_secret_by_name(ui, svc, project):
+    """Stored secrets no login or tracker token of this project shows are listed by name (never value), marked
+    when they are a login name, and can be forgotten; a name not stored is still refused."""
+    from evisay import secrets
+    srv, port = ui
+    cookie = login(srv, port)
+    svc.add_credential("ACME", "shop-admin", "login")
+    secrets.provider().set("shop-admin.username", "shared-user")
+    secrets.provider().set("sales.bypass.user", "someone@example.com")
+    secrets.provider().set("zendesk.token", "zd-token-value")
+    resp, payload = get(port, "/api/p/ACME/settings", cookie)
+    assert b"someone@example.com" not in payload and b"zd-token-value" not in payload
+    assert js(payload)["other_secrets"] == [{"alias": "sales.bypass.user", "login_name": True},
+                                            {"alias": "zendesk.token", "login_name": False}]
+    assert _settings_post(port, cookie, "secret/forget", {"alias": "zendesk.token"})[0] == 200
+    assert secrets.provider().get("zendesk.token") is None
+    assert _settings_post(port, cookie, "secret/forget", {"alias": "never.stored"})[0] == 400
+    assert secrets.provider().get("sales.bypass.user") == "someone@example.com"
+
+
 def test_settings_add_and_remove_a_login(ui, svc, project):
     srv, port = ui
     cookie = login(srv, port)

@@ -243,3 +243,20 @@ def test_secret_status_works_without_database(capsys, monkeypatch):
     assert "db-pass-123" not in out
     assert cli.main(["secret", "status", "nothing"]) == 0
     assert _body(capsys.readouterr().out)["status"] == "missing"
+
+
+def test_login_names_are_not_secret_values(monkeypatch):
+    secrets.provider().set("acct.username", "alice@example.com")
+    secrets.provider().set("acct.password", "p4ss-Word-99")
+    secrets.provider().set("sales-bypass@dev1.user", "bob@example.com")
+    monkeypatch.setenv("EVISAY_SECRET_SSO_EMAIL", "carol@example.com")
+    known = secrets.known_values()
+    assert not {"alice@example.com", "bob@example.com", "carol@example.com"} & set(known)
+    assert "p4ss-Word-99" in known
+    assert secrets.scrub("signed in as alice@example.com") == "signed in as alice@example.com"
+
+
+def test_is_login_name():
+    assert all(secrets.is_login_name(a) for a in ("a.user", "a.username", "a@dev1.email", "a.login"))
+    assert not any(secrets.is_login_name(a) for a in ("a.password", "a.totp", "tracker_token", "a.services_token",
+                                                      "user", "a.user_token"))
