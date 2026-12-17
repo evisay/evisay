@@ -418,7 +418,7 @@ def save_test_management(svc, b: dict, project: str) -> dict:
         if not isinstance(b["statuses"], dict):
             raise Invalid("statuses must be a mapping of results to the tool's status names")
         tm["statuses"] = {k: v for k, v in b["statuses"].items() if v}
-    checked = tm_settings.validate(tm, complete=True)
+    checked = tm_settings.validate(tm)  # step by step: tool, then server, then project (setup check says what is missing)
     after = copy.deepcopy(before)
     after["test_management"] = checked
     _refuse_orphaning_links(svc, project, before, after)

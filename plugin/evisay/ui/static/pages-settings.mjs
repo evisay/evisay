@@ -1,7 +1,7 @@
 // #/p/KEY/settings: the project's settings and this machine's. Every change goes through the same checks as setup
 // and the CLI; secrets are shown only as set or missing, and can be replaced or forgotten, never read.
 import { useRef, useState } from "./vendor/htm-preact-standalone.mjs";
-import { post } from "./api.mjs";
+import { get, post } from "./api.mjs";
 import { html, enc, useFetch, useGuard, Loading, notify, confirmDialog, openDialog } from "./components.mjs";
 import { CopyCommand, SetupOverview, TextBody } from "./pages-setup.mjs";
 
@@ -24,7 +24,9 @@ const fromText = (kind, text) => {
   if (kind === "list") return text.split(/[\s,]+/).filter(Boolean);
   return text;
 };
-const Scope = ({ team }) => html`<span class="muted small scope">${team ? "team" : "only you"}</span>`;
+const Scope = ({ project }) => (project
+  ? html`<span class="muted small scope" title="Shared with everyone on this database; on a local database, only you">project</span>`
+  : html`<span class="muted small scope">only you</span>`);
 const MACHINE_LABELS = {
   browser_driver: "Browser driver", "user.name": "Your name", "user.email": "Your email",
   "ui.base_url": "Link base for exports",
@@ -186,19 +188,12 @@ export function SettingsPage({ project }) {
     const v = await openDialog(LoginBody, { types: d.login_types });
     if (v) { await post(`/api/p/${enc(project)}/settings/login`, v); notify(`${v.alias} added: set its values below`); }
   });
-  const tm = d.test_management;
-  const editTm = guard(async () => {
-    const v = await openDialog(TmBody, { tm, choices: d.tm_choices });
-    if (!v) return;
-    await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, ...v });
-    notify("Test management saved");
-  });
   const agentKeys = Object.keys(d.machine.values).filter((k) => k.startsWith("agents."));
   // what applies on this machine without your own choice: the team's, else the agent's own
   const teamDefault = (key) => {
     const [, agent, field] = key.split(".");
     const team = (d.agents.values[agent] || {})[field];
-    if (team) return `team's (${team})`;
+    if (team) return `project's (${team})`;
     const own = (d.agents.defaults[agent] || {})[field];
     return `default (${own || "Claude Code's"})`;
   };
@@ -299,7 +294,7 @@ export function SettingsPage({ project }) {
       <div class="actions"><button type="button" class="btn" onClick=${() => { location.hash = "#/setup"; }}>All projects…</button></div>
     </section>
 
-    <section ref=${at("tracker")}><h2>Tracker <${Scope} team /></h2>
+    <section ref=${at("tracker")}><h2>Tracker <${Scope} project /></h2>
       ${tr.type ? html`<table class="tbl kv"><tbody>
         <tr><th>Type</th><td>${tr.type}</td></tr>
         <tr><th>Access</th><td>${tr.access === "mcp" ? "MCP server" : tr.access === "api" ? "API token" : tr.access || "—"}</td></tr>
@@ -310,21 +305,11 @@ export function SettingsPage({ project }) {
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTracker}>Edit tracker…</button></div>
     </section>
 
-    <section ref=${at("test-management")}><h2>Test management <${Scope} team /></h2>
-      ${tm.tool ? html`<table class="tbl kv"><tbody>
-        <tr><th>Tool</th><td>${tm.tool}</td></tr>
-        <tr><th>MCP server</th><td>${tm.server || "—"}</td></tr>
-        <tr><th>Project in the tool</th><td>${tm.project || "—"}</td></tr>
-        <tr><th>Folder for Evisay's tests</th><td>${tm.folder_root || html`<span class="muted">the tool's root</span>`}</td></tr>
-        <tr><th>Evidence sent</th><td>${tm.evidence ? `passed: ${tm.evidence.passed} · failed: ${tm.evidence.failed} · video: ${tm.evidence.video}` : "defaults"}</td></tr>
-        ${tm.sync ? html`<tr><th>Sync</th><td>${tm.sync.enabled ? `on, ${tm.sync.direction || ""}` : "off"}
-          <span class="muted small"> (set up in Claude Code: "set up test sync")</span></td></tr>` : null}
-      </tbody></table>` : html`<p class="muted">Not set up. Evisay publishes approved tests and results to Xray, TestRail or
-        Allure TestOps through the tool's MCP server.</p>`}
-      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editTm}>${tm.tool ? "Edit…" : "Set up…"}</button></div>
+    <section ref=${at("test-management")}><h2>Test management <${Scope} project /></h2>
+      <${TmSection} d=${d} project=${project} base=${base} busy=${busy} guard=${guard} />
     </section>
 
-    <section ref=${at("apps")}><h2>Apps <${Scope} team /></h2>
+    <section ref=${at("apps")}><h2>Apps <${Scope} project /></h2>
       <p class="muted">What is tested and what drives it: a web app in a browser, or a desktop client.</p>
       <table class="tbl">
         <thead><tr><th>App</th><th>Kind</th><th>Driver</th><th>Description</th><th></th></tr></thead>
@@ -338,7 +323,7 @@ export function SettingsPage({ project }) {
             ${a.default ? null : html`<button type="button" class="btn small" disabled=${busy} onClick=${removeApp(a)}>Remove…</button>`}</td>
         </tr>`)}</tbody></table>
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editApp(null)}>Add app…</button></div>
-      <label class="field">Browser driver for the team <select value=${d.browser_driver || ""} disabled=${busy}
+      <label class="field">Browser driver for the project <select value=${d.browser_driver || ""} disabled=${busy}
           onChange=${(e) => setDriver(e.target.value)()}>
         <option value="">each person's own (This machine)</option>
         ${d.machine.choices.browser_driver.map((c) => html`<option key=${c} value=${c}>${driverName(c)}</option>`)}
@@ -348,7 +333,7 @@ export function SettingsPage({ project }) {
           : "To drive the desktop app, on this machine:"}</p><${CopyCommand} text=${text} /></div>`)}
     </section>
 
-    <section ref=${at("environments")}><h2>Environments <${Scope} team /></h2>
+    <section ref=${at("environments")}><h2>Environments <${Scope} project /></h2>
       ${d.environments.map((e) => html`<div class="card env" key=${e.name}>
         <div class="headline"><h3>${e.name}</h3>
           <span class="muted">${FLAG_WORDS[e.exploration] || e.exploration}${e.exploration_set ? "" : " (default)"}</span>
@@ -363,7 +348,7 @@ export function SettingsPage({ project }) {
           <thead><tr><th>When</th><th>What to do</th><th>Undo after</th><th>Applies to</th><th>For</th><th></th></tr></thead>
           <tbody>${e.rules.map((r) => html`<tr key=${r.level + r.id}>
             <td>${r.when}</td><td><b>${r.id}</b> ${r.do}</td><td>${r.undo || html`<span class="muted">—</span>`}</td>
-            <td>${scopeText(r.for)}</td><td>${r.level === "team" ? "team" : "only you"}</td>
+            <td>${scopeText(r.for)}</td><td>${r.level === "team" ? "project" : "only you"}</td>
             <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${removeRule(e, r)}>Remove…</button></td>
           </tr>`)}</tbody></table>` : html`<p class="muted small">No rules: nothing to do before or while using ${e.name}.</p>`}
         <div class="actions"><button type="button" class="btn small" disabled=${busy} onClick=${addRule(e)}>Add rule…</button></div>
@@ -396,7 +381,7 @@ export function SettingsPage({ project }) {
       ${!d.secrets.length ? html`<p class="muted">No secrets for this project.</p>` : null}
     </section>
 
-    <section ref=${at("roles")}><h2>Roles <${Scope} team /></h2>
+    <section ref=${at("roles")}><h2>Roles <${Scope} project /></h2>
       <p class="muted">Who uses the app (admin, member, guest): explorers and runs log in as one of them.</p>
       ${Object.keys(d.roles).length ? html`<table class="tbl">
         <thead><tr><th>Role</th><th>Description</th><th>Login page</th><th></th></tr></thead>
@@ -409,7 +394,7 @@ export function SettingsPage({ project }) {
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editRole(null)}>Add role…</button></div>
     </section>
 
-    <section ref=${at("exploration")}><h2>Exploration <${Scope} team /></h2>
+    <section ref=${at("exploration")}><h2>Exploration <${Scope} project /></h2>
       <p class="muted">Safety limits for explorers, on every environment that allows exploration.</p>
       <table class="tbl kv"><tbody>${EXPLORATION.map(([k, label]) => html`<tr key=${k}><th>${label}</th>
         <td>${ex.values[k] !== undefined ? shown(ex.values[k])
@@ -418,7 +403,7 @@ export function SettingsPage({ project }) {
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editExploration}>Edit limits…</button></div>
     </section>
 
-    <section ref=${at("evidence")}><h2>Evidence <${Scope} team /></h2>
+    <section ref=${at("evidence")}><h2>Evidence <${Scope} project /></h2>
       ${Object.entries(ev.choices).map(([k, choices]) => html`<label class="field" key=${k}>${EVIDENCE_WORDS[k] || k}
         <select value=${ev.values[k] || ""} disabled=${busy} onChange=${(e) => setEvidence(k, e.target.value)()}>
           <option value="">${ev.defaults[k]} (default)</option>
@@ -428,7 +413,7 @@ export function SettingsPage({ project }) {
         every step, for audits. Network: full keeps each step's network list.</p>
     </section>
 
-    <section ref=${at("code")}><h2>Code <${Scope} team /></h2>
+    <section ref=${at("code")}><h2>Code <${Scope} project /></h2>
       <p class="muted">Local clones for code analysis, and where the automation code lives.</p>
       ${Object.keys(code.repos).length ? html`<table class="tbl">
         <thead><tr><th>Repo</th><th>Local path</th><th>Remote</th><th>Host</th><th></th></tr></thead>
@@ -445,8 +430,8 @@ export function SettingsPage({ project }) {
       </tr></tbody></table>
     </section>
 
-    <section ref=${at("agents")}><h2>Agent models <${Scope} team /></h2>
-      <p class="muted">The team's model and effort for each agent; your own choice under This machine wins.</p>
+    <section ref=${at("agents")}><h2>Agent models <${Scope} project /></h2>
+      <p class="muted">The project's model and effort for each agent; your own choice under This machine wins.</p>
       <table class="tbl"><tbody>${ag.choices.agents.map((a) => html`<tr key=${a}><th>${a}</th>
         <td><label class="field">${a} model <select value=${(ag.values[a] || {}).model || ""} disabled=${busy}
             onChange=${(e) => setAgent(a, "model", e.target.value)()}>
@@ -491,34 +476,255 @@ function MachineTextBody({ label, value: v0, close }) {
   </form>`;
 }
 
-// Test management: the tool, one of its MCP servers known on this machine, the project in the tool, an optional folder
-// and what evidence is sent. A tool change while tests are linked under the old one is refused by the server.
-function TmBody({ tm, choices, close }) {
-  const [v, setV] = useState({ tool: tm.tool || "", server: tm.server || "", project: tm.project || "",
-    folder_root: tm.folder_root || "", evidence: { passed: "final", failed: "full", video: "failed", ...(tm.evidence || {}) } });
-  const servers = choices.servers[v.tool] || [];
-  const set = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); };
-  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v.tool && v.server && v.project) close(v); }}>
-    <h3>Test management</h3>
-    <label class="field">Tool <select aria-label="Tool" value=${v.tool}
-        onChange=${(e) => { const x = e.target.value; setV((now) => ({ ...now, tool: x, server: "" })); }}>
+// Test management, in steps that each save on their own: tool, server, project, statuses, what is attached to
+// results, reach and sync. A later step says what it waits for. Checks are the server's (as `evisay project set`).
+const KIND_WORDS = { final_screenshot: "Final screenshot", step_screenshots: "Screenshot of every step", video: "Video",
+                     console: "Console log", network: "Network list", a11y: "Accessibility snapshot" };
+const KIND_NEEDS = { final_screenshot: "screenshot", step_screenshots: "screenshot", video: "video", console: "console",
+                     network: "network", a11y: "a11y" };
+const RESULT_WORDS = { pass: "Passed", fail: "Failed", blocked: "Blocked", data_issue: "Data issue", not_run: "Not run" };
+const GROUP_WORDS = { ready: "ready", needs_work: "needs work", obsolete: "obsolete", skip: "skip" };
+const DIRECTION_WORDS = { from_tool: "from the tool", to_tool: "to the tool", both: "both ways" };
+const TRUTH_WORDS = { tool: "the tool", evisay: "Evisay", ask: "ask each time" };
+const waiting = (text) => html`<span class="muted">${text}</span>`;
+
+function TmSection({ d, project, base, busy, guard }) {
+  const [lists, setLists] = useState(null);
+  const [reached, setReached] = useState(null);
+  const tm = d.test_management;
+  const c = d.tm_choices;
+  const other = tm.tool && !c.tools.includes(tm.tool);
+  const save = (body, done) => guard(async () => {
+    await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, ...body });
+    notify(done);
+  });
+  const saveSync = (body, done) => guard(async () => {
+    await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, ...body });
+    notify(done);
+  });
+  const chooseTool = guard(async () => {
+    const v = await openDialog(ToolBody, { tool: tm.tool || "", tools: c.tools });
+    if (!v || v.tool === tm.tool) return;
+    await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, tool: v.tool, server: "", project: "" });
+    notify(`Tool: ${v.tool}`);
+  });
+  const chooseServer = guard(async () => {
+    for (;;) {
+      const found = await get(`/api/p/${enc(project)}/settings/test-management/servers?tool=${enc(tm.tool)}`);
+      const v = await openDialog(ServerBody, { tool: tm.tool, server: tm.server || "", found, other });
+      if (!v) return;
+      if (v.again) continue;
+      await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, server: v.server });
+      notify(`Server: ${v.server}`);
+      return;
+    }
+  });
+  const loadLists = async () => {
+    const v = await post(`/api/p/${enc(project)}/settings/test-management/lists`, {});
+    setLists(v);
+    return v;
+  };
+  const editProject = guard(async () => {
+    const v = await openDialog(ProjectBody, { tm, lists, load: loadLists });
+    if (v) { await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, ...v }); notify("Project saved"); }
+  });
+  const editResults = guard(async () => {
+    const v = await openDialog(ResultStatusBody, { statuses: tm.statuses || {}, defaults: c.default_statuses[tm.tool] || {},
+                                                   required: other, offered: (lists && lists.statuses) || [] });
+    if (v) { await post(`/api/p/${enc(project)}/settings/test-management`, { ...base, statuses: v }); notify("Result statuses saved"); }
+  });
+  const sync = { enabled: false, direction: "from_tool", source_of_truth: "ask", interval_hours: 4, statuses: {}, folders: {},
+                 ...(tm.sync || {}) };
+  const editItems = guard(async () => {
+    const v = await openDialog(ItemStatusBody, { statuses: sync.statuses || {} });
+    if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, statuses: v }); notify("Item statuses saved"); }
+  });
+  const checkReach = guard(async () => {
+    setReached(await post(`/api/p/${enc(project)}/settings/test-management/reach`, {}));
+  });
+  // what the project's drivers capture: each app's driver, else the project's browser driver
+  const appDrivers = d.apps.map((a) => [a.name, a.driver || a.effective_driver || d.browser_driver]).filter(([, x]) => x);
+  const lacking = (k) => appDrivers.filter(([, x]) => !(c.captures[x] || []).includes(KIND_NEEDS[k])).map(([n]) => n);
+  const evidence = tm.evidence || { passed: [], failed: [] };
+  const toggle = (verdict, k) => {
+    const now = new Set(evidence[verdict] || []);
+    if (now.has(k)) now.delete(k); else now.add(k);
+    const next = { ...evidence, [verdict]: c.evidence_kinds.filter((x) => now.has(x)) };
+    return save({ evidence: { passed: next.passed || [], failed: next.failed || [] } }, "Attachments saved");
+  };
+  const hasMcp = appDrivers.some(([, x]) => x === "mcp");
+  const attachNote = { unverified: "Not yet confirmed with this server.",
+                       depends: "Depends on the server: the publisher says in its preview if it can't attach." }[c.attach];
+  const statusText = (m) => Object.entries(m || {}).map(([k, v]) => `${RESULT_WORDS[k] || k} → ${v}`).join(" · ");
+  const items = Object.entries(sync.statuses || {});
+  const noServer = !tm.server ? waiting(tm.tool ? "Choose a server first" : "Choose a tool first") : null;
+  return html`<table class="tbl kv"><tbody>
+      <tr><th>Tool</th><td>${tm.tool || waiting("not set")}
+        <button type="button" class="btn small" disabled=${busy} onClick=${chooseTool}>Choose tool…</button></td></tr>
+      <tr><th>Server</th><td>${!tm.tool ? waiting("Choose a tool first") : html`${tm.server || waiting("not set")}
+        <button type="button" class="btn small" disabled=${busy} onClick=${chooseServer}>Choose server…</button>`}</td></tr>
+      <tr><th>Project in the tool</th><td>${noServer || html`${tm.project || waiting("not set")}${tm.folder_root
+          ? html` <span class="muted small">folder ${tm.folder_root}</span>` : null}
+        <button type="button" class="btn small" disabled=${busy} onClick=${editProject}>Edit project…</button>`}</td></tr>
+      <tr><th>Result statuses</th><td>${!tm.tool ? waiting("Choose a tool first") : html`${statusText(tm.statuses) ||
+          waiting(other ? "needed: the tool's names for passed, failed and blocked" : "the tool's own")}
+        <button type="button" class="btn small" disabled=${busy} onClick=${editResults}>Edit result statuses…</button>`}
+        <div class="muted small">What a run's verdict becomes in the tool.</div></td></tr>
+      <tr><th>Item statuses</th><td>${!tm.tool ? waiting("Choose a tool first") : html`${items.length
+          ? items.map(([k, g]) => `${k} → ${GROUP_WORDS[g] || g}`).join(" · ") : waiting("none")}
+        <button type="button" class="btn small" disabled=${busy} onClick=${editItems}>Edit item statuses…</button>`}
+        <div class="muted small">What a test's status in the tool means to Evisay when syncing.</div></td></tr>
+    </tbody></table>
+
+    <h3>Attach to results</h3>
+    ${noServer || (c.attach === "no"
+      ? html`<p class="muted">This server can't attach files. Results go as text: verdict, actual result, comments.</p>`
+      : html`${attachNote ? html`<p class="muted small">${attachNote}</p>` : null}
+        <table class="tbl grid"><thead><tr><th></th><th>Passed</th><th>Failed</th><th></th></tr></thead><tbody>
+          <tr><td>Step results and actual text</td><td>always</td><td>always</td><td></td></tr>
+          ${c.evidence_kinds.map((k) => {
+            const missing = lacking(k);
+            const none = appDrivers.length > 0 && missing.length === appDrivers.length;
+            const note = none ? "None of this project's drivers captures it"
+              : missing.length ? `Not captured by: ${missing.join(", ")}`
+              : k === "video" && hasMcp ? "Playwright MCP records video only with --caps devtools." : "";
+            return html`<tr key=${k}><td>${KIND_WORDS[k]}</td>
+              ${["passed", "failed"].map((verdict) => html`<td key=${verdict}><input type="checkbox"
+                aria-label=${`${KIND_WORDS[k]} when ${verdict}`} disabled=${busy || none}
+                checked=${(evidence[verdict] || []).includes(k)} onChange=${toggle(verdict, k)} /></td>`)}
+              <td class="muted small">${note}</td></tr>`;
+          })}
+        </tbody></table>`)}
+
+    <h3>Reach</h3>
+    ${noServer || html`<p>${reached ? html`<b>${reached.way === "direct" ? "Evisay reads it itself"
+        : reached.way === "carried" ? "Claude Code relays it" : "Not set up"}</b>
+        <span class="muted small"> ${reached.reason || ""}</span>` : waiting("Not checked yet.")}
+      <button type="button" class="btn small" disabled=${busy} onClick=${checkReach}>Check again</button></p>
+      <p class="muted small">Direct: Evisay starts the server itself to import and list. Relayed: an agent in Claude Code
+        reads it for Evisay. Checking starts the server once.</p>`}
+
+    <h3>Sync</h3>
+    ${noServer || html`<div class="field-row">
+      <label><input type="checkbox" aria-label="Sync on" checked=${!!sync.enabled} disabled=${busy}
+        onChange=${saveSync({ enabled: !sync.enabled }, sync.enabled ? "Sync off" : "Sync on")} /> Sync on</label>
+      <label class="field">Direction <select aria-label="Direction" value=${sync.direction} disabled=${busy}
+          onChange=${(e) => saveSync({ direction: e.target.value }, "Sync direction saved")()}>
+        ${Object.entries(DIRECTION_WORDS).map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select></label>
+      <label class="field">Source of truth <select aria-label="Source of truth" value=${sync.source_of_truth} disabled=${busy}
+          onChange=${(e) => saveSync({ source_of_truth: e.target.value }, "Source of truth saved")()}>
+        ${Object.entries(TRUTH_WORDS).map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select></label>
+      <label class="field">Every (hours) <input aria-label="Sync every hours" value=${String(sync.interval_hours)}
+          disabled=${busy} onChange=${(e) => saveSync({ interval_hours: Number(e.target.value) || e.target.value },
+                                                       "Sync interval saved")()} /></label>
+    </div>
+    ${Object.keys(sync.folders || {}).length ? html`<p class="muted small">Folders: ${Object.entries(sync.folders)
+      .map(([f, a]) => `${f} → ${a}`).join(" · ")} (changed in Claude Code: "set up test sync")</p>` : null}`}`;
+}
+
+function ToolBody({ tool, tools, close }) {
+  const known = !tool || tools.includes(tool);
+  const [pick, setPick] = useState(known ? tool : "other");
+  const [name, setName] = useState(known ? "" : tool);
+  const chosen = pick === "other" ? name.trim() : pick;
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (chosen) close({ tool: chosen }); }}>
+    <h3>Test-management tool</h3>
+    <label class="field">Tool <select aria-label="Tool" value=${pick} onChange=${(e) => setPick(e.target.value)}>
       <option value="">choose…</option>
-      ${choices.tools.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}</select></label>
-    <label class="field">Server <select aria-label="Server" value=${v.server} onChange=${set("server")}>
-      <option value="">choose…</option>
-      ${servers.map((x) => html`<option key=${x} value=${x}>${x}</option>`)}</select>
-      <span class="muted small">The tool's MCP server in Claude Code. Missing? Connect it first ("/evisay:setup test-management").</span></label>
-    <label class="field">Project in the tool <input aria-label="Project in the tool" value=${v.project} onInput=${set("project")} />
-      <span class="muted small">The tool's project id or key, e.g. 1 in TestRail or SHOP in Xray.</span></label>
-    <label class="field">Folder for Evisay's tests (optional) <input aria-label="Folder" value=${v.folder_root}
-      onInput=${set("folder_root")} /></label>
-    ${Object.entries(choices.evidence).map(([k, opts]) => html`<label class="field" key=${k}>Evidence for ${k}
-      <select aria-label=${`Evidence ${k}`} value=${v.evidence[k]}
-          onChange=${(e) => { const x = e.target.value; setV((now) => ({ ...now, evidence: { ...now.evidence, [k]: x } })); }}>
-        ${opts.map((o) => html`<option key=${o} value=${o}>${o}</option>`)}</select></label>`)}
+      ${tools.map((t) => html`<option key=${t} value=${t}>${t}</option>`)}
+      <option value="other">Other…</option></select></label>
+    ${pick === "other" ? html`<label class="field">Tool name <input aria-label="Tool name" value=${name}
+        placeholder="qase" onInput=${(e) => setName(e.target.value)} />
+      <span class="muted small">Lowercase letters, digits and dashes. Evisay's agents use its MCP server's own tools.</span></label>` : null}
+    <p class="muted small">Changing the tool is refused while tests are linked to the current one.</p>
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
-      <button type="submit" class="btn primary" disabled=${!v.tool || !v.server || !v.project}>Save</button>
+      <button type="submit" class="btn primary" disabled=${!chosen}>Save</button>
+    </div>
+  </form>`;
+}
+
+function ServerBody({ tool, server, found, other, close }) {
+  const here = new Set(found.found.map((f) => f.id));
+  const options = other ? found.configured.map((n) => [n, n])
+    : found.catalog.map((s) => [s.id, `${s.label}${here.has(s.id) ? " ✓ in Claude Code" : ""}`]);
+  const [v, setV] = useState(server || (options[0] || [""])[0]);
+  const recommended = found.catalog[0];
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v) close({ server: v }); }}>
+    <h3>${tool} server</h3>
+    <label class="field">Server <select aria-label="Server" value=${v} onChange=${(e) => setV(e.target.value)}>
+      ${options.map(([id, label]) => html`<option key=${id} value=${id}>${label}</option>`)}</select></label>
+    ${!other && !found.found.length && recommended ? html`<p class="warn small">No ${tool} server in Claude Code.</p>
+      <p class="muted small">Add the recommended one, then Check again:</p><${CopyCommand} text=${recommended.install} />` : null}
+    ${other && !options.length ? html`<p class="warn small">Claude Code has no MCP servers. Add the tool's server, then Check again.</p>` : null}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close({ again: true })}>Check again</button>
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!v}>Save</button>
+    </div>
+  </form>`;
+}
+
+function ProjectBody({ tm, lists, load, close }) {
+  const [v, setV] = useState({ project: tm.project || "", folder_root: tm.folder_root || "" });
+  const [got, setGot] = useState(lists);
+  const set = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); };
+  const projects = (got && got.projects) || [];
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (v.project.trim()) close({ project: v.project.trim(), folder_root: v.folder_root.trim() }); }}>
+    <h3>Project in ${tm.tool}</h3>
+    ${projects.length ? html`<label class="field">Project in the tool <select aria-label="Project in the tool" value=${v.project}
+        onChange=${set("project")}><option value="">choose…</option>
+        ${projects.map((p) => html`<option key=${p.id} value=${p.id}>${p.name} (${p.id})</option>`)}</select></label>`
+      : html`<label class="field">Project in the tool <input aria-label="Project in the tool" value=${v.project}
+          onInput=${set("project")} /><span class="muted small">The tool's project id or key, e.g. 1 in TestRail or SHOP in Xray.</span></label>`}
+    <button type="button" class="btn small" onClick=${async () => setGot(await load())}>Load from the server</button>
+    ${got && got.reason ? html`<p class="muted small">${got.reason}</p>` : null}
+    <label class="field">Folder for Evisay's tests (optional) <input aria-label="Folder" value=${v.folder_root}
+      onInput=${set("folder_root")} /></label>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!v.project.trim()}>Save</button>
+    </div>
+  </form>`;
+}
+
+function ResultStatusBody({ statuses, defaults, required, offered, close }) {
+  const [v, setV] = useState(Object.fromEntries(Object.keys(RESULT_WORDS).map((k) => [k, statuses[k] || ""])));
+  const missing = required && ["pass", "fail", "blocked"].some((k) => !v[k].trim());
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (!missing) close(Object.fromEntries(
+      Object.entries(v).map(([k, x]) => [k, x.trim()]).filter(([, x]) => x))); }}>
+    <h3>Result statuses (Evisay → tool)</h3>
+    <datalist id="tm-offered">${offered.map((o) => html`<option key=${o} value=${o} />`)}</datalist>
+    ${Object.entries(RESULT_WORDS).map(([k, word]) => html`<label class="field" key=${k}>${word}${
+        required && ["pass", "fail", "blocked"].includes(k) ? " *" : ""} <input aria-label=${word} list="tm-offered"
+        value=${v[k]} placeholder=${defaults[k] || ""} onInput=${(e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x })); }} /></label>`)}
+    <p class="muted small">Empty: the tool's own name${required ? " (an Other tool needs passed, failed and blocked)" : ""}.</p>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${missing}>Save</button>
+    </div>
+  </form>`;
+}
+
+function ItemStatusBody({ statuses, close }) {
+  const [rows, setRows] = useState(Object.entries(statuses).map(([name, group]) => ({ name, group })));
+  const put = (i, k, x) => setRows((now) => now.map((r, j) => (j === i ? { ...r, [k]: x } : r)));
+  return html`<form onSubmit=${(e) => { e.preventDefault(); close(Object.fromEntries(
+      rows.filter((r) => r.name.trim() && r.group).map((r) => [r.name.trim(), r.group]))); }}>
+    <h3>Item statuses (tool → Evisay)</h3>
+    <p class="muted small">Each of the tool's test statuses, and what it means to Evisay when syncing.</p>
+    ${rows.map((r, i) => html`<div class="field-row" key=${i}>
+      <label class="field">Tool status ${i + 1} <input aria-label=${`Tool status ${i + 1}`} value=${r.name}
+        onInput=${(e) => put(i, "name", e.target.value)} /></label>
+      <label class="field">Means ${i + 1} <select aria-label=${`Means ${i + 1}`} value=${r.group}
+          onChange=${(e) => put(i, "group", e.target.value)}><option value="">choose…</option>
+        ${Object.entries(GROUP_WORDS).map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select></label>
+      <button type="button" class="btn small" onClick=${() => setRows((now) => now.filter((_, j) => j !== i))}>Remove</button>
+    </div>`)}
+    <button type="button" class="btn small" onClick=${() => setRows((now) => [...now, { name: "", group: "" }])}>Add row</button>
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
     </div>
   </form>`;
 }
@@ -595,7 +801,7 @@ function RuleBody({ env, choices, close }) {
         checked=${v.kinds.includes(k)} onChange=${() => toggle(k)} /> ${k === "explore" ? "exploring" : k === "run" ? "runs" : "trial runs"}</label>`)}
     </fieldset>
     <label class="field">For <select aria-label="For" value=${v.level} onChange=${put("level")}>
-      <option value="team">the team (saved in the project)</option>
+      <option value="team">the project (everyone using it)</option>
       <option value="personal">only me (this machine)</option></select></label>
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
