@@ -361,9 +361,11 @@ def test_a_read_name_that_can_write_stays_gated_on_an_unmapped_server():
     assert not decide(call("mcp__testrail-ish__get_cases")).allow  # TestRail's get_cases can write a file
 
 
-def test_the_projects_own_unmapped_server_reads_freely():
-    integrations.remember_tm_server({"test_management": {"tool": "allure-testops", "server": "testops"}})
-    _uses("allure-testops")
+@pytest.mark.parametrize("tool", ["allure-testops", "xray-cloud", "testrail", "qase"])
+def test_the_projects_own_unmapped_server_reads_freely(tool):
+    """Whatever the tool, the project's own server outside the catalog reads freely; its writes need the user's yes."""
+    integrations.remember_tm_server({"test_management": {"tool": tool, "server": "testops"}})
+    _uses(tool)
     assert decide(call("mcp__testops__list_test_cases")).allow
     assert decide(call("mcp__testops__get_test_case")).allow
     assert not decide(call("mcp__testops__create_test_case")).allow

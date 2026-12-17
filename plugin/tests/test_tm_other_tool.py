@@ -156,7 +156,9 @@ def test_other_tool_cannot_take_a_server_saved_for_another_tool(qa_home):
 def test_catalog_tool_takes_another_mcp_server_by_name(qa_home):
     """A server outside the catalog (allure-testops-mcp from npx, named testops) is saved by name, as for an Other
     tool: its plain reads pass and every other tool waits for a publish operation."""
-    assert settings.validate({"tool": "allure-testops", "server": "testops"})["server"] == "testops"
+    for tool in integrations.tools("test_management"):  # every catalog tool, and an Other one
+        assert settings.validate({"tool": tool, "server": "my-own-mcp"})["server"] == "my-own-mcp", tool
+    assert settings.validate({"tool": "qase", "server": "my-own-mcp"})["server"] == "my-own-mcp"
     with pytest.raises(Invalid, match="server name"):
         settings.validate({"tool": "testrail", "server": "made up; rm"})
     integrations.save_custom("test_management", "zephyr", "zephyr-mcp", {"create_test": "create_case"})

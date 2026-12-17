@@ -2628,9 +2628,10 @@ def test_other_tool_server_can_be_typed(seeded, svc):
     assert result["posts"][0]["body"]["server"] == "qase-team"
 
 
-def test_catalog_tool_server_can_be_another_server_in_claude_code(seeded, svc):
-    """Allure TestOps through a server outside the catalog (testops, from npx): picked from Claude Code's servers."""
-    _tm_settings(svc, tool="allure-testops")
+@pytest.mark.parametrize("tool", ["allure-testops", "xray-cloud", "testrail"])
+def test_catalog_tool_server_can_be_another_server_in_claude_code(seeded, svc, tool):
+    """Any catalog tool through a server outside the catalog (testops, from npx): picked from Claude Code's servers."""
+    _tm_settings(svc, tool=tool)
     result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
         {"click": "Choose server…"}, {"wait": 150}, {"choose": ["Server", "other"]}, {"wait": 50},
         {"type": ["Server name", "testops"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150}]}],
