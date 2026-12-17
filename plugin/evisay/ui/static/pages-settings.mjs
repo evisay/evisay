@@ -558,7 +558,8 @@ function TmSection({ d, project, base, busy, guard }) {
   const statusText = (m) => Object.entries(m || {}).map(([k, v]) => `${RESULT_WORDS[k] || k} → ${v}`).join(" · ");
   const items = Object.entries(sync.statuses || {});
   const noServer = !tm.server ? waiting(tm.tool ? "Choose a server first" : "Choose a tool first") : null;
-  return html`<table class="tbl kv"><tbody>
+  return html`${tm.server && !tm.project ? html`<p class="warn">Not ready to publish: the tool's project is not set.</p>` : null}
+    <table class="tbl kv"><tbody>
       <tr><th>Tool</th><td>${tm.tool || waiting("not set")}
         <button type="button" class="btn small" disabled=${busy} onClick=${chooseTool}>Choose tool…</button></td></tr>
       <tr><th>Server</th><td>${!tm.tool ? waiting("Choose a tool first") : html`${tm.server || waiting("not set")}
@@ -605,7 +606,7 @@ function TmSection({ d, project, base, busy, guard }) {
         reads it for Evisay. Checking starts the server once.</p>`}
 
     <h3>Sync</h3>
-    ${noServer || html`<div class="field-row">
+    ${noServer || (!tm.project ? waiting("Set the project first") : null) || html`<div class="field-row">
       <label><input type="checkbox" aria-label="Sync on" checked=${!!sync.enabled} disabled=${busy}
         onChange=${saveSync({ enabled: !sync.enabled }, sync.enabled ? "Sync off" : "Sync on")} /> Sync on</label>
       <label class="field">Direction <select aria-label="Direction" value=${sync.direction} disabled=${busy}
@@ -646,17 +647,20 @@ function ToolBody({ tool, tools, close }) {
 
 function ServerBody({ tool, server, found, other, close }) {
   const here = new Set(found.found.map((f) => f.id));
-  const options = other ? found.configured.map((n) => [n, n])
-    : found.catalog.map((s) => [s.id, `${s.label}${here.has(s.id) ? " ✓ in Claude Code" : ""}`]);
-  const [v, setV] = useState(server || (options[0] || [""])[0]);
+  const options = found.catalog.map((s) => [s.id, `${s.label}${here.has(s.id) ? " ✓ in Claude Code" : ""}`]);
+  if (server && !options.some(([id]) => id === server)) options.unshift([server, server]);  // always the stored one
+  const [v, setV] = useState(server || (other ? "" : (options[0] || [""])[0]));
   const recommended = found.catalog[0];
   return html`<form onSubmit=${(e) => { e.preventDefault(); if (v) close({ server: v }); }}>
     <h3>${tool} server</h3>
-    <label class="field">Server <select aria-label="Server" value=${v} onChange=${(e) => setV(e.target.value)}>
-      ${options.map(([id, label]) => html`<option key=${id} value=${id}>${label}</option>`)}</select></label>
+    ${other ? html`<label class="field">Server <input aria-label="Server" list="tm-configured" value=${v}
+        placeholder="the MCP server's name in Claude Code" onInput=${(e) => setV(e.target.value.trim())} />
+      <datalist id="tm-configured">${found.configured.map((n) => html`<option key=${n} value=${n} />`)}</datalist>
+      <span class="muted small">Its name as Claude Code lists it; a teammate's server may be named here before it is added.</span></label>`
+    : html`<label class="field">Server <select aria-label="Server" value=${v} onChange=${(e) => setV(e.target.value)}>
+      ${options.map(([id, label]) => html`<option key=${id} value=${id}>${label}</option>`)}</select></label>`}
     ${!other && !found.found.length && recommended ? html`<p class="warn small">No ${tool} server in Claude Code.</p>
       <p class="muted small">Add the recommended one, then Check again:</p><${CopyCommand} text=${recommended.install} />` : null}
-    ${other && !options.length ? html`<p class="warn small">Claude Code has no MCP servers. Add the tool's server, then Check again.</p>` : null}
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close({ again: true })}>Check again</button>
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>

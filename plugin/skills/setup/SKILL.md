@@ -327,7 +327,8 @@ field to change is enough — the fields left blank keep the values Evisay has.
       screenshots, video, console log, network list and accessibility snapshot; change it only if asked, in Settings
       (Attach to results) or with `test_management.evidence.passed <kinds>` and `test_management.evidence.failed
       <kinds>`, kinds a comma list of `final_screenshot`, `step_screenshots`, `video`, `console`, `network`, `a11y`
-      (the old words `final`, `steps`, `full`, `screenshots`, `none` and `video` still read the same). If the team renamed the tool's result statuses, map them with
+      (the old words `final`, `steps`, `full`, `screenshots` and `none` still read the same; with kinds, video is
+      one of them and `test_management.evidence.video` is refused). If the team renamed the tool's result statuses, map them with
       `test_management.statuses.<pass|fail|blocked|data_issue|not_run> "<status name>"`. For an Other tool Evisay
       knows no status names: read them from the server when it has a plainly-read status tool (a `get_statuses`,
       `list_statuses` or similar read tool from step 4), otherwise ask the user, and store them;

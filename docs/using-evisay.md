@@ -117,8 +117,8 @@ MCP server. Which servers are recommended or known: [Integrations](integrations.
   results, or with `evisay project set KEY <path> <kinds> --base-version N`, where `N` is the `settings_version` that
   `evisay project show KEY` reports. The paths are `test_management.evidence.passed` and
   `test_management.evidence.failed`; the kinds are a comma list of `final_screenshot`, `step_screenshots`, `video`,
-  `console`, `network` and `a11y`. The older words (`final`, `steps`, `full`, `screenshots`, `none`, and
-  `test_management.evidence.video`) still read the same. A server that cannot attach files gets results as text. If your team renamed the result statuses, map them with
+  `console`, `network` and `a11y`. The older words (`final`, `steps`, `full`, `screenshots`, `none`) still read the same;
+  once a verdict holds kinds, video is one of them (`test_management.evidence.video` is refused there). A server that cannot attach files gets results as text. If your team renamed the result statuses, map them with
   `test_management.statuses.<pass|fail|blocked|data_issue|not_run>`.
 - `evisay tm links` lists what was published, with the tool key and the test version. `evisay tm unlink --tool T
   --kind K --evisay KEY` removes a wrong link and its versions (main session only).

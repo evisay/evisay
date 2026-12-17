@@ -2002,3 +2002,32 @@ def test_nothing_starts_a_server_on_show(ui, svc, project, monkeypatch):
     srv, port = ui
     cookie = login(srv, port)
     assert get(port, "/api/p/ACME/settings", cookie)[0].status == 200
+
+
+def test_tm_servers_offers_custom_servers_and_only_valid_names(ui, svc, project, monkeypatch):
+    """Review I1: a catalog tool's custom-mapped server is offered; plugin ids (name@plugin) are not server names."""
+    from evisay import integrations, plugin_config
+    monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [("qase-mcp", "npx"), ("playwright@anthropic-x", "p")])
+    monkeypatch.setattr(integrations, "detect", lambda category: [])
+    integrations.save_custom("test_management", "xray-cloud", "my-xray", {"create_test": "create_test"})
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings/test-management/servers?tool=xray-cloud", cookie)[1])
+    assert "my-xray" in [s["id"] for s in d["catalog"]]
+    assert d["configured"] == ["qase-mcp"]
+
+
+def test_lists_redact_the_servers_own_token(ui, svc, project, monkeypatch):
+    from evisay.errors import Unavailable
+    from evisay.tm import reach
+    token = "Zx9fK2LmQp7RtY4w"
+    monkeypatch.setattr(reach, "find_server_entry", lambda server_id: {"env": {}, "headers": {"X-Key": token}})
+
+    def refuse(settings, timeout=60.0):
+        raise Unavailable(f"bad key {token}")
+    monkeypatch.setattr(reach, "open_reader_client", refuse)
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/lists", {})
+    assert status == 200 and token not in json.dumps(out)

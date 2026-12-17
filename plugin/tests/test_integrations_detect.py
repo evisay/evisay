@@ -142,7 +142,9 @@ def test_setup_check_line(run_cli, monkeypatch):
     _configured(monkeypatch, [("plugin_xray-cloud_xray", "plugin")])
     line = run_cli("setup", "check")["test_management"]
     assert line.startswith("xray-cloud via plugin_xray-cloud_xray (tests ✓ sets ✓ plans ✓ executions ✓ evidence")
-    assert line.endswith(")")
+    assert line.endswith("project not set: nothing can be published or imported yet")
+    run_cli("project", "set", "ACME", "test_management.project", "SHOP", "--base-version", 3)
+    assert run_cli("setup", "check")["test_management"].endswith(")")
 
 
 def test_cli_commands(run_cli, monkeypatch, tmp_path):

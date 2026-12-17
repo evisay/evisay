@@ -335,10 +335,15 @@ def tm_servers(svc, project: str, tool: str | None) -> dict:
              for f in integrations.detect(tm_settings.CATEGORY) if f.get("tool") == tool] if tool else []
     servers = integrations.servers(tm_settings.CATEGORY, tool) if catalog else []
     servers.sort(key=lambda x: x["level"] != "recommended")
+    mine = [{"id": name, "label": f"{name} (your mapping)", "level": "custom", "install": ""}
+            for name, entry in integrations.custom(tm_settings.CATEGORY).items()
+            if isinstance(entry, dict) and entry.get("tool") == tool] if catalog else []
     return {"found": found,
             "catalog": [{"id": x["id"], "label": x["label"], "level": x["level"], "install": x["install"]}
-                        for x in servers],
-            "configured": sorted({name for name, _ in plugin_config._mcp_servers()})}
+                        for x in servers] + mine,
+            # server names only: a plugin's id (name@plugin) is not what test_management.server holds
+            "configured": sorted({name for name, _ in plugin_config._mcp_servers()
+                                  if tm_settings._SERVER_NAME.match(name)})}
 
 
 def tm_reach(svc, project: str) -> dict:
@@ -353,7 +358,6 @@ def tm_reach(svc, project: str) -> dict:
 def tm_lists(svc, project: str) -> dict:
     """The tool's projects and result status names, read from its server, when Evisay has a lister for it (TestRail
     through uarlouski-testrail-mcp-server). Otherwise, or when the server does not answer, empty lists and why."""
-    from evisay.service.anomalies import redact_anomaly_text
     from evisay.tm import reach as reach_mod
     from evisay.tm.readers.testrail import TestRailReader
 
@@ -367,7 +371,8 @@ def tm_lists(svc, project: str) -> dict:
             reader = TestRailReader()
             return {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
     except Exception as e:  # never a 500 for a server that does not answer
-        return {"projects": [], "statuses": [], "reason": redact_anomaly_text(getattr(e, "message", None) or str(e))}
+        return {"projects": [], "statuses": [],
+                "reason": reach_mod.redact_reason(getattr(e, "message", None) or str(e), tm.get("server"))}
 
 
 SYNC_KEYS = ("enabled", "direction", "source_of_truth", "interval_hours")
@@ -413,7 +418,10 @@ def save_test_management(svc, b: dict, project: str) -> dict:
     if "evidence" in b:
         if not isinstance(b["evidence"], dict):
             raise Invalid("evidence must be a mapping: passed, failed, video")
-        tm["evidence"] = {**(tm.get("evidence") or {}), **b["evidence"]}
+        posted = b["evidence"]
+        # kinds per verdict replace the stored policy (an old video word would not apply to them); old words merge
+        lists = all(isinstance(posted.get(k), list) for k in ("passed", "failed"))
+        tm["evidence"] = dict(posted) if lists else {**(tm.get("evidence") or {}), **posted}
     if "statuses" in b:
         if not isinstance(b["statuses"], dict):
             raise Invalid("statuses must be a mapping of results to the tool's status names")

@@ -2590,3 +2590,23 @@ def test_settings_say_not_set_up_and_when_no_driver_records_video(seeded, svc):
 def test_buttons_keep_a_gap_from_the_text_before_them():
     css = (STATIC / "style.css").read_text()
     assert "td .btn.small{margin-left" in css
+
+
+def test_tm_says_not_ready_without_the_tools_project_and_sync_waits(seeded, svc):
+    """Review I4: tool and server set, no project: the section says publishing is not ready, Sync waits."""
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server")
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "Not ready to publish: the tool's project is not set" in text
+    assert "Set the project first" in text
+
+
+def test_other_tool_server_can_be_typed(seeded, svc):
+    """Review I1: an Other tool's server is typed (a teammate's server need not be on this machine)."""
+    _tm_settings(svc, tool="qase")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Choose server…"}, {"wait": 150}, {"type": ["Server", "qase-team"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={"GET /api/p/ACME/settings/test-management/servers": {"ok": True, "found": [], "catalog": [],
+                                                                     "configured": ["qase-mcp"]},
+                "POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
+    assert result["posts"][0]["body"]["server"] == "qase-team"

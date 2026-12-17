@@ -167,3 +167,17 @@ def test_cli_takes_a_comma_list_of_kinds():
     assert settings.coerce_value("test_management.evidence.passed", "final_screenshot,video") == \
         ["final_screenshot", "video"]
     assert settings.coerce_value("test_management.evidence.failed", "full") == "full"
+
+
+def test_video_word_is_refused_once_verdicts_are_lists():
+    """Review I5: evidence.video does nothing to lists, so it is refused there with what to use instead."""
+    with pytest.raises(Invalid, match="test_management.evidence.failed"):
+        settings.validate({"evidence": {"passed": ["final_screenshot"], "failed": ["video"], "video": "never"}})
+    settings.validate({"evidence": {"passed": "final", "video": "never"}})  # the old form still takes it
+
+
+def test_setup_check_says_when_the_project_is_missing(monkeypatch):
+    """Review I4: a tool and server without the tool's project is not ready to publish, and the line says so."""
+    monkeypatch.setattr(integrations, "detect", lambda category: [])
+    line = integrations.status_line({"tool": "testrail", "server": "uarlouski-testrail-mcp-server"})
+    assert "project not set" in line

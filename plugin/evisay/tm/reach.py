@@ -186,6 +186,27 @@ def find_server_entry(server_id: str) -> dict | None:
     return None
 
 
+def entry_values(server_id: str | None) -> list[str]:
+    """The values of the server's Claude Code entry that may be secrets (env and header values, 4+ characters), to
+    mask in anything the server says. Never raises."""
+    try:
+        entry = find_server_entry(server_id) if server_id else None
+    except Exception:
+        return []
+    values = [*((entry or {}).get("env") or {}).values(), *((entry or {}).get("headers") or {}).values()]
+    return [v for v in values if isinstance(v, str) and len(v) >= 4]
+
+
+def redact_reason(text: str | None, server_id: str | None) -> str | None:
+    """What a server said, with Evisay's known secrets, token shapes and the server's own entry values masked."""
+    from evisay import secrets
+    from evisay.service.anomalies import redact_anomaly_text
+
+    out = redact_anomaly_text(text)
+    extra = entry_values(server_id)
+    return secrets.scrub(out, extra) if extra and out else out
+
+
 def _setting(settings) -> dict:
     tm = (settings or {}).get("test_management") or {}
     return tm if tm.get("tool") and tm.get("server") else {}
@@ -274,9 +295,7 @@ def reach(settings, with_tools: bool = False, timeout: float = 60.0) -> dict:
             tools = client.list_tools()
             out["started"] = client.started  # exactly what Evisay started, for the user to see
     except Unavailable as e:
-        from evisay.service.anomalies import redact_anomaly_text  # what a server prints may hold its credentials
-
-        out["reason"] = "; ".join([redact_anomaly_text(e.message), *notes])
+        out["reason"] = "; ".join([redact_reason(e.message, server), *notes])  # it may print its credentials
         return out
     names = {t.get("name") for t in tools}
     out.update(way="direct", tools=len(tools), missing_read_tools=sorted(set(read_tools(server)) - names),

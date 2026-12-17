@@ -174,6 +174,9 @@ def import_(args):
     key = project_key(args)
     settings = svc.get_project(key).settings or {}
     tm = settings.get("test_management") or {}
+    if tm.get("tool") and not tm.get("project"):
+        raise Invalid("set test_management.project first: the tool's project id or key (Settings → Test management, "
+                      "or evisay project set KEY test_management.project <id> --base-version N)")
     reader = readers.reader_for(tm.get("server") or "")
     if reader is None:
         raise Invalid(f"no reader for {tm.get('server') or 'this project'} yet: its tests cannot be imported until "

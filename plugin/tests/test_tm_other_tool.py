@@ -173,3 +173,11 @@ def test_unmapped_project_server_write_stays_gated(qa_home):
 def test_catalog_server_keeps_its_read_list(qa_home):
     assert _gated("mcp__testrail-mcp-server__add_results") and _gated("mcp__testrail-mcp-server__get_cases")
     assert not _gated("mcp__testrail-mcp-server__get_statuses")
+
+
+def test_plain_reads_never_open_a_catalog_write_tool(qa_home):
+    """Review I3: a catalog server the gate did not recognise (configured under a name without a hint) falls back to
+    the plain-read rule; tools the catalog knows to write (get_cases can write a file) stay gated there too."""
+    integrations.remember_tm_server({"test_management": {"tool": "testrail", "server": "tr"}})
+    assert _gated("mcp__tr__get_cases") and _gated("mcp__tr__query_attachment")
+    assert not _gated("mcp__tr__get_statuses")

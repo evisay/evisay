@@ -165,6 +165,9 @@ def validate(setting, complete: bool = False) -> dict:
                 ("all",) if key == "video" else ()):
             raise Invalid(f"test_management.evidence.{key} must be a list of {list(EVIDENCE_KINDS)} or one of "
                           f"{list(EVIDENCE_CHOICES[key])}, not '{value}'")
+    if evidence.get("video") is not None and all(isinstance(evidence.get(k), list) for k in ("passed", "failed")):
+        raise Invalid("test_management.evidence.video applies to the old words only; video is now a kind: set "
+                      "test_management.evidence.failed (or .passed) to a comma list of kinds with or without video")
     out["evidence"] = evidence_kinds(evidence)
     statuses = out.get("statuses")
     if statuses is not None:
