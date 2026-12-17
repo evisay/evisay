@@ -260,3 +260,14 @@ def test_is_login_name():
     assert all(secrets.is_login_name(a) for a in ("a.user", "a.username", "a@dev1.email", "a.login"))
     assert not any(secrets.is_login_name(a) for a in ("a.password", "a.totp", "tracker_token", "a.services_token",
                                                       "user", "a.user_token"))
+
+
+def test_an_imported_source_is_stored_without_secret_values(svc):
+    import base64
+    svc.create_project("ACME", "Acme", {})
+    secrets.provider().set("bypass.password", "p4ss-Word-99")
+    b64 = base64.b64encode(b"p4ss-Word-99").decode()
+    src = svc.add_source("ACME", "document", "Sheet p4ss-Word-99", f"x-forced-password: {b64}", "gdoc:1")
+    got = svc.get_source(src.id)
+    assert "p4ss-Word-99" not in got.title + got.content and b64 not in got.content
+    assert "[redacted secret]" in got.content

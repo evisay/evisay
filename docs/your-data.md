@@ -35,7 +35,10 @@ commands (the `use` switch is yours to run, not a helper agent's):
   bundle: their rows, the users they reference (name and email only) and their evidence bytes. A bundle never
   contains secrets (`secrets.yml`, tokens, passwords) or this machine's config; `evisay backup` is refused if a stored
   secret value appears in any row. A login name (a secret whose name ends in `.user`, `.username`, `.email` or
-  `.login`) is not counted as a secret: it may rightly appear in data, such as a user's email. Rows that point outside the chosen projects are left out and counted.
+  `.login`) is not counted as a secret: it may rightly appear in data, such as a user's email. When a secret really is
+  in the data (a page imported before its login was saved, say), `--redact-secrets` writes the bundle with each one
+  replaced by `[redacted secret]` and counts them per column in the manifest; the database itself is not changed.
+  Pages imported from now on are stored with known secret values already replaced. Rows that point outside the chosen projects are left out and counted.
 - `evisay restore file.evisay` loads a bundle into the current database in one transaction, checks row counts and
   every evidence hash, and rolls back on any mismatch. It is refused when a bundled project already exists there.
   To replace one project: `--replace-project KEY --confirm KEY` (the same key twice); other projects are never

@@ -631,3 +631,14 @@ def test_rename_onto_a_name_already_in_the_manifest_is_refused():
         _renamed_manifest(m, {"old_name": "tests"})
     only_old = {"counts": {"old_name": 1}, "parts": {"tables/old_name.jsonl": "x"}}
     assert _renamed_manifest(only_old, {"old_name": "tests"})["counts"] == {"tests": 1}
+
+
+def test_a_redacted_bundle_restores_with_the_secret_replaced(svc, db, svc_b, tmp_path):
+    from evisay import config
+    svc.create_project("ACME", "Acme", {})
+    src = svc.add_source("ACME", "document", "Sheet", "x-forced-password: zz-SECRET-zz", "gdoc:1")
+    config.set_secret("bypass.password", "zz-SECRET-zz")
+    out = tmp_path / "r.evisay"
+    backup(svc, out, ["ACME"], False, redact_secrets=True)
+    restore(svc_b, out)
+    assert svc_b.get_source(src.id).content == "x-forced-password: [redacted secret]"

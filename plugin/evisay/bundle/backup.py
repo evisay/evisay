@@ -193,7 +193,28 @@ def _check(row: dict, name: str, key: tuple[str, ...], needles: list[str]) -> No
         if _contains(value, needles):
             ident = ", ".join(f"{c}={row[c]}" for c in key if c in row and not _contains(row[c], needles))
             raise Invalid(f"backup refused: a stored secret value appears in {name}.{column} "
-                          f"(row {ident or 'unkeyed'}); remove it, then back up again")
+                          f"(row {ident or 'unkeyed'}); remove it, then back up again, or pass --redact-secrets to "
+                          "write the bundle with each secret replaced by [redacted secret]")
+
+
+def _redact(value, needles: list[str]):
+    if isinstance(value, str):
+        return secrets.scrub(value, needles) if _contains(value, needles) else value
+    if isinstance(value, dict):
+        return {_redact(k, needles): _redact(v, needles) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_redact(v, needles) for v in value)
+    return value
+
+
+def _redact_row(row: dict, name: str, needles: list[str], redacted: dict) -> dict:
+    """The row with every secret value replaced, each changed column counted as table.column."""
+    out = dict(row)
+    for column, value in row.items():
+        if _contains(value, needles):
+            out[column] = _redact(value, needles)
+            redacted[f"{name}.{column}"] = redacted.get(f"{name}.{column}", 0) + 1
+    return out
 
 
 def _blob_chunks(conn, sha: str, chunk_count: int):
@@ -212,7 +233,7 @@ def _db_uid(svc) -> str:
 
 
 def backup(svc, out: Path, projects: list[str] | None, all_projects: bool,
-           allow_missing_evidence: bool = False, force: bool = False) -> dict:
+           allow_missing_evidence: bool = False, force: bool = False, redact_secrets: bool = False) -> dict:
     """Write the bundle and return the manifest (without its `parts` list)."""
     if bool(projects) == bool(all_projects):
         raise Invalid("pass --project KEY (repeatable) or --all, not both and not neither")
@@ -231,6 +252,7 @@ def backup(svc, out: Path, projects: list[str] | None, all_projects: bool,
                       f"{lines}; pass --allow-missing-evidence to back up without them")
     uid = _db_uid(svc)
     needles = secrets.known_values()
+    redacted: dict[str, int] = {}
     partial = out.with_name(out.name + ".partial")
     writer = None
     try:
@@ -260,7 +282,9 @@ def backup(svc, out: Path, projects: list[str] | None, all_projects: bool,
                 n = 0
                 with writer.part(f"tables/{name}.jsonl") as part:
                     for row in rows:
-                        if needles:
+                        if needles and redact_secrets:
+                            row = _redact_row(row, name, needles, redacted)
+                        elif needles:
                             _check(row, name, key, needles)
                         if name == "evidence":
                             shas.add(row["sha256"])
@@ -304,6 +328,7 @@ def backup(svc, out: Path, projects: list[str] | None, all_projects: bool,
                 "projects": [{"key": r["key"], "uid": str(r["uid"]), "name": r["name"]} for r in found],
                 "counts": counts, "omitted_refs": omitted_refs, "omitted_rows": omitted_rows,
                 "blobs": {"count": blob_count, "bytes": blob_bytes, **({"missing": lost} if lost else {})},
+                **({"redacted": dict(sorted(redacted.items()))} if redact_secrets else {}),
             }
             # 5. the manifest last, then the rename
             writer.finish(manifest)

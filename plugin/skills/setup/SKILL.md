@@ -359,7 +359,7 @@ session only; never hand them to a helper agent. Walk the user through them in o
 
 1. `evisay evidence sync` copies evidence held only in this machine's cache into the database and lists what is lost.
 2. `evisay backup --all --out <file>.evisay` writes every project, its rows and its evidence bytes into one bundle.
-   It is refused if a stored secret value appears in any row (login names, such as `<login>.username`, do not count).
+   It is refused if a stored secret value appears in any row (login names, such as `<login>.username`, do not count); `--redact-secrets` writes the bundle with each one replaced instead.
 3. `evisay db use remote --url <postgresql://…>` switches to the shared database (it runs the evidence sync first).
 4. `evisay restore <file>.evisay` loads the bundle into the now-empty shared database, all or nothing, and verifies
    row counts and evidence hashes. A project that already exists there is refused unless the user replaces that one

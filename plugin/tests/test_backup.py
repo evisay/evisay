@@ -198,6 +198,33 @@ def test_a_login_name_that_is_also_a_user_email_does_not_block_the_backup(svc, d
     assert (tmp_path / "x.evisay").exists()
 
 
+def test_the_refusal_names_the_way_through(svc, db, tmp_path):
+    svc.create_project("ACME", "Acme", {})
+    config.set_secret("tracker_token", SECRET)
+    svc.open_question("ACME", f"the token is {SECRET}")
+    with pytest.raises(Invalid) as exc:
+        backup(svc, tmp_path / "x.evisay", ["ACME"], False)
+    assert "--redact-secrets" in str(exc.value)
+
+
+def test_redact_secrets_writes_the_bundle_with_each_secret_replaced(svc, db, tmp_path):
+    import base64
+    svc.create_project("ACME", "Acme", {})
+    b64 = base64.b64encode(SECRET.encode()).decode()
+    src = svc.add_source("ACME", "document", "Sheet", f"headers: x-forced-password: {b64}; plain {SECRET}", "gdoc:1")
+    config.set_secret("bypass.password", SECRET)  # saved after the page was imported
+    with db.connect() as conn:
+        conn.execute("update projects set settings = %s::jsonb", (json.dumps({"a": [f"x{SECRET}"]}),))
+    out = tmp_path / "x.evisay"
+    manifest = backup(svc, out, ["ACME"], False, redact_secrets=True)
+    assert manifest["redacted"] == {"projects.settings": 1, "sources.content": 1}
+    raw = out.read_bytes()
+    assert SECRET.encode() not in raw and b64.encode() not in raw
+    (row,) = [r for r in _rows(out, "sources") if str(r["id"]) == str(src.id)]
+    assert row["content"] == "headers: x-forced-password: [redacted secret]; plain [redacted secret]"
+    assert SECRET in svc.get_source(src.id).content  # the database is untouched
+
+
 def test_backup_refuses_corrupt_blob(svc, db, project, tmp_path):
     sha = hashlib.sha256(b"what it should be").hexdigest()
     with db.connect() as conn:

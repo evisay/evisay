@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from psycopg.types.json import Jsonb
 
+from evisay import secrets
 from evisay.errors import Invalid, NotFound
 from evisay.models import SearchHit, Source
 from evisay.service.base import ServiceBase
@@ -24,6 +25,8 @@ class SourcesMixin(ServiceBase):
             raise Invalid(f"source kind must be one of {list(SOURCE_KINDS)}")
         if not title or not origin:
             raise Invalid("a source needs a title and an origin")
+        known = secrets.known_values()  # an imported page may carry a login's values: they are never stored
+        title, content = secrets.scrub(title, known), secrets.scrub(content, known)
         with self.db.connect() as conn:
             pid = self._project_row(conn, project)["id"]
             run_id, session_id = self._provenance(conn, pid, agent_run_id)
