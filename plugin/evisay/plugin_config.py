@@ -612,3 +612,30 @@ def last_failure() -> str | None:
 
 def clear_failure() -> None:
     _failed_file().unlink(missing_ok=True)
+    _failed_file().with_name("setup.failed.for").unlink(missing_ok=True)
+
+
+def failure_date() -> str:
+    f = _failed_file()
+    if not f.exists():
+        return ""
+    when = time.localtime(f.stat().st_mtime)
+    return f"{time.strftime('%b', when)} {when.tm_mday}"  # no %-d: not on Windows
+
+
+def failure_is_stale(opts: dict | None) -> bool:
+    """A recorded install failure stops blocking once what it failed with changed: the plugin was updated after it
+    (its pyproject is newer), or the install options or plugin version differ from those it was first reported
+    with. Then the install is tried again; otherwise the failure stands until /evisay:setup."""
+    f = _failed_file()
+    if not f.exists():
+        return False
+    pyproject = PLUGIN_ROOT / "pyproject.toml"
+    if pyproject.exists() and f.stat().st_mtime < pyproject.stat().st_mtime:
+        return True
+    marker = f.with_name("setup.failed.for")
+    current = f"{plugin_stamp()}:{fingerprint(opts or {})}"
+    if marker.exists():
+        return marker.read_text().strip() != current
+    marker.write_text(current)  # first reported now, with these options
+    return False

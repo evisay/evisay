@@ -14,7 +14,7 @@ else QA_HOME="$HOME/.evisay"; fi
 STATE="$QA_HOME/state"
 mkdir -p "$STATE"
 echo "$$" > "$STATE/setup.lock"
-rm -f "$STATE/setup.failed"
+rm -f "$STATE/setup.failed" "$STATE/setup.failed.for"
 trap 'rm -f "$STATE/setup.lock"' EXIT
 
 fail() {

@@ -1104,8 +1104,11 @@ def session_start(env=None) -> str:
     if plugin_config.bootstrap_needed():
         failure = plugin_config.last_failure()
         if failure and not plugin_config.setup_running():
-            return (f"Evisay: the automatic install failed: {failure} Tell the user what to fix, then run "
-                    f"/evisay:setup. Log: {plugin_config.setup_log()}")
+            if plugin_config.failure_is_stale(opts):  # the plugin or the install options changed since: try again
+                plugin_config.clear_failure()
+            else:
+                return (f"Evisay: the automatic install failed (on {plugin_config.failure_date()}): {failure} Tell the "
+                        f"user what to fix, then run /evisay:setup. Log: {plugin_config.setup_log()}")
         return "Evisay: " + plugin_config.start_bootstrap()
     import_legacy_marker(_default_backend)
     notes = []
