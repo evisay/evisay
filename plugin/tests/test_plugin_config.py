@@ -136,19 +136,6 @@ def test_session_start_applies_changed_options_once(qa_home, svc, monkeypatch):
     assert svc.get_project("ACME").settings["tracker"]["base_url"] == "https://yt.example.test"
 
 
-@pytest.mark.skip(reason="superseded by test_manifest_asks_for_tracker_settings_any_registry (Azure DevOps plan)")
-def test_manifest_asks_for_tracker_settings():
-    manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
-    fields = manifest["userConfig"]
-    assert {"tracker", "tracker_access", "tracker_url", "tracker_email", "tracker_token", "project_key",
-            "project_name", "browser_driver", "environments", "database_url"} <= set(fields)
-    assert fields["tracker"]["options"] == ["youtrack", "jira"]
-    assert fields["tracker_access"]["options"] == ["api", "mcp"]
-    assert fields["browser_driver"]["options"] == ["mcp", "cli"]
-    assert fields["tracker_token"]["sensitive"] and fields["database_url"]["sensitive"]
-    assert all(f["title"] and f["description"] for f in fields.values())
-
-
 def test_failed_install_is_reported_not_retried(qa_home, monkeypatch):
     started = []
     monkeypatch.setattr(plugin_config, "_spawn_setup", lambda log: started.append(log))

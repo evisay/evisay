@@ -66,22 +66,6 @@ def test_parse_pr_ref_url_and_canonical():
         parse_pr_ref("#42")
 
 
-@pytest.mark.skip(reason="superseded by test_code_hosts_registry (Azure DevOps plan)")
-def test_parse_pr_ref_bang_needs_a_bang_default_host():
-    with pytest.raises(Invalid, match="not a pull request reference"):
-        parse_pr_ref("acme/web!42")
-    register(HostType("fakelab", "FakeLab", "!", ("FAKELAB_TOKEN",), make=lambda **kw: None,
-                      parse_url=lambda text: None))
-    try:
-        r = parse_pr_ref("acme/web!42", default_host="fakelab")
-        assert r == PrRef("fakelab", "acme/web", 42)
-        assert r.canonical == "acme/web!42" == format_pr_ref("fakelab", "acme/web", 42)
-        assert names() == ["github", "fakelab"]
-    finally:
-        unregister("fakelab")
-    assert names() == ["github"]
-
-
 def test_parse_pr_ref_hash_form_needs_exactly_owner_and_name():
     for text in ("g/sub/proj#12", "a/b/c/d#1"):
         with pytest.raises(Invalid, match="not a pull request reference"):
@@ -96,15 +80,6 @@ def test_parse_pr_ref_hash_form_needs_exactly_owner_and_name():
             parse_pr_ref("g/sub/proj#12", default_host="fakelab")
     finally:
         unregister("fakelab")
-
-
-@pytest.mark.skip(reason="superseded by test_code_host_gitlab (GitLab plan)")
-@pytest.mark.skip(reason="superseded by test_code_hosts_registry (Azure DevOps plan)")
-def test_unknown_host_is_invalid():
-    with pytest.raises(Invalid, match="unknown code host 'gitlab'"):
-        get("gitlab")
-    with pytest.raises(Invalid, match=r"\(known: github\)"):
-        get("gitlab")
 
 
 def test_github_host_type():

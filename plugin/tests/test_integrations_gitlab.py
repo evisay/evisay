@@ -109,22 +109,6 @@ def test_gitlab_install_text_and_the_known_server():
     assert z["scope_tools"] == [] and z["unlisted_tools"] == []
 
 
-@pytest.mark.skip(reason="replaced by test_mapped_tracker_types_include_github in test_integrations_github: "
-                         "github is now a mapped tracker type")
-def test_mapped_tracker_types_include_gitlab():
-    """Replaces test_tracker_mcp_gate's ["azure"] pin: the GitLab entry has a map too."""
-    assert integrations.mapped_tracker_types() == ["azure", "gitlab"]
-
-
-@pytest.mark.skip(reason="replaced by test_a_type_without_a_catalog_map_is_still_refused in test_integrations_github: "
-                         "github is now a mapped tracker type")
-@pytest.mark.parametrize("tool", ["jira", "youtrack"])
-def test_save_custom_still_refuses_a_type_without_a_catalog_map(qa_home, tool):
-    with pytest.raises(Invalid, match=r"only for trackers with a catalog map \(azure, gitlab\)"):
-        integrations.save_custom("trackers", tool, "my-server", {"fetch_issue": "get_issue"}, ["get_issue"])
-    assert "trackers" not in ((config.load().get("integrations") or {}).get("custom") or {})
-
-
 # --- composite and URL key arguments -------------------------------------------------------------------------------
 
 def test_composite_key_from_project_and_iid(gitlab):
@@ -326,28 +310,6 @@ def test_compare_ignores_unlisted_superseded_tools():
 
 BASE = {"id": "t", "level": "known", "recognise": ["t"], "install": "i"}
 MESSAGE = "key_args entries must be a path or {project, iid[, group]} or {url}"
-
-
-@pytest.mark.skip(reason="replaced by test_mapping_entry_validation in test_integrations_map_shapes: "
-                         "the message now names the {owner, repo, iid} shape too")
-def test_mapping_entry_validation(qa_home):
-    for entry in ({"project": "a"}, {"iid": "b", "url": "u"}, {"project": "a", "iid": "b", "x": "c"},
-                  {"project": "a[]", "iid": "b"}, {"project": "a", "iid": "b[].c"}, {"url": "u[]"},
-                  {"project": "a", "iid": 5}, {"url": "bad path!"}, {}, 5, None, ["a"]):
-        with pytest.raises(Invalid, match=MESSAGE.replace("[", r"\[").replace("]", r"\]")):
-            integrations._server("trackers", "gitlab", {**BASE, "key_args": {"w": [entry]}})
-    ok = integrations._server("trackers", "gitlab", {**BASE, "key_args": {"w": [
-        "id", {"project": "a", "iid": "b[]"}, {"project": "a", "iid": "b", "group": "g"}, {"url": "u"}]}})
-    assert ok["key_args"]["w"][1] == {"project": "a", "iid": "b[]"}
-    # a tool may be a scope tool and a key tool; never a scope tool and a create
-    ok = integrations._server("trackers", "gitlab", {**BASE, "key_args": {"w": [{"url": "u"}]}, "scope_tools": ["w"]})
-    assert ok["scope_tools"] == ["w"]
-    with pytest.raises(Invalid, match="overlap"):
-        integrations._server("trackers", "gitlab", {**BASE, "create_tools": {"w": []}, "scope_tools": ["w"]})
-    with pytest.raises(Invalid, match="unlisted_tools"):
-        integrations._server("trackers", "gitlab", {**BASE, "unlisted_tools": "get_issue"})
-    with pytest.raises(Invalid, match=MESSAGE.replace("[", r"\[").replace("]", r"\]")):
-        integrations.save_custom("trackers", "gitlab", "zgl", {}, key_args={"w": [{"project": "a"}]})
 
 
 # --- Azure and Jira: main's results, pinned --------------------------------------------------------------------------

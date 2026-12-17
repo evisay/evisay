@@ -76,16 +76,6 @@ def test_reads_pass_including_read_actions(azure, svc, project):
     assert not d.allow and LABEL_DENY in d.message
 
 
-@pytest.mark.skip(reason="replaced by test_tracker_mcp_gate_repo_writes.py "
-                         "(test_jira_project_subagent_may_write_an_azure_pull_request_thread and the tech-analyst/CI "
-                         "tests): a subagent's repository writes are no longer tracker writes")
-def test_scope_tools_main_pass_subagent_denied(azure):
-    call = mcp("repo_pull_request_thread_write", action="create", pullRequestId=7, content="hi")
-    assert decide(call).allow
-    d = decide({**call, **SUB})
-    assert not d.allow and LABEL_DENY in d.message
-
-
 def test_pr_create_with_work_items_is_gated(azure, svc, project):
     svc.open_session("ACME", "4521", "A", "analysis")
     call = mcp("repo_pull_request_write", action="create", repositoryId="r", workItems="4521 77")
@@ -360,11 +350,6 @@ def test_jira_project_unchanged(qa_home, svc, project, monkeypatch, tracker):
     assert with_gate == without
     assert not with_gate[1].allow and "evisay gate approve ACME-12 tracker_write" in with_gate[1].message
     assert azure_sub and all(not d.allow and "main session" in d.message for d in azure_sub)
-
-
-@pytest.mark.skip(reason="superseded by test_integrations_gitlab (GitLab plan)")
-def test_mapped_tracker_types_are_those_with_a_map():
-    assert integrations.mapped_tracker_types() == ["azure"]
 
 
 # --- custom entries: recognised like the publish gate, never widening a recommended server ------------------------
