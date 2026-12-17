@@ -12,9 +12,10 @@ from evisay.tm import settings as tm_settings
 ASSAY_SCHEMA = 42  # old name: the newest migration Assay 0.15.x knows
 
 
-def test_evisay_adds_no_migration_so_assay_can_still_open_the_database():
-    """Going back to Assay (the migration note offers it) must find a database Assay knows."""
-    assert migrate.bundled_version() == ASSAY_SCHEMA
+def test_the_first_schema_change_past_assay_is_the_cancelled_execution():
+    """Decided 2026-12-17 (EVI-44): Evisay changes the database past what Assay 0.15 knows; the migration guide says
+    going back works only until then. A new migration is a deliberate step: update this number with it."""
+    assert migrate.bundled_version() == ASSAY_SCHEMA + 1
 
 
 def test_the_database_messages_name_the_evisay_command(svc):
