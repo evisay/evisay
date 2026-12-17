@@ -84,19 +84,19 @@ def _kind_of(ev) -> str:
 
 
 def _select(evidence, verdict: str, policy: dict) -> list:
-    mode = "none" if verdict == "not_run" else policy["passed" if verdict == "pass" else "failed"]
-    if mode == "none":
+    """The evidence attached to a result: by kinds per verdict (tm.settings.evidence_kinds, old words read the same).
+    final_screenshot is the last step's screenshot, step_screenshots every screenshot; video comes last."""
+    from evisay.tm.settings import evidence_kinds
+
+    if verdict == "not_run":
         return []
-    chosen = []
-    if mode in ("steps", "screenshots"):  # every screenshot (one per step), no page snapshot, logs or network
-        chosen = [e for e in evidence if _kind_of(e) == "screenshot"]
-    elif mode == "full":
-        chosen = [e for e in evidence if _kind_of(e) in _FULL_KINDS]
-    elif mode == "final":
-        shots = [(e.step or 0, n, e) for n, e in enumerate(evidence) if _kind_of(e) == "screenshot"]
-        chosen = [max(shots, key=lambda t: t[:2])[2]] if shots else []
-    video = policy["video"]
-    if video == "all" or (video == "failed" and verdict != "pass"):
+    kinds = set(evidence_kinds(policy)["passed" if verdict == "pass" else "failed"])
+    shots = [(e.step or 0, n, e) for n, e in enumerate(evidence) if _kind_of(e) == "screenshot"]
+    final = max(shots, key=lambda t: t[:2])[2] if shots and "final_screenshot" in kinds else None
+    chosen = [e for e in evidence
+              if (_kind_of(e) == "screenshot" and ("step_screenshots" in kinds or e is final))
+              or (_kind_of(e) in kinds and _kind_of(e) in _FULL_KINDS)]
+    if "video" in kinds:
         chosen += [e for e in evidence if _kind_of(e) == "video"]
     return chosen
 
@@ -120,7 +120,7 @@ def _epoch_ms(dt) -> int | None:
 def collect(svc, execution_key: str, policy: dict | None = None, tool: str = "xray-cloud") -> list[ItemResult]:
     """One ItemResult per item of the execution, with the final verdict (a rerun supersedes), the tool keys from the
     links of `tool` and the evidence the policy keeps, copied under `$EVISAY_HOME/tmp/tm/<execution>/`."""
-    policy = {**EVIDENCE_DEFAULT, **(policy or {})}
+    policy = policy or EVIDENCE_DEFAULT
     execution = svc.get_execution(execution_key)
     project = execution.project_key
     root = paths.tmp_dir() / "tm" / execution.key

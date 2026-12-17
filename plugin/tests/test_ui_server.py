@@ -1629,7 +1629,7 @@ def test_settings_test_management_set_up_and_change(ui, svc, project):
     assert d["test_management"] == {}
     assert "testrail" in d["tm_choices"]["tools"]
     assert "uarlouski-testrail-mcp-server" in d["tm_choices"]["servers"]["testrail"]
-    assert d["tm_choices"]["evidence"]["passed"] == ["final", "steps", "none"]
+    assert d["tm_choices"]["evidence_kinds"][0] == "final_screenshot"
     v = d["settings_version"]
 
     def save(body):
@@ -1640,7 +1640,7 @@ def test_settings_test_management_set_up_and_change(ui, svc, project):
                         "evidence": {"passed": "steps"}})
     assert status == 200, out
     tm = svc.get_project("ACME").settings["test_management"]
-    assert tm["tool"] == "testrail" and tm["project"] == "1" and tm["evidence"]["passed"] == "steps"
+    assert tm["tool"] == "testrail" and tm["project"] == "1" and tm["evidence"]["passed"] == ["step_screenshots"]
     v += 1
     assert save({"tool": "testrail", "server": "no-such-server", "project": "1"})[0] == 400
     assert save({"tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1",
@@ -1868,3 +1868,166 @@ def test_settings_say_what_default_means(ui, svc, project):
     assert d["agents"]["defaults"]["explorer"] == {"model": "sonnet", "effort": "high"}
     assert d["agents"]["defaults"]["tech-analyst"] == {"model": "opus", "effort": None}
     assert d["evidence"]["defaults"] == {"video": "failures", "steps": "light", "network": "full"}
+
+
+def _tm(svc, **tm):
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "test_management": tm})
+
+
+def test_tm_choices_say_what_the_server_can_attach(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    for tm, attach in (({"tool": "testrail", "server": "uarlouski-testrail-mcp-server"}, "yes"),
+                       ({"tool": "xray-cloud", "server": "xray-cloud-plugin"}, "no"),
+                       ({"tool": "qase", "server": "qase-mcp"}, "depends"), ({}, None)):
+        _tm(svc, **tm)
+        d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+        assert d["tm_choices"]["attach"] == attach, tm
+    c = d["tm_choices"]
+    assert c["evidence_kinds"] == ["final_screenshot", "step_screenshots", "video", "console", "network", "a11y"]
+    assert c["captures"]["flaui"] == ["screenshot"] and "video" in c["captures"]["peekaboo"]
+    assert c["default_statuses"]["xray-cloud"]["pass"]
+
+
+def test_tm_servers_lists_found_catalog_and_configured(ui, svc, project, monkeypatch):
+    from evisay import integrations, plugin_config
+    monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [("qase-mcp", "npx qase"), ("playwright", "npx pw")])
+    monkeypatch.setattr(integrations, "detect", lambda category: [])
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings/test-management/servers?tool=testrail", cookie)[1])
+    assert d["found"] == [] and d["configured"] == ["playwright", "qase-mcp"]
+    assert any(s["id"] == "uarlouski-testrail-mcp-server" and s["install"] for s in d["catalog"])
+    assert js(get(port, "/api/p/ACME/settings/test-management/servers?tool=qase", cookie)[1])["catalog"] == []
+
+
+def test_reach_and_lists_redact_what_the_server_says(ui, svc, project, monkeypatch):
+    from evisay.errors import Unavailable
+    from evisay.tm import reach
+
+    def refuse(settings, timeout=60.0):
+        raise Unavailable("server said TESTRAIL_API_KEY=abc123secretvalue and stopped")
+    monkeypatch.setattr(reach, "open_reader_client", refuse)
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/reach", {})
+    assert status == 200 and out["way"] == "carried" and "abc123" not in json.dumps(out)
+    status, out = _settings_post(port, cookie, "test-management/lists", {})
+    assert status == 200 and out["projects"] == [] and "abc123" not in json.dumps(out) and out["reason"]
+
+
+def test_lists_from_testrail(ui, svc, project, monkeypatch):
+    from contextlib import contextmanager
+    from evisay.tm import reach
+
+    class Fake:
+        def call(self, tool, arguments=None):
+            value = {"query_project": {"projects": [{"id": 1, "name": "Shop"}]},
+                     "get_statuses": [{"label": "Passed"}, {"label": "Failed"}]}[tool]
+            return type("R", (), {"json": lambda _s: value})()
+
+    @contextmanager
+    def fake(settings, timeout=60.0):
+        yield Fake()
+    monkeypatch.setattr(reach, "open_reader_client", fake)
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/lists", {})
+    assert status == 200 and out["projects"] == [{"id": "1", "name": "Shop"}] and out["statuses"] == ["Passed", "Failed"]
+
+
+def test_lists_for_other_servers_say_type_it(ui, svc, project):
+    _tm(svc, tool="xray-cloud", server="xray-cloud-plugin", project="SHOP")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/lists", {})
+    assert status == 200 and out["projects"] == [] and "type" in out["reason"]
+
+
+def test_sync_saves_scalars_and_item_statuses(ui, svc, project):
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/sync", {
+        **_base(svc), "enabled": True, "direction": "both", "source_of_truth": "evisay", "interval_hours": 8,
+        "statuses": {"Ready": "ready", "Draft": "skip", "Old": ""}})
+    assert status == 200, out
+    sync = svc.get_project("ACME").settings["test_management"]["sync"]
+    assert (sync["enabled"], sync["direction"], sync["source_of_truth"], sync["interval_hours"]) == \
+        (True, "both", "evisay", 8)
+    assert sync["statuses"] == {"Ready": "ready", "Draft": "skip"}
+
+
+def test_sync_refuses_what_tm_sync_set_refuses(ui, svc, project):
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    assert _settings_post(port, cookie, "test-management/sync", {**_base(svc), "direction": "sideways"})[0] == 400
+    assert _settings_post(port, cookie, "test-management/sync", {**_base(svc), "statuses": {"X": "maybe"}})[0] == 400
+    assert _settings_post(port, cookie, "test-management/sync", {"direction": "both"})[0] == 400  # no base_version
+
+
+def test_evidence_saves_as_kinds(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management", {
+        **_base(svc), "tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1",
+        "evidence": {"passed": [], "failed": ["video"]}})
+    assert status == 200, out
+    assert svc.get_project("ACME").settings["test_management"]["evidence"] == {"passed": [], "failed": ["video"]}
+
+
+def test_tool_change_with_links_names_how_many(ui, svc, project):
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    for n in (1, 2):
+        svc.tm_link("ACME", "testrail", "test", mk(svc, f"Linked {n}").key, f"C{n}")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management", {
+        **_base(svc), "tool": "xray-cloud", "server": "xray-cloud-plugin", "project": "SHOP"})
+    assert status == 400 and "2 test-management link" in out["error"]["message"]
+
+
+def test_nothing_starts_a_server_on_show(ui, svc, project, monkeypatch):
+    from evisay.tm import reach
+
+    def boom(*a, **k):
+        raise AssertionError("a server was started")
+    monkeypatch.setattr(reach, "open_reader_client", boom)
+    monkeypatch.setattr(reach, "reach", boom)
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    assert get(port, "/api/p/ACME/settings", cookie)[0].status == 200
+
+
+def test_tm_servers_offers_custom_servers_and_only_valid_names(ui, svc, project, monkeypatch):
+    """Review I1: a catalog tool's custom-mapped server is offered; plugin ids (name@plugin) are not server names."""
+    from evisay import integrations, plugin_config
+    monkeypatch.setattr(plugin_config, "_mcp_servers", lambda: [("qase-mcp", "npx"), ("playwright@anthropic-x", "p")])
+    monkeypatch.setattr(integrations, "detect", lambda category: [])
+    integrations.save_custom("test_management", "xray-cloud", "my-xray", {"create_test": "create_test"})
+    srv, port = ui
+    cookie = login(srv, port)
+    d = js(get(port, "/api/p/ACME/settings/test-management/servers?tool=xray-cloud", cookie)[1])
+    assert "my-xray" in [s["id"] for s in d["catalog"]]
+    assert d["configured"] == ["qase-mcp"]
+
+
+def test_lists_redact_the_servers_own_token(ui, svc, project, monkeypatch):
+    from evisay.errors import Unavailable
+    from evisay.tm import reach
+    token = "Zx9fK2LmQp7RtY4w"
+    monkeypatch.setattr(reach, "find_server_entry", lambda server_id: {"env": {}, "headers": {"X-Key": token}})
+
+    def refuse(settings, timeout=60.0):
+        raise Unavailable(f"bad key {token}")
+    monkeypatch.setattr(reach, "open_reader_client", refuse)
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/lists", {})
+    assert status == 200 and token not in json.dumps(out)

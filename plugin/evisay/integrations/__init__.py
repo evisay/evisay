@@ -831,11 +831,42 @@ def gate_servers(server: str) -> tuple[list[tuple[str, list[str]]], bool]:
             for name in remembered_tm_servers():
                 n = _gate_norm(name)
                 if n and (snorm == n or snorm.endswith("_" + n)):
-                    matched = [(name, [])]
+                    matched = [(name, PLAIN_READS)]
                     break
         except Exception:
             custom_failed = True
     return matched, custom_failed
+
+
+class _PlainReads:
+    """The read list of the project's test-management server when this machine has no mapping for it (an Other tool,
+    or a teammate's machine): a tool whose name plainly reads (get_, list_, search_, find_, read_, query_, fetch_ first,
+    no change word after) is a read; every other tool is a write and waits for a publish operation."""
+
+    def __contains__(self, name) -> bool:
+        return isinstance(name, str) and _is_read_name(name, prefixed=False) and _bare(name) not in _catalog_writes()
+
+    def __iter__(self):
+        return iter(())
+
+    def __repr__(self) -> str:
+        return "PLAIN_READS"
+
+
+PLAIN_READS = _PlainReads()
+
+
+def _catalog_writes() -> set:
+    """Every tool name a catalog test-management server is known to write with, read names included (TestRail's
+    get_cases can write a file): never a plain read, whatever server the name turns up on."""
+    from evisay.tm.reach import READER_ONLY_TOOLS
+
+    out = {t for guarded in READER_ONLY_TOOLS.values() for t in guarded}
+    for tool in tools("test_management"):
+        for s in servers("test_management", tool):
+            out |= set(s["write_tools"]) | set(s["other_write_tools"]) | {
+                t for op, t in s["tools"].items() if op not in _READ_OPS}
+    return out
 
 
 def _tm_servers_file():
@@ -1377,12 +1408,12 @@ def status_line(setting: dict, category: str = "test_management") -> str:
         return f"{label} via {wanted or 'no server chosen'}: not detected in Claude Code"
     tool = setting.get("tool") or "?"
     wanted = setting.get("server")
-    note = ""
+    note = "" if setting.get("project") else "; project not set: nothing can be published or imported yet"
     if tool != "?" and not is_catalog_tool(tool):  # Evisay knows no status names for a tool outside the catalog
         statuses = setting.get("statuses") if isinstance(setting.get("statuses"), dict) else {}
         missing = [k for k in ("pass", "fail", "blocked") if not statuses.get(k)]
         if missing:
-            note = f"; statuses missing: {', '.join(missing)} (run /evisay:setup test-management)"
+            note += f"; statuses missing: {', '.join(missing)} (run /evisay:setup test-management)"
     for found in detect("test_management"):
         if found["tool"] == tool and wanted in (None, found["server_id"], found["server"]):
             return f"{tool} via {found['server']} ({found['report']}){note}"

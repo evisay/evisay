@@ -10,14 +10,25 @@ can only use a custom server, and a complete setting for it needs the statuses p
 from __future__ import annotations
 
 import copy
+import re
 
 from evisay import integrations
 from evisay.errors import Invalid
 
 CATEGORY = "test_management"
+_SERVER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 EVIDENCE_CHOICES = {"passed": ("final", "steps", "none"), "failed": ("full", "screenshots", "none"),
                     "video": ("failed", "never")}
 EVIDENCE_DEFAULT = {"passed": "final", "failed": "full", "video": "failed"}  # equals results.EVIDENCE_DEFAULT
+# What is attached to a result, per verdict: {passed: [kinds], failed: [kinds]}. The old words (above) still read.
+EVIDENCE_KINDS = ("final_screenshot", "step_screenshots", "video", "console", "network", "a11y")
+_OLD_WORDS = {"final": ("final_screenshot",), "steps": ("step_screenshots",), "screenshots": ("step_screenshots",),
+              "full": ("step_screenshots", "console", "network", "a11y"), "none": ()}
+# What each driver captures (test-executor driver guides); mcp records video only with --caps devtools
+DRIVER_CAPTURES = {"cli": ("screenshot", "a11y", "console", "network", "video"),
+                   "cdp": ("screenshot", "a11y", "console", "network", "video"),
+                   "mcp": ("screenshot", "a11y", "console", "network"),
+                   "peekaboo": ("screenshot", "video"), "flaui": ("screenshot",)}
 STATUS_KEYS = ("pass", "fail", "blocked", "data_issue", "not_run")
 # a tool outside the catalog needs these; data_issue falls back to blocked, and without not_run not-run tests are not sent
 OTHER_TOOL_STATUSES = ("pass", "fail", "blocked")
@@ -80,6 +91,35 @@ def _server_ids(tool: str) -> list[str]:
     return ids
 
 
+def evidence_kinds(evidence) -> dict:
+    """The evidence policy as kinds per verdict, from the new form ({passed: [kinds]}) or the old words
+    ({passed: final, failed: full, video: failed|all|never}); a verdict not given keeps the default. Kinds come in
+    EVIDENCE_KINDS order. Unknown words or kinds raise Invalid."""
+    evidence = evidence or {}
+    if not isinstance(evidence, dict):
+        raise Invalid("test_management.evidence must be a mapping: passed, failed (lists of kinds)")
+    words = {**EVIDENCE_DEFAULT, **{k: v for k, v in evidence.items() if v is not None and not isinstance(v, list)}}
+    out = {}
+    for verdict in ("passed", "failed"):
+        given = evidence.get(verdict)
+        if isinstance(given, list):
+            bad = [k for k in given if k not in EVIDENCE_KINDS]
+            if bad:
+                raise Invalid(f"unknown evidence kind '{bad[0]}'; known: {list(EVIDENCE_KINDS)}")
+            kinds = set(given)
+        else:
+            word = words[verdict]
+            if word not in _OLD_WORDS:
+                raise Invalid(f"test_management.evidence.{verdict} must be a list of {list(EVIDENCE_KINDS)}, "
+                              f"not '{word}'")
+            kinds = set(_OLD_WORDS[word])
+            video = words.get("video")
+            if word != "none" and (video == "all" or (video == "failed" and verdict == "failed")):
+                kinds.add("video")
+        out[verdict] = [k for k in EVIDENCE_KINDS if k in kinds]
+    return out
+
+
 def validate(setting, complete: bool = False) -> dict:
     """Check a test_management mapping and return it with the evidence defaults filled. Unknown keys, tools, servers and
     evidence values are refused. `complete` also requires tool, server and project (a setting that can publish)."""
@@ -100,7 +140,15 @@ def validate(setting, complete: bool = False) -> dict:
         if tool is None:
             raise Invalid("set test_management.tool before test_management.server")
         ids = _server_ids(tool)
-        if server not in ids:
+        if not integrations.is_catalog_tool(tool):
+            # an Other tool's server needs no mapping: any MCP server name, unless it is saved for another tool
+            if not isinstance(server, str) or not _SERVER_NAME.match(server):
+                raise Invalid(f"test_management.server must be an MCP server name (letters, digits, '.', '_', '-'), "
+                              f"not '{server}'")
+            other = (integrations.custom(CATEGORY).get(server) or {}).get("tool")
+            if other and other != tool:
+                raise Invalid(f"test_management.server '{server}' is saved on this machine for {other}, not {tool}")
+        elif server not in ids:
             raise Invalid(f"test_management.server '{server}' is not a known {tool} server; known or saved custom: "
                           f"{ids}. If the project already uses it, this machine has no mapping for it yet: run "
                           f"/evisay:setup test-management")
@@ -109,13 +157,18 @@ def validate(setting, complete: bool = False) -> dict:
             raise Invalid(f"test_management.{key} must be a non-empty string")
     evidence = out.get("evidence") or {}
     if not isinstance(evidence, dict):
-        raise Invalid("test_management.evidence must be a mapping: passed, failed, video")
+        raise Invalid("test_management.evidence must be a mapping: passed, failed (lists of kinds)")
     for key, value in evidence.items():
         if key not in EVIDENCE_CHOICES:
-            raise Invalid(f"unknown test_management.evidence.{key}; known: {list(EVIDENCE_CHOICES)}")
-        if value is not None and value not in EVIDENCE_CHOICES[key]:
-            raise Invalid(f"test_management.evidence.{key} must be one of {list(EVIDENCE_CHOICES[key])}, not '{value}'")
-    out["evidence"] = {**EVIDENCE_DEFAULT, **{k: v for k, v in evidence.items() if v is not None}}
+            raise Invalid(f"unknown test_management.evidence.{key}; known: passed, failed")
+        if value is not None and not isinstance(value, list) and value not in EVIDENCE_CHOICES[key] + (
+                ("all",) if key == "video" else ()):
+            raise Invalid(f"test_management.evidence.{key} must be a list of {list(EVIDENCE_KINDS)} or one of "
+                          f"{list(EVIDENCE_CHOICES[key])}, not '{value}'")
+    if evidence.get("video") is not None and all(isinstance(evidence.get(k), list) for k in ("passed", "failed")):
+        raise Invalid("test_management.evidence.video applies to the old words only; video is now a kind: set "
+                      "test_management.evidence.failed (or .passed) to a comma list of kinds with or without video")
+    out["evidence"] = evidence_kinds(evidence)
     statuses = out.get("statuses")
     if statuses is not None:
         if not isinstance(statuses, dict):
@@ -149,6 +202,11 @@ def coerce_value(path: str, raw: str):
                                                                            "statuses", "folders")
             and path.startswith("test_management.sync.")):
         return coerce(raw)
+    if path in ("test_management.evidence.passed", "test_management.evidence.failed") and (
+            "," in raw or raw.strip() in EVIDENCE_KINDS or raw.strip().startswith("[")):
+        if raw.strip().startswith("["):
+            return coerce(raw)
+        return [k.strip() for k in raw.split(",") if k.strip()]
     if path.startswith("test_management.sync.folders."):
         return None if raw.strip().lower() in ("null", "none") else raw
     return None if raw.strip().lower() == "null" else raw

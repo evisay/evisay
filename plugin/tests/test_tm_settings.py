@@ -9,24 +9,25 @@ from evisay import integrations
 from evisay.errors import Invalid
 from evisay.tm import settings
 
-DEFAULTS = {"passed": "final", "failed": "full", "video": "failed"}
+DEFAULTS = {"passed": ["final_screenshot"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}
 
 
 def test_defaults_equal_the_writers():
     from evisay.tm import results
 
-    assert settings.EVIDENCE_DEFAULT == results.EVIDENCE_DEFAULT == DEFAULTS
+    assert settings.EVIDENCE_DEFAULT == results.EVIDENCE_DEFAULT  # the old words; stored as kinds:
+    assert settings.evidence_kinds(results.EVIDENCE_DEFAULT) == DEFAULTS
 
 
 def test_valid_setting_fills_evidence_defaults():
     out = settings.validate({"tool": "xray-cloud", "server": "xray-cloud-plugin", "project": "QA",
                              "evidence": {"video": "never"}})
-    assert out["evidence"] == {"passed": "final", "failed": "full", "video": "never"}
+    assert out["evidence"] == {"passed": ["final_screenshot"], "failed": ["step_screenshots", "console", "network", "a11y"]}
     assert settings.validate({"tool": "testrail"})["evidence"] == DEFAULTS
 
 
 @pytest.mark.parametrize("bad", [
-    {"tool": "xray"}, {"tool": "Zephyr"}, {"tool": "jira"}, {"tool": "xray-cloud", "server": "nope"}, {"tool": "zephyr", "server": "nope"}, {"server": "xray-cloud-plugin"},
+    {"tool": "xray"}, {"tool": "Zephyr"}, {"tool": "jira"}, {"tool": "xray-cloud", "server": "nope"}, {"server": "xray-cloud-plugin"},
     {"tool": "testrail", "server": "xray-cloud-plugin"}, {"project": ""}, {"folder_root": 3},
     {"evidence": {"passed": "all"}}, {"evidence": {"failed": "steps"}}, {"evidence": {"video": "always"}},
     {"evidence": {"colour": "x"}}, {"statuses": {"pass": ""}}, {"statuses": {"skip": "X"}}, {"statuses": {"fail": 3}},
@@ -67,7 +68,7 @@ def test_project_set_validates(run_cli, svc):
     _set(run_cli, v, "test_management.tool", "jira", ok=False)
     v = _set(run_cli, v, "test_management.evidence.video", "never")
     shown = run_cli("project", "show", "ACME")["project"]["settings"]["test_management"]
-    assert shown == {"tool": "testrail", "evidence": {"video": "never"}}
+    assert shown == {"tool": "testrail", "evidence": {"passed": ["final_screenshot"], "failed": ["step_screenshots", "console", "network", "a11y"]}}
     v = _set(run_cli, v, "test_management.server", "testrail-official")
     _set(run_cli, v, "test_management.tool", "xray-cloud", ok=False)  # would leave an unknown server
     _set(run_cli, v, "tracker.base_url", "https://x.example")  # other settings are unaffected
@@ -80,7 +81,7 @@ def test_project_set_keeps_none_as_text_and_null_clears(run_cli, svc):
     v = _set(run_cli, v, "test_management.evidence.passed", "none")
     v = _set(run_cli, v, "test_management.project", "123")
     shown = run_cli("project", "show", "ACME")["project"]["settings"]["test_management"]
-    assert shown["evidence"] == {"passed": "none"} and shown["project"] == "123"
+    assert shown["evidence"]["passed"] == [] and shown["project"] == "123"  # "none" stays a word, stored as no kinds
     v = _set(run_cli, v, "test_management.project", "null")
     assert "project" not in run_cli("project", "show", "ACME")["project"]["settings"]["test_management"]
     v = _set(run_cli, v, "test_management.statuses", '{"fail": "FAILED_X"}')
@@ -133,3 +134,50 @@ def test_setup_reuses_the_projects_other_tool_name():
     flat = " ".join(_skill().split())
     assert ("When the project already has a `test_management.tool` that is not a catalog tool, reuse that name and "
             "its `test_management.server`") in flat
+
+
+@pytest.mark.parametrize("old, kinds", [
+    ({"passed": "final", "failed": "full", "video": "failed"},
+     {"passed": ["final_screenshot"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}),
+    ({"passed": "steps", "failed": "screenshots", "video": "never"},
+     {"passed": ["step_screenshots"], "failed": ["step_screenshots"]}),
+    ({"passed": "none", "failed": "none", "video": "all"}, {"passed": [], "failed": []}),  # none: nothing, no video
+    ({"passed": "final", "video": "all"},
+     {"passed": ["final_screenshot", "video"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}),
+    (None, {"passed": ["final_screenshot"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}),
+    ({"passed": ["video", "final_screenshot"], "failed": "none"}, {"passed": ["final_screenshot", "video"], "failed": []}),
+])
+def test_old_evidence_reads_as_kinds(old, kinds):
+    assert settings.evidence_kinds(old) == kinds
+
+
+def test_new_evidence_is_checked():
+    settings.validate({"evidence": {"passed": ["video"], "failed": []}})
+    with pytest.raises(Invalid, match="unknown evidence kind 'gif'"):
+        settings.validate({"evidence": {"passed": ["gif"]}})
+
+
+def test_evidence_is_stored_as_kinds():
+    out = settings.validate({"evidence": {"passed": "final"}})
+    assert out["evidence"] == {"passed": ["final_screenshot"],
+                               "failed": ["step_screenshots", "video", "console", "network", "a11y"]}
+
+
+def test_cli_takes_a_comma_list_of_kinds():
+    assert settings.coerce_value("test_management.evidence.passed", "final_screenshot,video") == \
+        ["final_screenshot", "video"]
+    assert settings.coerce_value("test_management.evidence.failed", "full") == "full"
+
+
+def test_video_word_is_refused_once_verdicts_are_lists():
+    """Review I5: evidence.video does nothing to lists, so it is refused there with what to use instead."""
+    with pytest.raises(Invalid, match="test_management.evidence.failed"):
+        settings.validate({"evidence": {"passed": ["final_screenshot"], "failed": ["video"], "video": "never"}})
+    settings.validate({"evidence": {"passed": "final", "video": "never"}})  # the old form still takes it
+
+
+def test_setup_check_says_when_the_project_is_missing(monkeypatch):
+    """Review I4: a tool and server without the tool's project is not ready to publish, and the line says so."""
+    monkeypatch.setattr(integrations, "detect", lambda category: [])
+    line = integrations.status_line({"tool": "testrail", "server": "uarlouski-testrail-mcp-server"})
+    assert "project not set" in line

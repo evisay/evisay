@@ -110,9 +110,13 @@ def show(svc, project: str) -> dict:
                      # each environment's own values (used before the shared ones on that environment)
                      "envs": {e: {f: prov.get(f"{c.alias}@{e}.{f}") is not None for f in c.fields} for e in env_names}})
     tm = {k: v for k, v in (settings.get("test_management") or {}).items() if "token" not in k and "secret" not in k}
+    if tm.get("evidence") is not None or tm:
+        tm["evidence"] = tm_settings.evidence_kinds(tm.get("evidence"))
     tm_choices = {"tools": list(integrations.tools(tm_settings.CATEGORY)),
                   "servers": {t: tm_settings._server_ids(t) for t in integrations.tools(tm_settings.CATEGORY)},
-                  "evidence": {k: list(v) for k, v in tm_settings.EVIDENCE_CHOICES.items()}}
+                  "evidence_kinds": list(tm_settings.EVIDENCE_KINDS),
+                  "captures": {d: list(c) for d, c in tm_settings.DRIVER_CAPTURES.items()},
+                  "attach": _attach_support(tm), "default_statuses": _default_statuses()}
     cfg = config.load()
     app_rows = [{"name": n, **a, "default": n == apps_mod.default_app(settings),
                  "effective_driver": apps_mod.effective_driver(cfg, settings, n)}
@@ -295,6 +299,106 @@ def save_machine(svc, b: dict) -> dict:
     return {"machine": _machine_view()}
 
 
+def _default_statuses() -> dict:
+    """Each catalog tool's own result status names, shown as placeholders (an Other tool has none)."""
+    from evisay.tm import results
+
+    return {"xray-cloud": dict(results.XRAY_STATUSES), "testrail": dict(results.TESTRAIL_STATUSES),
+            "allure-testops": dict(results.ALLURE_STATUSES)}
+
+
+def _attach_support(tm: dict):
+    """Can the project's server attach files to a result? yes | unverified | no (a catalog server, by its
+    attach_evidence operation); depends (a tool outside the catalog: the publisher reads the server's tools);
+    None while no server is set."""
+    tool, server = tm.get("tool"), tm.get("server")
+    if not tool or not server:
+        return None
+    if not integrations.is_catalog_tool(tool):
+        return "depends"
+    entry = next((x for x in integrations.servers(tm_settings.CATEGORY, tool) if x["id"] == server), None)
+    if entry is None:
+        return "depends"
+    op = entry["capabilities"].get("attach_evidence")
+    return "no" if op is None else "unverified" if op.get("unverified") else "yes"
+
+
+def tm_servers(svc, project: str, tool: str | None) -> dict:
+    """The servers for a test-management tool: found in Claude Code (detect), the catalog's with their install text,
+    and every MCP server name Claude Code has (an Other tool's server is one of those). Reads configuration only."""
+    from evisay import plugin_config
+
+    svc.get_project(project)
+    tool = (tool or "").strip()
+    catalog = integrations.is_catalog_tool(tool) if tool else False
+    found = [{"server": f["server"], "id": f["server_id"], "level": f["level"], "report": f.get("report", "")}
+             for f in integrations.detect(tm_settings.CATEGORY) if f.get("tool") == tool] if tool else []
+    servers = integrations.servers(tm_settings.CATEGORY, tool) if catalog else []
+    servers.sort(key=lambda x: x["level"] != "recommended")
+    mine = [{"id": name, "label": f"{name} (your mapping)", "level": "custom", "install": ""}
+            for name, entry in integrations.custom(tm_settings.CATEGORY).items()
+            if isinstance(entry, dict) and entry.get("tool") == tool] if catalog else []
+    return {"found": found,
+            "catalog": [{"id": x["id"], "label": x["label"], "level": x["level"], "install": x["install"]}
+                        for x in servers] + mine,
+            # server names only: a plugin's id (name@plugin) is not what test_management.server holds
+            "configured": sorted({name for name, _ in plugin_config._mcp_servers()
+                                  if tm_settings._SERVER_NAME.match(name)})}
+
+
+def tm_reach(svc, project: str) -> dict:
+    """Can Evisay read the project's test-management tool itself (direct) or does Claude Code relay it (carried)?
+    Starts the server: only on the user's Check again. What a server prints is redacted (tm.reach does it)."""
+    from evisay.tm import reach as reach_mod
+
+    out = reach_mod.reach(svc.get_project(project).settings)
+    return {k: out.get(k) for k in ("way", "reason", "server", "tool", "missing_read_tools")}
+
+
+def tm_lists(svc, project: str) -> dict:
+    """The tool's projects and result status names, read from its server, when Evisay has a lister for it (TestRail
+    through uarlouski-testrail-mcp-server). Otherwise, or when the server does not answer, empty lists and why."""
+    from evisay.tm import reach as reach_mod
+    from evisay.tm.readers.testrail import TestRailReader
+
+    settings = svc.get_project(project).settings or {}
+    tm = settings.get("test_management") or {}
+    if tm.get("server") != "uarlouski-testrail-mcp-server":
+        return {"projects": [], "statuses": [],
+                "reason": f"{tm.get('tool') or 'This tool'} does not list its projects to Evisay; type the key"}
+    try:
+        with reach_mod.open_reader_client(settings, 30.0) as client:
+            reader = TestRailReader()
+            return {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
+    except Exception as e:  # never a 500 for a server that does not answer
+        return {"projects": [], "statuses": [],
+                "reason": reach_mod.redact_reason(getattr(e, "message", None) or str(e), tm.get("server"))}
+
+
+SYNC_KEYS = ("enabled", "direction", "source_of_truth", "interval_hours")
+
+
+def save_tm_sync(svc, b: dict, project: str) -> dict:
+    """Sync on/off, direction, source of truth, interval and the item statuses (tool status → ready | needs_work |
+    obsolete | skip), checked as `evisay tm sync-set` checks them. The user's decision, made on this page."""
+    p = svc.get_project(project)
+    settings = copy.deepcopy(p.settings or {})
+    if not (settings.get("test_management") or {}).get("tool"):
+        raise Invalid("choose a test-management tool first")
+    changes = {k: b[k] for k in SYNC_KEYS if k in b}
+    if "statuses" in b:
+        if not isinstance(b["statuses"], dict):
+            raise Invalid("statuses must map each tool status to ready, needs_work, obsolete or skip")
+        changes["statuses"] = {str(k).strip(): v for k, v in b["statuses"].items() if str(k).strip() and v}
+    for key, value in changes.items():
+        path = f"test_management.sync.{key}"
+        if isinstance(value, str) and key != "direction" and key != "source_of_truth":
+            value = tm_settings.coerce_value(path, value)
+        tm_settings.check_setting(path, value, settings)
+        settings = set_dotted(settings, path, value)
+    return {"project": svc.update_project_settings(project, _int(b, "base_version"), settings).to_dict()}
+
+
 def save_test_management(svc, b: dict, project: str) -> dict:
     """Set up or change the project's test-management tool: tool, server, project, folder root and evidence; sync and
     status names already set are kept. Checked like `evisay project set test_management.*`: a known tool and one of its
@@ -314,12 +418,15 @@ def save_test_management(svc, b: dict, project: str) -> dict:
     if "evidence" in b:
         if not isinstance(b["evidence"], dict):
             raise Invalid("evidence must be a mapping: passed, failed, video")
-        tm["evidence"] = {**(tm.get("evidence") or {}), **b["evidence"]}
+        posted = b["evidence"]
+        # kinds per verdict replace the stored policy (an old video word would not apply to them); old words merge
+        lists = all(isinstance(posted.get(k), list) for k in ("passed", "failed"))
+        tm["evidence"] = dict(posted) if lists else {**(tm.get("evidence") or {}), **posted}
     if "statuses" in b:
         if not isinstance(b["statuses"], dict):
             raise Invalid("statuses must be a mapping of results to the tool's status names")
         tm["statuses"] = {k: v for k, v in b["statuses"].items() if v}
-    checked = tm_settings.validate(tm, complete=True)
+    checked = tm_settings.validate(tm)  # step by step: tool, then server, then project (setup check says what is missing)
     after = copy.deepcopy(before)
     after["test_management"] = checked
     _refuse_orphaning_links(svc, project, before, after)

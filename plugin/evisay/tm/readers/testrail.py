@@ -37,6 +37,20 @@ class TestRailReader(Reader):
     __test__ = False  # not a pytest class
     tool = "testrail"
 
+    def list_projects(self, client) -> list[dict]:
+        """The TestRail projects the server lists, as {id, name} (ids as text, as test_management.project holds them)."""
+        answer = client.call("query_project", {"payload": {"action": "many"}}).json()
+        found = answer.get("projects") if isinstance(answer, dict) else answer
+        return [{"id": str(p["id"]), "name": str(p.get("name") or p["id"])}
+                for p in found or [] if isinstance(p, dict) and p.get("id") is not None]
+
+    def list_statuses(self, client) -> list[str]:
+        """TestRail's result status names (each status's label, or else its name)."""
+        answer = client.call("get_statuses", {}).json()
+        found = answer.get("statuses") if isinstance(answer, dict) else answer
+        return [str(s.get("label") or s.get("name")) for s in found or []
+                if isinstance(s, dict) and (s.get("label") or s.get("name"))]
+
     def _suites(self, client, project_id: int) -> list[dict | None]:
         """The suites to read: [None] for a single-suite project (no suite id is passed)."""
         project, suites = gather(client, [

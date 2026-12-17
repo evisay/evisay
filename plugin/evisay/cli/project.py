@@ -77,6 +77,11 @@ def set_(args):
     settings = set_dotted(copy.deepcopy(current.settings), args.path, value)
     if args.path == "test_management" or args.path.startswith("test_management."):
         _refuse_orphaning_links(svc, args.key, current.settings, settings)
+        tm = settings.get("test_management")
+        if isinstance(tm, dict) and tm.get("evidence") is not None:  # old words are stored as kinds per verdict
+            from evisay.tm import settings as tm_settings
+
+            tm["evidence"] = tm_settings.evidence_kinds(tm["evidence"])
     project = svc.update_project_settings(args.key, args.base_version, settings)
     if args.path == "tracker" or args.path.startswith("tracker."):
         _remember_tracker(project)

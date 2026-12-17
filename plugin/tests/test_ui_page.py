@@ -109,7 +109,10 @@ def test_every_api_call_in_the_page_exists():
     assert {(m, p) for _, m, p in calls} >= {  # Setup and the simple Settings sections
         ("GET", "/api/setup"), ("POST", "/api/projects/create"), ("POST", "/api/projects/active"),
         *(("POST", f"/api/p/X/settings/{r}") for r in ("roles", "roles/remove", "exploration", "evidence", "code",
-                                                        "code/remove", "automation", "agents", "browser-driver"))}
+                                                        "code/remove", "automation", "agents", "browser-driver",
+                                                        "test-management/reach", "test-management/lists",
+                                                        "test-management/sync")),
+        ("GET", "/api/p/X/settings/test-management/servers")}
     for name, method, path in calls:
         assert _route_exists(method, path), (name, method, path)
     for name, text in _modules().items():  # every API path is a template literal in a call the scan above sees
@@ -2341,7 +2344,7 @@ def test_settings_page_apps_addresses_rules_and_add_login(seeded, svc):
                "POST /api/p/ACME/settings/login": {"ok": True, "login": {}}})
     (page,) = result["steps"]
     for want in ("Apps", "admin", "desktop", "FlaUI", "Windows client", "web", "Playwright CLI", "1.2.3",
-                 "Reserve the stand", "before", "team"):
+                 "Reserve the stand", "before", "project"):
         assert want in page["text"], want
     bodies = {p_["path"].rsplit("/settings/", 1)[1]: p_["body"] for p_ in result["posts"]}
     assert bodies["app"] == {"base_version": v, "name": "mobile", "kind": "web", "driver": "", "description": ""}
@@ -2352,8 +2355,8 @@ def test_settings_page_apps_addresses_rules_and_add_login(seeded, svc):
 
 
 def test_settings_page_sets_up_test_management_and_shows_only_the_trackers_fields(seeded, svc):
-    """Without test management the section is still there, with Set up…; the form posts tool, server, project and
-    evidence. The tracker form shows only the fields of the chosen type, each with what it is for."""
+    """Without test management the section is still there, its steps waiting for a tool; Choose tool… posts the tool
+    alone. The tracker form shows only the fields of the chosen type, each with what it is for."""
     p = svc.get_project("ACME")
     svc.update_project_settings("ACME", p.settings_version, {**p.settings, "tracker": {
         "type": "youtrack", "access": "api", "base_url": "https://yt.example.test"}})
@@ -2361,20 +2364,88 @@ def test_settings_page_sets_up_test_management_and_shows_only_the_trackers_field
     result = _render(seeded, [
         {"hash": "#/p/ACME/settings", "actions": [
             {"click": "Edit tracker…"}, {"wait": 100}, {"click": "Cancel"}, {"wait": 50},
-            {"click": "Set up…"}, {"wait": 100}, {"choose": ["Tool", "testrail"]}, {"wait": 50},
-            {"choose": ["Server", "uarlouski-testrail-mcp-server"]}, {"type": ["Project in the tool", "1"]},
-            {"wait": 50}, {"click": "Save"}, {"wait": 150}]},
+            {"click": "Choose tool…"}, {"wait": 100}, {"choose": ["Tool", "testrail"]}, {"wait": 50},
+            {"click": "Save"}, {"wait": 150}]},
     ], canned={"POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
     (page,) = result["steps"]
-    assert "Test management" in page["text"] and "Not set up" in page["text"]
+    assert "Test management" in page["text"] and "Choose a tool first" in page["text"]
     tracker_form = page["acted"][1]
     assert "URL" in tracker_form and "The address of your YouTrack" in tracker_form
     assert "Default repository" not in tracker_form and "Team project" not in tracker_form
-    body = result["posts"][0]["body"]
     assert result["posts"][0]["path"] == "/api/p/ACME/settings/test-management"
-    assert {k: body[k] for k in ("base_version", "tool", "server", "project")} == {
-        "base_version": v, "tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1"}
-    assert set(body["evidence"]) == {"passed", "failed", "video"}
+    assert result["posts"][0]["body"] == {"base_version": v, "tool": "testrail", "server": "", "project": ""}
+
+
+def _tm_settings(svc, **tm):
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "test_management": tm})
+
+
+def test_tm_section_shows_the_seven_steps(seeded, svc):
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    part = text.split("Test management", 2)[2]  # the section, after the overview's row
+    at = [part.index(w) for w in ("Tool", "Server", "Project in the tool", "Result statuses", "Item statuses",
+                                  "Attach to results", "Reach", "Sync")]
+    assert at == sorted(at)
+    assert "uarlouski-testrail-mcp-server" in part and "Choose a" not in part.split("Apps")[0]
+
+
+def test_tm_steps_wait_for_tool_and_server(seeded, svc):
+    _tm_settings(svc, tool="testrail")
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "Choose a server first" in text and "Choose a tool first" not in text
+
+
+def test_attach_grid_shows_old_values_as_ticks(seeded, svc):
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1",
+                 evidence={"passed": "final", "failed": "none", "video": "failed"})
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"check": "Video when failed"}, {"wait": 150}]}],
+        canned={"POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
+    body = result["posts"][0]["body"]
+    assert body["evidence"] == {"passed": ["final_screenshot"], "failed": ["video"]}
+
+
+def test_attach_grid_disables_what_no_driver_captures(seeded, svc):
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {**p.settings, "browser_driver": None, "apps": {
+        "admin": {"kind": "desktop", "driver": "flaui"}}, "test_management": {
+        "tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1"}})
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "None of this project's drivers captures it" in text
+
+
+def test_attach_says_when_server_cannot_attach(seeded, svc):
+    _tm_settings(svc, tool="xray-cloud", server="xray-cloud-plugin", project="SHOP")
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "This server can't attach files. Results go as text" in text
+
+
+def test_item_statuses_save_through_sync(seeded, svc):
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit item statuses…"}, {"wait": 100}, {"click": "Add row"}, {"wait": 50},
+        {"type": ["Tool status 1", "Ready"]}, {"choose": ["Means 1", "ready"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={"POST /api/p/ACME/settings/test-management/sync": {"ok": True, "project": {}}})
+    post = result["posts"][0]
+    assert post["path"] == "/api/p/ACME/settings/test-management/sync"
+    assert post["body"]["statuses"] == {"Ready": "ready"}
+
+
+def test_reach_check_again_shows_the_way(seeded, svc):
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [{"click": "Check again"}, {"wait": 150}]}],
+                     canned={"POST /api/p/ACME/settings/test-management/reach": {
+                         "ok": True, "way": "carried", "reason": "no entry on this machine"}})
+    assert "Claude Code relays it" in result["steps"][0]["acted"][-1]
+    assert "no entry on this machine" in result["steps"][0]["acted"][-1]
+
+
+def test_sections_say_project_not_team(seeded, svc):
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "Trackerproject" in text.replace(" ", "") and "Trackerteam" not in text.replace(" ", "")
 
 
 def test_settings_page_sets_a_login_value_for_one_environment(seeded, svc):
@@ -2501,7 +2572,7 @@ def test_this_machine_default_names_the_teams_choice(seeded, svc):
     p = svc.get_project("ACME")
     svc.update_project_settings("ACME", p.settings_version, {**p.settings, "agents": {"explorer": {"model": "opus"}}})
     text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
-    assert "team's (opus)" in text
+    assert "project's (opus)" in text
 
 
 def test_settings_say_not_set_up_and_when_no_driver_records_video(seeded, svc):
@@ -2519,3 +2590,23 @@ def test_settings_say_not_set_up_and_when_no_driver_records_video(seeded, svc):
 def test_buttons_keep_a_gap_from_the_text_before_them():
     css = (STATIC / "style.css").read_text()
     assert "td .btn.small{margin-left" in css
+
+
+def test_tm_says_not_ready_without_the_tools_project_and_sync_waits(seeded, svc):
+    """Review I4: tool and server set, no project: the section says publishing is not ready, Sync waits."""
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server")
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "Not ready to publish: the tool's project is not set" in text
+    assert "Set the project first" in text
+
+
+def test_other_tool_server_can_be_typed(seeded, svc):
+    """Review I1: an Other tool's server is typed (a teammate's server need not be on this machine)."""
+    _tm_settings(svc, tool="qase")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Choose server…"}, {"wait": 150}, {"type": ["Server", "qase-team"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={"GET /api/p/ACME/settings/test-management/servers": {"ok": True, "found": [], "catalog": [],
+                                                                     "configured": ["qase-mcp"]},
+                "POST /api/p/ACME/settings/test-management": {"ok": True, "project": {}}})
+    assert result["posts"][0]["body"]["server"] == "qase-team"

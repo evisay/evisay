@@ -204,3 +204,19 @@ def test_reach_says_what_it_starts_and_passes_a_small_environment(home, fixtures
     assert out["started"]["command"].startswith(sys.executable)
     env = reach.child_environment({"TOKEN": "t"})
     assert env["TOKEN"] == "t" and "PATH" in env and "HOME" in env and "EVISAY_SECRET_THING" not in env
+
+
+def test_reach_redacts_the_servers_own_token_in_prose(home, monkeypatch):
+    """Review I2: a server that prints its own token as prose; the token is a value of its Claude Code entry."""
+    from evisay.errors import Unavailable
+
+    token = "Zx9fK2LmQp7RtY4w"
+    monkeypatch.setattr(reach, "find_server_entry", lambda server_id: {
+        "name": "tr", "where": "user", "type": "stdio", "root": None, "command": "npx", "args": [],
+        "env": {"TESTRAIL_API_KEY": token}, "url": None, "headers": {}, "unfilled": []})
+
+    def refuse(settings, timeout=60.0):
+        raise Unavailable(f"it said: TESTRAIL_API_KEY is {token}, then with key {token}")
+    monkeypatch.setattr(reach, "open_reader_client", refuse)
+    out = reach.reach({"test_management": {"tool": "testrail", "server": "uarlouski-testrail-mcp-server"}})
+    assert out["way"] == "carried" and token not in out["reason"]
