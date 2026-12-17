@@ -9,7 +9,9 @@ import time
 
 import pytest
 
-from evisay import paths
+import re
+
+from evisay import config, paths, secrets
 from evisay.models import Step
 from evisay.ui.server import UIServer
 from conftest import pass_step, pass_steps, start_video
@@ -2118,3 +2120,76 @@ def test_settings_test_management_tool_can_be_cleared(ui, svc, project):
                          {"base_version": v, "tool": "", "server": "", "project": ""}, cookie)
     assert resp.status == 200, payload
     assert svc.get_project("ACME").settings["test_management"] == {"evidence": {"passed": [], "failed": ["video"]}}
+
+
+# ---- machines and 2FA keys ----
+
+TOTP_KEY = "JBSWY3DPEHPK3PXP"
+
+
+def test_settings_machines_add_use_and_remove(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _staging(svc)
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert [m["name"] for m in d["machine"]["machines"]] == ["local"] and d["machine_for"] == {}
+    add = lambda body: post(port, "/api/settings/machines/add", body, cookie)  # noqa: E731
+    assert add({"name": "grid", "kind": "playwright-server", "endpoint": "ws://grid:3000"})[0].status == 200
+    assert add({"name": "vm", "kind": "cdp", "endpoint": ""})[0].status == 400
+    assert add({"name": "box", "kind": "docker", "port": "3001"})[0].status == 200
+    assert config.machines()["box"] == {"kind": "docker", "port": 3001}
+    use = lambda body: post(port, "/api/p/ACME/settings/machines/use", body, cookie)  # noqa: E731
+    assert use({"env": "staging", "app": "web", "machine": "grid"})[0].status == 200
+    assert use({"env": "nowhere", "app": "web", "machine": "grid"})[0].status in (400, 404)
+    assert use({"env": "staging", "app": "mobile", "machine": "grid"})[0].status in (400, 404)
+    d = js(get(port, "/api/p/ACME/settings", cookie)[1])
+    assert d["machine_for"] == {"staging": {"web": "grid"}}
+    resp, payload = post(port, "/api/settings/machines/remove", {"name": "grid"}, cookie)
+    assert resp.status == 400 and "in use" in js(payload)["error"]["message"]
+    resp, payload = post(port, "/api/settings/machines/start", {"name": "grid"}, cookie)
+    assert resp.status == 400 and "docker" in js(payload)["error"]["message"]
+    use({"env": "staging", "app": "web", "machine": "local"})
+    assert post(port, "/api/settings/machines/remove", {"name": "grid"}, cookie)[0].status == 200
+
+
+def _totp_login(port, cookie):
+    status, out = _settings_post(port, cookie, "login", {"alias": "shop-admin", "type": "login_totp"})
+    assert status == 200, out
+
+
+def test_settings_totp_key_is_read_from_a_link_and_shows_only_the_code(ui, svc, project):
+    srv, port = ui
+    cookie = login(srv, port)
+    _totp_login(port, cookie)
+    status, out = _settings_post(port, cookie, "secret", {"alias": "shop-admin", "field": "totp",
+                                                          "value": f"otpauth://totp/Shop:qa?secret={TOTP_KEY}"})
+    assert status == 200, out
+    assert secrets.provider().get("shop-admin.totp") == TOTP_KEY
+    status, out = _settings_post(port, cookie, "secret", {"alias": "shop-admin", "field": "totp", "value": "hello"})
+    assert status == 400 and "authenticator key" in out["error"]["message"]
+    status, out = _settings_post(port, cookie, "secret/code", {"alias": "shop-admin"})
+    assert status == 200, out
+    assert re.fullmatch(r"\d{6}", out["code"]) and 0 < out["valid_for_seconds"] <= 30
+    assert TOTP_KEY not in json.dumps(out)
+
+
+def test_settings_totp_key_read_from_a_browser_session(ui, svc, project, tmp_path, monkeypatch):
+    srv, port = ui
+    cookie = login(srv, port)
+    _totp_login(port, cookie)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    script = bindir / "playwright-cli"
+    script.write_text('#!/bin/sh\nout=""\nprev=""\nfor a in "$@"; do\n'
+                      '  if [ "$prev" = "--filename" ]; then out="$a"; fi\n  prev="$a"\ndone\n'
+                      '[ -n "$out" ] && cat "$FAKE_PAGE" > "$out"\nexit 0\n')
+    script.chmod(0o755)
+    page = tmp_path / "page.txt"
+    page.write_text(f'<a href="otpauth://totp/Shop:qa?secret={TOTP_KEY}">scan</a>')
+    monkeypatch.setenv("PATH", f"{bindir}:/usr/bin:/bin")
+    monkeypatch.setenv("FAKE_PAGE", str(page))
+    status, out = _settings_post(port, cookie, "secret/capture", {"alias": "shop-admin", "session": "default"})
+    assert status == 200, out
+    assert secrets.provider().get("shop-admin.totp") == TOTP_KEY and TOTP_KEY not in json.dumps(out)
+    status, out = _settings_post(port, cookie, "secret/capture", {"alias": "shop-admin", "session": "bad name!"})
+    assert status == 400

@@ -36,6 +36,26 @@ def _from_otpauth(uri: str) -> str | None:
     return _normal(values[0]) if values else None
 
 
+BASE32_RE = re.compile(r"^[A-Z2-7]{8,}$")
+
+
+def key_from_input(text: str) -> str:
+    """An authenticator key the user typed or pasted: the key itself (spaces, dashes and case do not matter) or the
+    otpauth:// link of a setup page. Returns it normalised; anything else is refused."""
+    text = (text or "").strip()
+    key = _from_otpauth(text) if text.lower().startswith("otpauth://") else _normal(text)
+    refused = Invalid("this is not an authenticator key: paste the key the 2FA setup page shows (letters A-Z and "
+                      "digits 2-7) or its otpauth:// link, not a code")
+    words = bool(key) and len(key) < 16 and not any(c.isdigit() for c in key)  # a short key without a digit reads like words
+    if not key or not BASE32_RE.match(key) or key.isdigit() or words:
+        raise refused
+    try:
+        totp.code(key)  # a length base32 cannot decode is refused now, not at the next login
+    except Exception:
+        raise refused from None
+    return key
+
+
 def _looks_like_key(candidate: str) -> bool:
     """Random base32 keys almost always contain a digit; without one, only an upper-case grouped key counts (words
     such as "this code into your apps" also fit the pattern)."""

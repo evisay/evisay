@@ -10,7 +10,7 @@ import copy
 import re
 
 from evisay import apps as apps_mod
-from evisay import config, env_rules, integrations, secrets, setting_checks, trackers
+from evisay import config, env_rules, integrations, machines, secrets, setting_checks, trackers
 from evisay.cli._common import set_dotted
 from evisay.service.credentials import DEFAULT_FIELDS
 from evisay.tm import settings as tm_settings
@@ -91,7 +91,23 @@ def _machine_view() -> dict:
         return node
 
     return {"browser_driver": cfg.get("browser_driver"), "values": {k: at(k) for k in MACHINE_SETTINGS},
+            "machines": [{**m, "drivable": m["kind"] not in machines.NOT_DRIVABLE} for m in machines.listing()],
+            "machine_kinds": list(machines.KINDS), "sessions": _browser_sessions(),
             "choices": {k: [c for c in (config.ALLOWED.get(k) or ()) if c is not None] for k in MACHINE_SETTINGS}}
+
+
+def _browser_sessions() -> list[str]:
+    """Names of the browser sessions Evisay opened on this machine (to read a 2FA setup page from)."""
+    from evisay import browser_sessions
+    return sorted(browser_sessions._read())
+
+
+def _machine_for(project: str) -> dict:
+    out: dict = {}
+    for p, env, app, name in config.machine_uses():
+        if p == project:
+            out.setdefault(env, {})[app] = name
+    return out
 
 
 def show(svc, project: str) -> dict:
@@ -127,7 +143,7 @@ def show(svc, project: str) -> dict:
                             "driver_names": dict(apps_mod.DRIVER_NAMES)},
             "rule_choices": {"when": list(env_rules.WHEN), "kinds": list(env_rules.KINDS)},
             "login_types": {t: list(f) for t, f in DEFAULT_FIELDS.items()},
-            "secrets": rows, "machine": _machine_view(), "exploration_flags": list(EXPLORATION_FLAGS),
+            "secrets": rows, "machine": _machine_view(), "machine_for": _machine_for(project), "exploration_flags": list(EXPLORATION_FLAGS),
             "setup": setup_view(svc, project), **_simple_sections(settings),
             "project": {"key": p.key, "name": p.name, "active": cfg.get("active_project") == p.key}}
 
@@ -278,8 +294,84 @@ def set_secret(svc, b: dict, project: str) -> dict:
     if not isinstance(value, str) or not value.strip():
         raise Invalid("the new value is empty")
     alias = _secret_alias(svc, b, project)
+    if alias.endswith(".totp"):  # an authenticator key: the key or its otpauth:// link, stored normalised
+        from evisay import totp_capture
+        value = totp_capture.key_from_input(value)
     secrets.provider().set(alias, value.strip("\n"))
     return {"alias": alias, "set": True}  # never the value
+
+
+_SESSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def _totp_alias(svc, b: dict, project: str) -> str:
+    """`alias` or `alias@env` of a registered login with an authenticator key (its .totp is what is read or set)."""
+    return _secret_alias(svc, {**b, "field": "totp"}, project).removesuffix(".totp")
+
+
+def capture_totp(svc, b: dict, project: str) -> dict:
+    """Read the authenticator key from the 2FA setup page open in a Playwright CLI session; never returned."""
+    from evisay import totp_capture
+    session = _str(b, "session")
+    if not _SESSION.match(session):
+        raise Invalid("session: the name of a Playwright CLI session (letters, digits, '.', '_', '-')")
+    out = totp_capture.capture(_totp_alias(svc, b, project), session, None, False)
+    return {"alias": out["alias"], "captured": True, "source": out["source"]}
+
+
+def totp_code(svc, b: dict, project: str) -> dict:
+    """The current authenticator code of a login (for a manual run); never the key."""
+    from evisay import secret_inject, totp
+    alias = _str(b, "alias")
+    _totp_alias(svc, b, project)  # a registered login with an authenticator key
+    return {"alias": alias, "code": secret_inject.value_for(alias, "totp", _str(b, "env") or None),
+            "valid_for_seconds": totp.valid_for_seconds()}
+
+
+# ---- machines: this user's, local config (every project) ----
+
+def add_machine(svc, b: dict) -> dict:
+    fields = {k: _str(b, k) for k in machines.FIELDS if k != "port"}
+    port = b.get("port")
+    if port not in (None, ""):
+        try:
+            fields["port"] = int(port)
+        except (TypeError, ValueError):
+            raise Invalid("port must be a number") from None
+        if not 0 < fields["port"] < 65536:
+            raise Invalid("port must be between 1 and 65535")
+    machines.add(_str(b, "name"), _str(b, "kind"), **fields)
+    return {"machine": _machine_view()}
+
+
+def remove_machine(svc, b: dict) -> dict:
+    machines.remove(_str(b, "name"))
+    return {"machine": _machine_view()}
+
+
+def start_machine(svc, b: dict) -> dict:
+    from evisay import browser_sessions
+    name = _str(b, "name")
+    return {"machine": name, "endpoint": browser_sessions.ensure_container(name, machines.docker_machine(name))}
+
+
+def stop_machine(svc, b: dict) -> dict:
+    from evisay import browser_sessions
+    name = _str(b, "name")
+    machines.docker_machine(name)
+    browser_sessions.stop_container(name)
+    return {"machine": name, "stopped": True}
+
+
+def use_machine(svc, b: dict, project: str) -> dict:
+    """Run an app of an environment of this project on one of this user's machines (local resets)."""
+    settings = svc.get_project(project).settings or {}
+    env, app = _str(b, "env"), _str(b, "app")
+    if env not in (settings.get("environments") or {}):
+        raise NotFound(f"{project} has no environment '{env}'")
+    if app not in apps_mod.apps_of(settings):
+        raise NotFound(f"{project} has no app '{app}'")
+    return {"use": machines.use(project, env, app, _str(b, "machine") or "local"), "machine_for": _machine_for(project)}
 
 
 def forget_secret(svc, b: dict, project: str) -> dict:

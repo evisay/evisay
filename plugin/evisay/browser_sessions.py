@@ -161,6 +161,9 @@ def _docker(*args: str, check=True) -> str:
         proc = subprocess.run(["docker", *args], capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
     except FileNotFoundError:
         raise Invalid("docker is not installed or not on PATH") from None
+    except subprocess.TimeoutExpired:
+        raise Invalid(f"docker {args[0]} timed out after {TIMEOUT} s (a first pull can be slow: run "
+                      f"`docker {args[0]}` in a terminal, then try again)") from None
     if check and proc.returncode != 0:
         lines = [ln.strip() for ln in (proc.stderr or proc.stdout or "").splitlines()
                  if ln.strip() and "--help' for more information" not in ln]

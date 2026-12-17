@@ -60,3 +60,41 @@ def test_setup_check_shows_machine(run_cli, svc):
     run_cli("machine", "use", "pw", "--env", "dev1", "--app", "web")
     apps = run_cli("setup", "check")["apps"]
     assert apps[0]["machines"] == {"dev1": "pw"}
+
+
+def test_machines_module_is_what_the_cli_uses(svc):
+    from evisay import machines
+    from evisay.errors import Invalid, NotFound
+    assert machines.add("grid", "playwright-server", endpoint="ws://grid:3000") == {
+        "name": "grid", "kind": "playwright-server", "endpoint": "ws://grid:3000"}
+    with pytest.raises(Invalid, match="--endpoint|endpoint"):
+        machines.add("vm", "cdp")
+    assert [m["name"] for m in machines.listing()] == ["local", "grid"]
+    machines.use("ACME", "staging", "web", "grid")
+    assert config.machine_for("ACME", "staging", "web") == "grid"
+    with pytest.raises(Invalid, match="in use"):
+        machines.remove("grid")
+    with pytest.raises(NotFound):
+        machines.use("ACME", "staging", "web", "nope")
+    machines.use("ACME", "staging", "web", "local")
+    assert machines.remove("grid") == {"removed": "grid"}
+
+
+def test_a_missing_field_is_named_without_a_cli_flag():
+    from evisay import machines
+    from evisay.errors import Invalid
+    with pytest.raises(Invalid) as e:
+        machines.add("vm", "cdp")
+    assert "needs an endpoint" in e.value.message and "--" not in e.value.message
+
+
+def test_a_docker_timeout_is_said_plainly(monkeypatch):
+    import subprocess
+    from evisay import browser_sessions
+    from evisay.errors import Invalid
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], 120)
+    monkeypatch.setattr(browser_sessions.subprocess, "run", slow)
+    with pytest.raises(Invalid, match="timed out"):
+        browser_sessions._docker("pull", "img")
