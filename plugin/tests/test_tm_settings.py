@@ -9,19 +9,20 @@ from evisay import integrations
 from evisay.errors import Invalid
 from evisay.tm import settings
 
-DEFAULTS = {"passed": "final", "failed": "full", "video": "failed"}
+DEFAULTS = {"passed": ["final_screenshot"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}
 
 
 def test_defaults_equal_the_writers():
     from evisay.tm import results
 
-    assert settings.EVIDENCE_DEFAULT == results.EVIDENCE_DEFAULT == DEFAULTS
+    assert settings.EVIDENCE_DEFAULT == results.EVIDENCE_DEFAULT  # the old words; stored as kinds:
+    assert settings.evidence_kinds(results.EVIDENCE_DEFAULT) == DEFAULTS
 
 
 def test_valid_setting_fills_evidence_defaults():
     out = settings.validate({"tool": "xray-cloud", "server": "xray-cloud-plugin", "project": "QA",
                              "evidence": {"video": "never"}})
-    assert out["evidence"] == {"passed": "final", "failed": "full", "video": "never"}
+    assert out["evidence"] == {"passed": ["final_screenshot"], "failed": ["step_screenshots", "console", "network", "a11y"]}
     assert settings.validate({"tool": "testrail"})["evidence"] == DEFAULTS
 
 
@@ -133,3 +134,36 @@ def test_setup_reuses_the_projects_other_tool_name():
     flat = " ".join(_skill().split())
     assert ("When the project already has a `test_management.tool` that is not a catalog tool, reuse that name and "
             "its `test_management.server`") in flat
+
+
+@pytest.mark.parametrize("old, kinds", [
+    ({"passed": "final", "failed": "full", "video": "failed"},
+     {"passed": ["final_screenshot"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}),
+    ({"passed": "steps", "failed": "screenshots", "video": "never"},
+     {"passed": ["step_screenshots"], "failed": ["step_screenshots"]}),
+    ({"passed": "none", "failed": "none", "video": "all"}, {"passed": [], "failed": []}),  # none: nothing, no video
+    ({"passed": "final", "video": "all"},
+     {"passed": ["final_screenshot", "video"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}),
+    (None, {"passed": ["final_screenshot"], "failed": ["step_screenshots", "video", "console", "network", "a11y"]}),
+    ({"passed": ["video", "final_screenshot"], "failed": "none"}, {"passed": ["final_screenshot", "video"], "failed": []}),
+])
+def test_old_evidence_reads_as_kinds(old, kinds):
+    assert settings.evidence_kinds(old) == kinds
+
+
+def test_new_evidence_is_checked():
+    settings.validate({"evidence": {"passed": ["video"], "failed": []}})
+    with pytest.raises(Invalid, match="unknown evidence kind 'gif'"):
+        settings.validate({"evidence": {"passed": ["gif"]}})
+
+
+def test_evidence_is_stored_as_kinds():
+    out = settings.validate({"evidence": {"passed": "final"}})
+    assert out["evidence"] == {"passed": ["final_screenshot"],
+                               "failed": ["step_screenshots", "video", "console", "network", "a11y"]}
+
+
+def test_cli_takes_a_comma_list_of_kinds():
+    assert settings.coerce_value("test_management.evidence.passed", "final_screenshot,video") == \
+        ["final_screenshot", "video"]
+    assert settings.coerce_value("test_management.evidence.failed", "full") == "full"

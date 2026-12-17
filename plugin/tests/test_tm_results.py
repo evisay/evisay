@@ -353,3 +353,18 @@ def test_cli_results_format_must_match_project_tool(run_cli, svc, world, tmp_pat
     res = run_cli("tm", "results", "--execution", world["exec"], "--format", "xray-json", "--out", tmp_path / "x.json",
                   ok=False)
     assert "testrail" in json.dumps(res)
+
+
+def test_old_evidence_selects_what_it_did():
+    from types import SimpleNamespace as N
+    from evisay.tm import settings as tm_settings
+    rows = [N(kind=k, media_type=m, step=s, label=f"{k}{s}") for k, m, s in (
+        ("screenshot", "image/png", 1), ("a11y", "text/plain", 1), ("console", "text/plain", 1),
+        ("screenshot", "image/png", 2), ("network", "application/json", 2), ("video", "video/webm", None),
+        ("file", "text/html", 2))]
+    for old in ({"passed": "final", "failed": "full", "video": "failed"},
+                {"passed": "steps", "failed": "screenshots", "video": "all"},
+                {"passed": "none", "failed": "final", "video": "never"}):
+        for verdict in ("pass", "fail", "blocked", "not_run"):
+            assert results._select(rows, verdict, old) == \
+                results._select(rows, verdict, tm_settings.evidence_kinds(old)), (old, verdict)

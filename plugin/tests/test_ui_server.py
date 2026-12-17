@@ -1640,7 +1640,7 @@ def test_settings_test_management_set_up_and_change(ui, svc, project):
                         "evidence": {"passed": "steps"}})
     assert status == 200, out
     tm = svc.get_project("ACME").settings["test_management"]
-    assert tm["tool"] == "testrail" and tm["project"] == "1" and tm["evidence"]["passed"] == "steps"
+    assert tm["tool"] == "testrail" and tm["project"] == "1" and tm["evidence"]["passed"] == ["step_screenshots"]
     v += 1
     assert save({"tool": "testrail", "server": "no-such-server", "project": "1"})[0] == 400
     assert save({"tool": "testrail", "server": "uarlouski-testrail-mcp-server", "project": "1",
