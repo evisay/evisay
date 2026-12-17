@@ -95,12 +95,12 @@ def _gated(tool):
 
 
 def test_the_projects_tm_server_is_gated_without_a_local_mapping(qa_home):
-    """A teammate's machine: the shared project names server tl-srv, but there is no mapping here. Once the
-    project's settings were seen on this machine (session start, setup check, project set), every tool of that server
-    is gated, reads too, until a mapping exists."""
+    """A machine with no mapping for the project's server tl-srv (an Other tool, or a teammate's machine). Once the
+    project's settings were seen here (session start, setup check, project set, Settings), its plainly-read tools pass
+    and every other tool is gated until a publish operation is open."""
     assert not _gated("mcp__tl-srv__create_case")
     integrations.remember_tm_server({"test_management": {"tool": "testlink", "server": "tl-srv"}})
-    assert _gated("mcp__tl-srv__create_case") and _gated("mcp__tl-srv__get_case")
+    assert _gated("mcp__tl-srv__create_case") and not _gated("mcp__tl-srv__get_case")
     assert _gated("mcp__plugin_x_tl-srv__create_case")
     assert not _gated("mcp__playwright__browser_click")
     integrations.save_custom("test_management", "testlink", "tl-srv", {"create_test": "create_case"},
@@ -156,3 +156,20 @@ def test_other_tool_cannot_take_a_server_saved_for_another_tool(qa_home):
 def test_catalog_tool_still_needs_a_known_server(qa_home):
     with pytest.raises(Invalid, match="not a known testrail server"):
         settings.validate({"tool": "testrail", "server": "made-up"})
+
+
+def test_unmapped_project_server_plain_reads_pass(qa_home):
+    integrations.remember_tm_server({"test_management": {"tool": "qase", "server": "qase-mcp"}})
+    assert not _gated("mcp__qase-mcp__get_case") and not _gated("mcp__qase-mcp__list_runs")
+    assert not _gated("mcp__plugin_x_qase-mcp__search_cases")
+
+
+def test_unmapped_project_server_write_stays_gated(qa_home):
+    integrations.remember_tm_server({"test_management": {"tool": "qase", "server": "qase-mcp"}})
+    for tool in ("create_case", "get_or_create_run", "update_result", "run_query", "add_attachment"):
+        assert _gated(f"mcp__qase-mcp__{tool}"), tool
+
+
+def test_catalog_server_keeps_its_read_list(qa_home):
+    assert _gated("mcp__testrail-mcp-server__add_results") and _gated("mcp__testrail-mcp-server__get_cases")
+    assert not _gated("mcp__testrail-mcp-server__get_statuses")

@@ -17,9 +17,10 @@ The input is a test, set, plan or execution key.
 - Capabilities: `evisay integrations detect` lists the configured servers and which operations each has
   (create test, steps, sets, plans, executions, upload, `link_requirement`). The tool names and argument shapes are in
   the reference for the server: `references/xray-cloud-plugin.md`, `references/testrail.md`,
-  `references/allure-testops.md`, and for a tool outside the catalog (any other `tool` in the settings, mapped at setup)
-  `references/other.md` with the mapping `evisay integrations detect` shows. An operation the server lacks is not done;
-  say so in the preview. For an Other tool, publish sets and plans only when the mapping has their operations.
+  `references/allure-testops.md`, and for a tool outside the catalog (any other `tool` in the settings)
+  `references/other.md` with the server's own tool list (and the mapping `evisay integrations detect` shows, when one
+  was saved). An operation the server lacks is not done; say so in the preview. For an Other tool, publish sets and
+  plans only when the server has tools for them; say in the preview what it cannot do.
   The server itself is not reachable (not configured in Claude Code): stop and say so.
 - Tests: `evisay test show KEY` gives the latest version, its `status` and its `story_ref`. Publish only an
   `approved` version, and publish that version (the one an execution ran, for results). **Refuse** a draft

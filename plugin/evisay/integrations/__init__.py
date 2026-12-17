@@ -831,11 +831,29 @@ def gate_servers(server: str) -> tuple[list[tuple[str, list[str]]], bool]:
             for name in remembered_tm_servers():
                 n = _gate_norm(name)
                 if n and (snorm == n or snorm.endswith("_" + n)):
-                    matched = [(name, [])]
+                    matched = [(name, PLAIN_READS)]
                     break
         except Exception:
             custom_failed = True
     return matched, custom_failed
+
+
+class _PlainReads:
+    """The read list of the project's test-management server when this machine has no mapping for it (an Other tool,
+    or a teammate's machine): a tool whose name plainly reads (get_, list_, search_, find_, read_, query_, fetch_ first,
+    no change word after) is a read; every other tool is a write and waits for a publish operation."""
+
+    def __contains__(self, name) -> bool:
+        return isinstance(name, str) and _is_read_name(name, prefixed=False)
+
+    def __iter__(self):
+        return iter(())
+
+    def __repr__(self) -> str:
+        return "PLAIN_READS"
+
+
+PLAIN_READS = _PlainReads()
 
 
 def _tm_servers_file():
