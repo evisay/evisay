@@ -233,7 +233,8 @@ bugs, a half-done pull request and an answer key for grading what Evisay finds.
 - [PR check in CI](docs/pr-check.md) — the GitHub Action, the Azure Pipelines and GitLab CI templates, triggers, replies and verdicts
 - [Integrations](docs/integrations.md) — what Evisay works with today, and what is coming
 - [Install](docs/install.md) — prerequisites, setup, tokens
-- [Your data](docs/your-data.md) — where it lives, shared databases, backups, moving between machines
+- [Your data](docs/your-data.md) — where it lives, shared databases, backups, giving a project to a teammate
+- [Command reference](docs/cli.md) — every `evisay` command and its options
 - [Develop](docs/develop.md) — run the tests, contribute
 - [Roadmap](ROADMAP.md)
 
