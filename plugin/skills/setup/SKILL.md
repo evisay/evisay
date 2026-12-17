@@ -323,10 +323,11 @@ field to change is enough — the fields left blank keep the values Evisay has.
       Then `evisay tm reach`: it says whether Evisay can read the tool itself (direct) or an agent carries the
       answers (carried); neither needs a token. Tell the user which, and that existing tests can be brought in
       and sync configured with "set up sync" (evisay:test-sync).
-      Evidence defaults to passed `final` (the final screenshot), failed `full` (step screenshots, page snapshot,
-      console errors, failed requests, video) and video `failed`; change one only if asked, with
-      `test_management.evidence.passed final|steps|none`, `test_management.evidence.failed full|screenshots|none`,
-      `test_management.evidence.video failed|never`. If the team renamed the tool's result statuses, map them with
+      What is attached to results defaults to the final screenshot for a passed test, and for a failed one step
+      screenshots, video, console log, network list and accessibility snapshot; change it only if asked, in Settings
+      (Attach to results) or with `test_management.evidence.passed <kinds>` and `test_management.evidence.failed
+      <kinds>`, kinds a comma list of `final_screenshot`, `step_screenshots`, `video`, `console`, `network`, `a11y`
+      (the old words `final`, `steps`, `full`, `screenshots`, `none` and `video` still read the same). If the team renamed the tool's result statuses, map them with
       `test_management.statuses.<pass|fail|blocked|data_issue|not_run> "<status name>"`. For an Other tool Evisay
       knows no status names: read them from the server when it has a plainly-read status tool (a `get_statuses`,
       `list_statuses` or similar read tool from step 4), otherwise ask the user, and store them;

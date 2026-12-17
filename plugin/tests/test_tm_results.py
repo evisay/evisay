@@ -368,3 +368,10 @@ def test_old_evidence_selects_what_it_did():
         for verdict in ("pass", "fail", "blocked", "not_run"):
             assert results._select(rows, verdict, old) == \
                 results._select(rows, verdict, tm_settings.evidence_kinds(old)), (old, verdict)
+
+
+def test_cli_sets_evidence_as_a_list_of_kinds(run_cli, svc, world):
+    _project_tm(run_cli, tool="xray-cloud", server="xray-cloud-plugin", project="SHOP",
+                evidence__passed="final_screenshot,video", evidence__failed="none")
+    assert svc.get_project("ACME").settings["test_management"]["evidence"] == {
+        "passed": ["final_screenshot", "video"], "failed": []}

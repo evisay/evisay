@@ -68,7 +68,7 @@ def test_project_set_validates(run_cli, svc):
     _set(run_cli, v, "test_management.tool", "jira", ok=False)
     v = _set(run_cli, v, "test_management.evidence.video", "never")
     shown = run_cli("project", "show", "ACME")["project"]["settings"]["test_management"]
-    assert shown == {"tool": "testrail", "evidence": {"video": "never"}}
+    assert shown == {"tool": "testrail", "evidence": {"passed": ["final_screenshot"], "failed": ["step_screenshots", "console", "network", "a11y"]}}
     v = _set(run_cli, v, "test_management.server", "testrail-official")
     _set(run_cli, v, "test_management.tool", "xray-cloud", ok=False)  # would leave an unknown server
     _set(run_cli, v, "tracker.base_url", "https://x.example")  # other settings are unaffected
@@ -81,7 +81,7 @@ def test_project_set_keeps_none_as_text_and_null_clears(run_cli, svc):
     v = _set(run_cli, v, "test_management.evidence.passed", "none")
     v = _set(run_cli, v, "test_management.project", "123")
     shown = run_cli("project", "show", "ACME")["project"]["settings"]["test_management"]
-    assert shown["evidence"] == {"passed": "none"} and shown["project"] == "123"
+    assert shown["evidence"]["passed"] == [] and shown["project"] == "123"  # "none" stays a word, stored as no kinds
     v = _set(run_cli, v, "test_management.project", "null")
     assert "project" not in run_cli("project", "show", "ACME")["project"]["settings"]["test_management"]
     v = _set(run_cli, v, "test_management.statuses", '{"fail": "FAILED_X"}')
