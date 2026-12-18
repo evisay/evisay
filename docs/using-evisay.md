@@ -275,4 +275,4 @@ an allowed one.
 The [Acme Notes example](../examples/acme-notes/README.md) walks through the whole path, with a runnable demo app
 with known bugs and a half-done pull request, plus an answer key for grading Evisay.
 
-Next: [PR check in CI](pr-check.md) · [Your data](your-data.md)
+Next: [PR check in CI](pr-check.md) · [Your data](your-data.md) · [Command reference](cli.md)
