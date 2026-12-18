@@ -24,8 +24,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      # A change to docs only (docs/, top-level *.md, LICENSE) runs just the tests that read those files. The job
-      # still runs and reports, so it stays a required check. Markdown under plugin/ is code (skills, templates).
+      # A change to docs only (docs/ with its pictures, top-level *.md, LICENSE) runs just the tests that read those
+      # files, found by search each time so the list cannot go stale (about 20 seconds). The job still runs and
+      # reports, so it stays a required check. Markdown under plugin/ is code (skills, templates): it runs everything.
       - name: Scope
         id: scope
         env:
@@ -35,7 +36,7 @@ jobs:
               && files=$(git diff --name-only "$BASE" HEAD) && [ -n "$files" ] \
               && ! printf '%s\n' "$files" | grep -v -E '^(docs/.*|[^/]+\.md|LICENSE)$' >/dev/null; then
             echo "docs only:"; printf '  %s\n' $files
-            echo "tests=plugin/tests/test_readme_ci.py plugin/tests/test_ci_action.py" >> "$GITHUB_OUTPUT"
+            echo "tests=$(grep -l -E 'README\.md|/ "docs"|"docs/|LICENSE"' plugin/tests/*.py | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
           else
             echo "tests=plugin/tests" >> "$GITHUB_OUTPUT"
           fi
@@ -88,12 +89,29 @@ jobs:
         plugin/tests/test_windows_user_path.py
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # None of these tests read the docs: a docs-only change skips them (the job still reports, as a pass).
+      - name: Scope
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && ! printf '%s' "$BASE" | grep -q '^0*$' \
+              && files=$(git diff --name-only "$BASE" HEAD) && [ -n "$files" ] \
+              && ! printf '%s\n' "$files" | grep -v -E '^(docs/.*|[^/]+\.md|LICENSE)$' >/dev/null; then
+            echo "docs only: the Windows tests are skipped"
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v6
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           python-version: "3.12"
       - name: Install
+        if: steps.scope.outputs.docs_only != 'true'
         run: python -m pip install './plugin[dev]'
       - name: Test
+        if: steps.scope.outputs.docs_only != 'true'
         run: python -m pytest $WINDOWS_TESTS -q
 
   identifiers:
