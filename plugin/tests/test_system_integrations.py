@@ -16,7 +16,7 @@ def two_projects(run_cli, project, svc):
     pay = svc.create_project("PAY", "Payments", {})
     svc.update_project_settings("PAY", pay.settings_version, {
         "apps": {"payments-web": {"kind": "web", "driver": None, "description": ""}},
-        "environments": {"sb4": "https://sb4.pay.invalid", "staging": "https://staging.pay.invalid",
+        "environments": {"sb4": {"url": "https://sb4.pay.invalid", "exploration": "allowed"}, "staging": "https://staging.pay.invalid",
                          "prod": "https://pay.invalid"}})
 
 
@@ -131,3 +131,52 @@ def test_project_set_checks_the_shape(run_cli, svc):
     run_cli("project", "set", "ACME", "system_integrations.wh", good, "--base-version", ver(svc))
     (row,) = run_cli("system-integration", "list")["system_integrations"]
     assert row["target"] == {"system": "Warehouse"} and row["for"] == "stock"
+
+
+def _kb(run_cli, tmp_path, title, *extra):
+    body = tmp_path / f"{title}.md"
+    body.write_text(title)
+    return run_cli("kb", "propose", "--type", "domain_rule", "--title", title, "--body-file", body, *extra)["revision"]
+
+
+def test_follow_gives_the_paired_environment_address_and_linked_rules(run_cli, svc, tmp_path):
+    run_cli("system-integration", "add", "payments", "--target-app", "payments-web", "--target-project", "PAY",
+            "--for", "order processing", "--env", "dev1=sb4", "--base-version", ver(svc))
+    _kb(run_cli, tmp_path, "A paid order shows in Payments within 1 min", "--integration", "payments")
+    _kb(run_cli, tmp_path, "Unrelated rule")
+    (item,) = run_cli("system-integration", "follow", "--env", "dev1")["system_integrations"]
+    assert item["status"] == "follow" and item["environment"] == "sb4"
+    assert item["address"] == {"url": "https://sb4.pay.invalid"} and item["exploration"] == "allowed"
+    assert item["open"] == "evisay browser open --session <session> --project PAY --env sb4 --app payments-web"
+    assert [r["title"] for r in item["rules"]] == ["A paid order shows in Payments within 1 min"]
+
+
+def test_follow_never_opens_a_forbidden_target_environment(run_cli, svc):
+    run_cli("system-integration", "add", "payments", "--target-app", "payments-web", "--target-project", "PAY",
+            "--base-version", ver(svc))
+    (item,) = run_cli("system-integration", "follow", "--env", "prod")["system_integrations"]
+    assert item["status"] == "not_followed" and "forbidden" in item["note"]  # prod: not a safe name, no flag
+
+
+def test_follow_without_pair_and_for_named_system(run_cli, svc):
+    run_cli("system-integration", "add", "payments", "--target-app", "payments-web", "--target-project", "PAY",
+            "--base-version", ver(svc))
+    run_cli("system-integration", "add", "warehouse", "--system", "Warehouse", "--app", "admin",
+            "--link", "https://wiki.invalid/wh", "--base-version", ver(svc))
+    items = {i["name"]: i for i in run_cli("system-integration", "follow", "--env", "dev1")["system_integrations"]}
+    assert items["payments"]["status"] == "not_followed" and "dev1" in items["payments"]["note"]
+    assert items["warehouse"]["status"] == "manual" and "https://wiki.invalid/wh" in items["warehouse"]["note"]
+    only_web = run_cli("system-integration", "follow", "--env", "dev1", "--app", "web")["system_integrations"]
+    assert [i["name"] for i in only_web] == ["payments"]
+    run_cli("system-integration", "follow", "--env", "nope", ok=False)
+
+
+def test_knowledge_links_to_an_integration_and_unlinks(run_cli, svc, tmp_path):
+    rev = _kb(run_cli, tmp_path, "Stock is reserved", "--integration", "warehouse")
+    assert rev["structured"] == {"integration": "warehouse"}
+    out = run_cli("kb", "revise", rev["item_id"], "--base-version", rev["version"], "--integration", "none")
+    assert out["revision"]["structured"] == {}
+    body = tmp_path / "b.md"
+    body.write_text("x")
+    run_cli("kb", "propose", "--type", "domain_rule", "--title", "Bad", "--body-file", body,
+            "--integration", "Not A Name", ok=False)

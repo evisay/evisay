@@ -136,3 +136,10 @@ def remove(args):
     if args.name not in si.of(svc.get_project(key).settings):
         raise NotFound(f"the project has no system integration {args.name}")
     return {"removed": args.name, **_save(svc, key, args.base_version, args.name, None)}
+
+
+@command(GROUP, "follow", help="What to follow on an environment: each System Integration's paired environment, "
+                               "address, driver and linked knowledge rules, or why it is not followed",
+         args=[arg("--env", required=True), arg("--app", help="only the project's and this app's own"), PROJECT_ARG])
+def follow(args):
+    return {"environment": args.env, "system_integrations": si.follow(backend(), project_key(args), args.env, args.app)}

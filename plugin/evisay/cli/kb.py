@@ -10,6 +10,9 @@ CITE = arg("--cite", action="append", default=[], metavar="SOURCE_ID::QUOTE",
 
 BASIS = arg("--basis", help="how it is known: documented, answered, observed or inferred (default: from the citations)")
 SESSION = arg("--session", help="the session (key or story) this knowledge came from")
+INTEGRATION = arg("--integration", metavar="NAME",
+                  help="the System Integration this rule is about: what to check in the system it hands work to "
+                       "(none: unlink)")
 DERIVED = arg("--derived-from", action="append", default=[], metavar="REF", help="what it was derived from, e.g. artifact:ACME-D1; repeatable")
 
 
@@ -20,6 +23,17 @@ def _structured(path):
     if not isinstance(data, dict):
         raise Invalid("--structured-file must contain a JSON object")
     return data
+
+
+def _with_integration(structured: dict | None, name: str | None) -> dict | None:
+    if name is None:
+        return structured
+    out = dict(structured or {})
+    if name.lower() in ("", "none"):
+        out.pop("integration", None)
+    else:
+        out["integration"] = name
+    return out
 
 
 def _cites(values):
@@ -35,10 +49,11 @@ def _cites(values):
 @command("kb", "propose", help="Propose a knowledge item (status proposed)",
          args=[PROJECT_ARG, arg("--type", required=True), arg("--title", required=True),
                arg("--body-file", required=True), CITE, arg("--area"), arg("--structured-file"), arg("--agent-run", help="the agent run this record comes from (subagents only)"),
-               BASIS, SESSION, DERIVED])
+               BASIS, SESSION, DERIVED, INTEGRATION])
 def propose(args):
+    structured = _with_integration(_structured(args.structured_file), args.integration)
     rev = backend().propose_knowledge(project_key(args), args.type, args.title, read_text(args.body_file),
-                                      _cites(args.cite), area=args.area, structured=_structured(args.structured_file),
+                                      _cites(args.cite), area=args.area, structured=structured,
                                       agent_run_id=args.agent_run, basis=args.basis, session=args.session,
                                       derived_from=args.derived_from)
     return {"revision": rev.to_dict()}
@@ -49,12 +64,19 @@ def propose(args):
                arg("--area"), arg("--structured-file"), arg("--agent-run", help="the agent run this record comes from (subagents only)"),
                BASIS, SESSION, DERIVED, arg("--planned-for", metavar="KEY", help="the story this change is planned for (not shipped yet)"),
                arg("--planned-when", help="when it applies: a flag or a fix version"), arg("--flag", help="the feature flag it is behind"),
-               arg("--planned-removal", action="store_true", help="the story removes this rule")])
+               arg("--planned-removal", action="store_true", help="the story removes this rule"), INTEGRATION])
 def revise(args):
-    rev = backend().revise_knowledge(args.item, args.base_version, title=args.title,
+    svc = backend()
+    structured = _structured(args.structured_file)
+    if args.integration is not None:
+        if structured is None:
+            current = max(svc.knowledge_history(args.item), key=lambda r: r.version)
+            structured = dict(current.structured or {})
+        structured = _with_integration(structured, args.integration)
+    rev = svc.revise_knowledge(args.item, args.base_version, title=args.title,
                                      body=read_text(args.body_file) if args.body_file else None,
                                      citations=_cites(args.cite) if args.cite else None,
-                                     structured=_structured(args.structured_file), area=args.area,
+                                     structured=structured, area=args.area,
                                      agent_run_id=args.agent_run, basis=args.basis, session=args.session,
                                      derived_from=args.derived_from, planned_for=args.planned_for,
                                      planned_when=args.planned_when, planned_flag=args.flag,

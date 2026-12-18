@@ -169,3 +169,54 @@ def using_app(settings: dict, project: str, app: str) -> list[str]:
                                     (target.get("app") == app and target.get("project") in (None, project))):
             out.append(n)
     return out
+
+
+def follow(svc, project: str, env: str, app: str | None = None) -> list[dict]:
+    """What the explorer (or a test step) follows on our `env`, for the project's integrations and `app`'s own: each
+    one's status (`follow`: open the target there; `manual`: a named system, checked by hand; `not_followed`: no
+    pair) with the target's project, app, environment, address and driver, and the knowledge rules linked to it."""
+    from evisay import config
+    from evisay.cli.env import show_env
+
+    settings = svc.get_project(project).settings or {}
+    if env not in (settings.get("environments") or {}):
+        raise NotFound(f"environment '{env}' is not set for {project}")
+    rules: dict[str, list] = {}
+    for r in svc.list_knowledge(project):
+        linked = (r.structured or {}).get("integration")
+        if linked:
+            rules.setdefault(linked, []).append({"item": r.item_id, "version": r.version, "type": r.type,
+                                                 "title": r.title, "status": r.status})
+    out = []
+    for name, entry in of(settings).items():
+        if not isinstance(entry, dict) or (app and entry.get("app") not in (None, app)):
+            continue
+        r = row(svc, project, settings, name, entry)
+        paired = r["pairs"].get(env)
+        item = {"name": name, "app": r["app"], "for": r["for"], "target": r["target"], "rules": rules.get(name, [])}
+        if paired == "manual":
+            item.update(status="manual", note=f"{r['target']['system']} has no UI Evisay can open: check by hand"
+                        + (f" ({r['target']['link']})" if r["target"].get("link") else ""))
+        elif paired is None:
+            item.update(status="not_followed", note=f"no environment pairs with {env}: not followed there")
+        else:
+            tkey, tapp = r["target"]["project"], r["target"]["app"]
+            tsettings = svc.get_project(tkey).settings or {}
+            item["environment"] = paired
+            try:
+                info = svc.environment_info(tkey, paired, tapp)
+            except (Invalid, NotFound) as e:
+                item.update(status="not_followed", note=f"{tkey} {paired}: {e}")
+                out.append(item)
+                continue
+            if info["exploration"] == "forbidden":  # the target environment's own flag: never explored
+                item.update(status="not_followed", note=f"exploration is forbidden on {tkey} {paired}")
+                out.append(item)
+                continue
+            address = show_env(svc, tkey, paired)["apps"].get(tapp)
+            item.update(status="follow", address=address, exploration=info["exploration"],
+                        driver=apps.effective_driver(config.load(), tsettings, tapp),
+                        open=f"evisay browser open --session <session> --project {tkey} --env {paired} --app {tapp}",
+                        rules_command=f"evisay env rules {paired} --kind explore --project {tkey}")
+        out.append(item)
+    return out

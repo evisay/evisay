@@ -44,6 +44,12 @@ Then log the phase: `evisay session phase KEY execution --step "running <N> test
    A step whose app has no driver, or whose driver is not available here (the MCP driver for anything but the
    default app on this computer), is recorded `blocked` with the reason "Evisay cannot drive <app> here"
    (trial: `not_runnable`).
+   **Steps in a System Integration** (steps with a `system`): `evisay system-integration follow --env
+   <environment>` gives that integration's `status`. `follow`: open its `open` command in a session of its own
+   (`$S-<system>`), log in with that project's logins (`evisay secret fill … --project <target project>`), keep its
+   `rules_command`'s `while` rules, and check the step there by looking only; never act in that system beyond what
+   the step says. `manual`: record the step `blocked` with the reason "check by hand in <system>" and its `note`;
+   `not_followed`: `blocked` with its `note`. Never pass a step you could not see.
 3. **Check every saved login before any run.** For each role the tests use, load its saved session
    (driver reference, **Saved sessions**) and open the base URL. A redirect to a login or SSO page, a
    sign-in form, or a 401 means the login has expired (or was never saved). Then **start no run** for any
