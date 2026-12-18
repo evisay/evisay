@@ -209,6 +209,17 @@ export function SettingsPage({ project }) {
       message: "Refused while test steps act on it." });
     if (ok) { await post(`/api/p/${enc(project)}/settings/app/remove`, { ...base, name: a.name }); notify(`${a.name} removed`); }
   });
+  // System Integrations: the other systems the project or one app hands work to, each environment's pair.
+  const editIntegration = (row) => guard(async () => {
+    const v = await openDialog(IntegrationBody, { row, apps: d.apps.map((a) => a.name), project,
+      ours: d.environments.map((e) => e.name), targets: d.integration_targets });
+    if (v) { await post(`/api/p/${enc(project)}/settings/system-integration`, { ...base, ...v }); notify(`${v.name} saved`); }
+  });
+  const removeIntegration = (row) => guard(async () => {
+    const ok = await confirmDialog({ title: `Remove ${row.name}`, okLabel: "Remove", danger: true,
+      message: "The explorer stops following it; knowledge rules linked to it stay." });
+    if (ok) { await post(`/api/p/${enc(project)}/settings/system-integration/remove`, { ...base, name: row.name }); notify(`${row.name} removed`); }
+  });
   const setAddress = (e, a) => guard(async () => {
     const v = await openDialog(AddressBody, { env: e.name, app: a, current: e.addresses[a.name] || {} });
     if (v) { await post(`/api/p/${enc(project)}/settings/environment/app`, { ...base, env: e.name, app: a.name, ...v }); notify(`${a.name} on ${e.name} saved`); }
@@ -359,7 +370,10 @@ export function SettingsPage({ project }) {
           <td>${a.kind}</td>
           <td>${driverName(a.driver) || html`<span class="muted">${a.effective_driver
             ? `${driverName(a.effective_driver)} (this machine's)` : "not set"}</span>`}</td>
-          <td>${a.description || html`<span class="muted">—</span>`}</td>
+          <td>${a.description || html`<span class="muted">—</span>`}${(() => {
+            const mine = d.system_integrations.filter((r) => r.app === a.name);
+            return mine.length ? html`<div class="muted small">System Integrations: ${mine.map((r) => r.name).join(", ")}</div>` : null;
+          })()}</td>
           <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editApp(a)}>Edit…</button>
             ${a.default ? null : html`<button type="button" class="btn small" disabled=${busy} onClick=${removeApp(a)}>Remove…</button>`}</td>
         </tr>`)}</tbody></table>
@@ -396,6 +410,24 @@ export function SettingsPage({ project }) {
       </div>`)}
       ${!d.environments.length ? html`<p class="muted">No environments yet.</p>` : null}
       <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editEnv(null)}>Add environment</button></div>
+    </section>
+
+    <section ref=${at("system-integrations")}><h2>System Integrations <${Scope} project /></h2>
+      <p class="muted">Other systems the project, or one app, hands work to. On an environment with a pair, the explorer
+        also checks the effect there, with that system's own login and driver; a named system is checked by hand.</p>
+      ${d.system_integrations.length ? html`<table class="tbl">
+        <thead><tr><th>Name</th><th>Used by</th><th>Target</th><th>For</th><th>Environments</th><th></th></tr></thead>
+        <tbody>${d.system_integrations.map((r) => html`<tr key=${r.name}>
+          <td><b>${r.name}</b></td>
+          <td>${r.app || "the project"}</td>
+          <td>${targetText(r.target, project)}</td>
+          <td>${r.for || html`<span class="muted">—</span>`}</td>
+          <td>${Object.entries(r.pairs).map(([ours, theirs]) => html`<div key=${ours} class="small">${ours} → ${
+            theirs === "manual" ? "check manually" : theirs || html`<span class="muted">not followed</span>`}</div>`)}</td>
+          <td class="buttons"><button type="button" class="btn small" disabled=${busy} onClick=${editIntegration(r)}>Edit…</button>
+            <button type="button" class="btn small" disabled=${busy} onClick=${removeIntegration(r)}>Remove…</button></td>
+        </tr>`)}</tbody></table>` : html`<p class="muted small">None yet.</p>`}
+      <div class="actions"><button type="button" class="btn" disabled=${busy} onClick=${editIntegration(null)}>Add System Integration…</button></div>
     </section>
 
     <section ref=${at("secrets")}><h2>Secrets <${Scope} /></h2>
@@ -900,6 +932,66 @@ function AppBody({ app, choices, close }) {
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
       <button type="submit" class="btn primary" disabled=${!v.name.trim()}>Save</button>
+    </div>
+  </form>`;
+}
+
+const targetText = (t, project) => (t.system
+  ? html`${t.system} <span class="muted small">(no UI: check manually)</span>${t.link ? html` <a href=${t.link} target="_blank" rel="noopener">link</a>` : null}`
+  : html`${t.project && t.project !== project ? `${t.project} / ` : ""}${t.app}`);
+
+// A System Integration, whole: who uses it, the target (an app Evisay knows, or a named system), what flows through it,
+// and each of our environments' pair. Only the pairs that differ from the same-named environment are sent.
+function IntegrationBody({ row, apps, project, ours, targets, close }) {
+  const t0 = row ? row.target : { project, app: "" };
+  const [v, setV] = useState({ name: row ? row.name : "", app: row ? row.app || "" : "", for: row ? row.for : "",
+    kind: t0.system ? "system" : "app", project: t0.project || project, tapp: t0.app || "",
+    system: t0.system || "", link: t0.link || "", envs: row ? { ...row.environments } : {} });
+  const put = (k) => (e) => { const x = e.target.value; setV((now) => ({ ...now, [k]: x, ...(k === "project" ? { tapp: "", envs: {} } : {}),
+    ...(k === "kind" ? { envs: {} } : {}) })); };
+  const tp = targets.find((x) => x.project === v.project) || { apps: [], environments: [] };
+  const pick = (env) => (e) => { const x = e.target.value; setV((now) => {
+    const envs = { ...now.envs };
+    if (x === "") delete envs[env]; else envs[env] = x === "-" ? null : x;
+    return { ...now, envs };
+  }); };
+  const chosen = (env) => (env in v.envs ? (v.envs[env] === null ? "-" : v.envs[env]) : "");
+  const ready = v.name.trim() && (v.kind === "system" ? v.system.trim() : v.tapp);
+  const submit = (e) => {
+    e.preventDefault();
+    if (!ready) return;
+    const target = v.kind === "system" ? { system: v.system.trim(), link: v.link.trim() }
+      : { app: v.tapp, ...(v.project !== project ? { project: v.project } : {}) };
+    const environments = Object.fromEntries(Object.entries(v.envs).filter(([k, x]) => x !== k && (v.kind === "app" || x === null)));
+    close({ name: v.name.trim(), app: v.app, for: v.for.trim(), target, environments, ...(row ? {} : { new: true }) });
+  };
+  return html`<form onSubmit=${submit}>
+    <h3>${row ? `Edit ${row.name}` : "Add System Integration"}</h3>
+    <label class="field">Integration name <input aria-label="Integration name" value=${v.name} disabled=${!!row} onInput=${put("name")} />
+      <span class="muted small">Lower-case, e.g. payments.</span></label>
+    <label class="field">Used by <select aria-label="Used by" value=${v.app} onChange=${put("app")}>
+      <option value="">the whole project</option>
+      ${apps.map((a) => html`<option key=${a} value=${a}>${a} only</option>`)}</select></label>
+    <label class="field">Target <select aria-label="Target" value=${v.kind} onChange=${put("kind")}>
+      <option value="app">an app Evisay knows</option><option value="system">a named system (no UI)</option></select></label>
+    ${v.kind === "app" ? html`
+      <label class="field">Target project <select aria-label="Target project" value=${v.project} onChange=${put("project")}>
+        ${targets.map((x) => html`<option key=${x.project} value=${x.project}>${x.project} · ${x.name}</option>`)}</select></label>
+      <label class="field">Target app <select aria-label="Target app" value=${v.tapp} onChange=${put("tapp")}>
+        <option value="">choose…</option>
+        ${tp.apps.map((a) => html`<option key=${a} value=${a}>${a}</option>`)}</select></label>` : html`
+      <label class="field">System name <input aria-label="System name" value=${v.system} onInput=${put("system")} /></label>
+      <label class="field">Link <input aria-label="Link" value=${v.link} placeholder="where to look: a web address" onInput=${put("link")} /></label>`}
+    <label class="field">For <input aria-label="For" value=${v.for} placeholder="order processing, authorization" onInput=${put("for")} /></label>
+    <h4>Environments</h4>
+    ${ours.map((env) => html`<label class="field" key=${env}>${env} → <select aria-label=${`Pair for ${env}`} value=${chosen(env)} onChange=${pick(env)}>
+      ${v.kind === "app" ? html`<option value="">${tp.environments.includes(env) ? `${env} (same name)` : "not followed (no same name)"}</option>
+        ${tp.environments.filter((x) => x !== env).map((x) => html`<option key=${x} value=${x}>${x}</option>`)}`
+        : html`<option value="">check manually</option>`}
+      <option value="-">not followed</option></select></label>`)}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!ready}>Save</button>
     </div>
   </form>`;
 }

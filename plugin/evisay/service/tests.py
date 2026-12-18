@@ -21,7 +21,7 @@ FIELDS = ("title", "preconditions", "steps", "story_ref", "knowledge_revision_id
 BASES = ("rule", "observed", "imported")  # imported: the step is the test-management tool's own text
 
 
-STEP_FIELDS = ("action", "expected", "basis", "citation", "app")
+STEP_FIELDS = ("action", "expected", "basis", "citation", "app", "system")
 
 
 def step_from(d: dict) -> Step:
@@ -237,6 +237,18 @@ class TestsMixin(ServiceBase):
             unknown = [a for a in named if a not in known]
             if unknown:
                 raise Invalid(f"no app {unknown[0]} in this project; steps can act on {', '.join(known)}")
+        systems = sorted({s.system for s in steps if s.system is not None})
+        if any(s.system is not None and s.app is not None for s in steps):
+            raise Invalid("a step acts on an app of this project or in a System Integration (system), not both")
+        if systems:
+            from evisay import system_integrations
+
+            settings = conn.execute("select settings from projects where id = %s", (project_id,)).fetchone()["settings"]
+            known_si = system_integrations.of(settings)
+            unknown = [x for x in systems if x not in known_si]
+            if unknown:
+                raise Invalid(f"no System Integration {unknown[0]} in this project; known: "
+                              f"{', '.join(known_si) or 'none'}")
         if t["origin"] == "exploration" and not story_ref:
             uncited = [i for i, s in enumerate(steps, 1) if s.basis == "rule" and not s.citation]
             if uncited:
@@ -348,7 +360,7 @@ class TestsMixin(ServiceBase):
             # A step imported from the tool whose words were changed here is no longer the tool's text.
             was = {(s.action, s.expected) for s in current.steps if s.basis == "imported"}
             merged["steps"] = [
-                Step(s.action, s.expected, "rule", s.citation, getattr(s, "app", None))
+                Step(s.action, s.expected, "rule", s.citation, getattr(s, "app", None), getattr(s, "system", None))
                 if s.basis == "imported" and (s.action, s.expected) not in was else s
                 for s in (x if isinstance(x, Step) else step_from(x) for x in merged["steps"])]
             return self._insert_version(conn, t["id"], current.version + 1, merged["title"], merged["preconditions"],

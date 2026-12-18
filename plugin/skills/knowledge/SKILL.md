@@ -77,6 +77,9 @@ questions with `evisay question open "<question>" --source <id>`.
   Types: `domain_rule` (business rules), `flow` (how to do something in the app), `locator`
   (how to find an element), `check` (what to verify), `test_data`, `environment`, `heuristic`,
   `help_doc`.
+- A rule about what must happen in another system the product hands work to ("a paid order shows in Payments
+  within 1 min") names that System Integration: `--integration <name>` (`evisay system-integration list`; on
+  `kb revise` too, `none` to unlink). The explorer and the tests check it there.
 - The quote must be copied exactly, including punctuation and line breaks; a paraphrase is
   rejected.
 - When two sources disagree, keep both: propose what you believe, then

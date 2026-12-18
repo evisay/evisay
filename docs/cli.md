@@ -11,7 +11,7 @@ Every command prints one line of JSON: `{"ok": true, ...}` or `{"ok": false, "er
 
 ## Groups
 
-[anomaly](#anomaly) · [app](#app) · [area](#area) · [artifact](#artifact) · [backup](#backup) · [browser](#browser) · [bug](#bug) · [ci](#ci) · [config](#config) · [coverage](#coverage) · [credential](#credential) · [db](#db) · [dispatch](#dispatch) · [doctor](#doctor) · [env](#env) · [evidence](#evidence) · [execution](#execution) · [explore](#explore) · [export](#export) · [flag](#flag) · [frontier](#frontier) · [gate](#gate) · [import](#import) · [integrations](#integrations) · [kb](#kb) · [machine](#machine) · [mark](#mark) · [plan](#plan) · [pr](#pr) · [project](#project) · [question](#question) · [ref](#ref) · [report](#report) · [restore](#restore) · [review](#review) · [role](#role) · [route](#route) · [run](#run) · [secret](#secret) · [session](#session) · [set](#set) · [setup](#setup) · [source](#source) · [story](#story) · [test](#test) · [tm](#tm) · [tmp](#tmp) · [trial](#trial) · [ui](#ui)
+[anomaly](#anomaly) · [app](#app) · [area](#area) · [artifact](#artifact) · [backup](#backup) · [browser](#browser) · [bug](#bug) · [ci](#ci) · [config](#config) · [coverage](#coverage) · [credential](#credential) · [db](#db) · [dispatch](#dispatch) · [doctor](#doctor) · [env](#env) · [evidence](#evidence) · [execution](#execution) · [explore](#explore) · [export](#export) · [flag](#flag) · [frontier](#frontier) · [gate](#gate) · [import](#import) · [integrations](#integrations) · [kb](#kb) · [machine](#machine) · [mark](#mark) · [plan](#plan) · [pr](#pr) · [project](#project) · [question](#question) · [ref](#ref) · [report](#report) · [restore](#restore) · [review](#review) · [role](#role) · [route](#route) · [run](#run) · [secret](#secret) · [session](#session) · [set](#set) · [setup](#setup) · [source](#source) · [story](#story) · [system-integration](#system-integration) · [test](#test) · [tm](#tm) · [tmp](#tmp) · [trial](#trial) · [ui](#ui)
 
 ## anomaly
 
@@ -625,7 +625,7 @@ List current knowledge
 **`evisay kb proposals <item>`**  
 Proposals waiting for a decision on a knowledge item, oldest first
 
-**`evisay kb propose [--project <project>] --type <type> --title <title> --body-file <body_file> [--cite <SOURCE_ID::QUOTE> (repeatable)] [--area <area>] [--structured-file <structured_file>] [--agent-run <agent_run>] [--basis <basis>] [--session <session>] [--derived-from <REF> (repeatable)]`**  
+**`evisay kb propose [--project <project>] --type <type> --title <title> --body-file <body_file> [--cite <SOURCE_ID::QUOTE> (repeatable)] [--area <area>] [--structured-file <structured_file>] [--agent-run <agent_run>] [--basis <basis>] [--session <session>] [--derived-from <REF> (repeatable)] [--integration <NAME>]`**  
 Propose a knowledge item (status proposed)
 
 - `--project`: project key (default: active project)
@@ -634,6 +634,7 @@ Propose a knowledge item (status proposed)
 - `--basis`: how it is known: documented, answered, observed or inferred (default: from the citations)
 - `--session`: the session (key or story) this knowledge came from
 - `--derived-from`: what it was derived from, e.g. artifact:ACME-D1; repeatable
+- `--integration`: the System Integration this rule is about: what to check in the system it hands work to (none: unlink)
 
 **`evisay kb reject <item> --version <version> --reason <reason>`**  
 Reject a pending proposal, with the reason
@@ -644,7 +645,7 @@ Retire a knowledge item (it leaves current knowledge; its history stays); --into
 - `--into`: the knowledge item that replaces it
 - `--note`: why it is retired
 
-**`evisay kb revise <item> --base-version <base_version> [--title <title>] [--body-file <body_file>] [--cite <SOURCE_ID::QUOTE> (repeatable)] [--area <area>] [--structured-file <structured_file>] [--agent-run <agent_run>] [--basis <basis>] [--session <session>] [--derived-from <REF> (repeatable)] [--planned-for <KEY>] [--planned-when <planned_when>] [--flag <flag>] [--planned-removal]`**  
+**`evisay kb revise <item> --base-version <base_version> [--title <title>] [--body-file <body_file>] [--cite <SOURCE_ID::QUOTE> (repeatable)] [--area <area>] [--structured-file <structured_file>] [--agent-run <agent_run>] [--basis <basis>] [--session <session>] [--derived-from <REF> (repeatable)] [--planned-for <KEY>] [--planned-when <planned_when>] [--flag <flag>] [--planned-removal] [--integration <NAME>]`**  
 Create a new revision of a knowledge item
 
 - `--cite`: exact quote from a source; repeatable
@@ -656,6 +657,7 @@ Create a new revision of a knowledge item
 - `--planned-when`: when it applies: a flag or a fix version
 - `--flag`: the feature flag it is behind
 - `--planned-removal`: the story removes this rule
+- `--integration`: the System Integration this rule is about: what to check in the system it hands work to (none: unlink)
 
 **`evisay kb search <query> [--project <project>] [--limit <limit>]`**  
 Full-text search over sources and current knowledge
@@ -1184,6 +1186,48 @@ Store a story read through the tracker's MCP server as a snapshot source
 **`evisay story tag <key> <tag> [--project <project>]`**  
 Tag a story (needs gate tracker_write)
 
+- `--project`: project key (default: active project)
+
+## system-integration
+
+**`evisay system-integration add <name> [--target-app <target_app>] [--target-project <target_project>] [--system <system>] [--link <link>] [--app <app>] [--for <for>] [--env <env> (repeatable)] --base-version <base_version> [--project <project>]`**  
+Add a System Integration: the project (or --app) hands work to another app or system
+
+- `--target-app`: the app it hands work to (an app Evisay knows)
+- `--target-project`: the project of the target app (default: this project)
+- `--system`: a named system with no UI Evisay can open: checked by hand
+- `--link`: for a named system: where to look (an http(s) address)
+- `--app`: only this app of the project uses it (default: all)
+- `--for`: what flows through it, e.g. order processing
+- `--env`: ours=theirs: pair our environment with the target's (repeatable); ours=none: not followed there; ours= : back to the same-named environment
+- `--project`: project key (default: active project)
+
+**`evisay system-integration follow --env <env> [--app <app>] [--project <project>]`**  
+What to follow on an environment: each System Integration's paired environment, address, driver and linked knowledge rules, or why it is not followed
+
+- `--app`: only the project's and this app's own
+- `--project`: project key (default: active project)
+
+**`evisay system-integration list [--app <app>] [--project <project>]`**  
+The project's System Integrations, each environment's pair
+
+- `--app`: only those of this app (and the project's own)
+- `--project`: project key (default: active project)
+
+**`evisay system-integration remove <name> --base-version <base_version> [--project <project>]`**  
+Remove a System Integration
+
+- `--project`: project key (default: active project)
+
+**`evisay system-integration set <name> [--target-app <target_app>] [--target-project <target_project>] [--system <system>] [--link <link>] [--app <app>] [--for <for>] [--env <env> (repeatable)] --base-version <base_version> [--project <project>]`**  
+Change a System Integration's target, app, purpose or environment pairs
+
+- `--target-app`: the app it hands work to (an app Evisay knows)
+- `--target-project`: the project of the target app (default: this project)
+- `--system`: a named system with no UI Evisay can open: checked by hand
+- `--link`: for a named system: where to look (an http(s) address)
+- `--app`: only this app uses it; none: the whole project
+- `--env`: ours=theirs: pair our environment with the target's (repeatable); ours=none: not followed there; ours= : back to the same-named environment
 - `--project`: project key (default: active project)
 
 ## test

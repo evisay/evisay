@@ -258,7 +258,8 @@ def _run_doc(svc, run_id, now, assets: dict | None) -> tuple[str, str]:
     out += ["## Steps", ""]
     for s in d["version_steps"]:
         n, rec = s["step"], recorded.get(s["step"])
-        action = f"[{s['app']}] {s['action']}" if s.get("app") else s["action"]
+        where = s.get("app") or (f"→ {s['system']}" if s.get("system") else None)
+        action = f"[{where}] {s['action']}" if where else s["action"]
         out += [f"### Step {n}: {action}", "", f"- Status: {rec['status'] if rec else 'not run'}",
                 f"- Expected: {(rec or {}).get('expected') or s['expected']}"]
         if rec:
@@ -470,8 +471,9 @@ def _origin_text(refs: _Refs, t) -> str:
 
 
 def step_action(s) -> str:
-    """The action as shown to people: prefixed with its app when the step names one."""
-    return f"[{s.app}] {s.action}" if getattr(s, "app", None) else s.action
+    """The action as shown to people: prefixed with its app, or with → and its System Integration, when it names one."""
+    where = getattr(s, "app", None) or (f"→ {s.system}" if getattr(s, "system", None) else None)
+    return f"[{where}] {s.action}" if where else s.action
 
 
 def _step_basis(s) -> str:

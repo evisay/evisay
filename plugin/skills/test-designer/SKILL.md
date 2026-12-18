@@ -96,6 +96,10 @@ For each approved row, write a JSON file and save it:
  "steps": [{"action": "Open the notebook as the member", "expected": "The Share button is not shown"}]}
 ```
 
+- A step that checks the effect in another system the feature hands work to (`evisay system-integration list`)
+  names it: `"system": "<integration name>"` (never together with `app`). Its expected result comes from the
+  knowledge rules linked to that integration (`evisay kb list` → `structured.integration`). A named system (no UI)
+  can still be a step: the executor records it for a check by hand.
 - `areas` lists every area the steps touch (it may be empty when none fits yet). It applies to
   `test draft`; a revision (`test revise`) carries none, so when a revised test's areas no longer fit,
   file `evisay area suggest` instead.

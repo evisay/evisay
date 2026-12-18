@@ -132,11 +132,13 @@ class Step(Record):
     basis: str = "rule"           # rule: backed by knowledge, docs or an answer; observed: current behaviour only
     citation: str | None = None   # "<source id>::<exact quote>" for a rule-based expected result
     app: str | None = None        # the app the step acts on; None: the project's default app
+    system: str | None = None     # a System Integration: the step acts in the system it hands work to
 
     def to_dict(self) -> dict:
         d = super().to_dict()
-        if d.get("app") is None:
-            d.pop("app", None)  # steps without an app are stored exactly as before apps existed
+        for k in ("app", "system"):
+            if d.get(k) is None:
+                d.pop(k, None)  # steps without an app are stored exactly as before apps existed
         return d
 
 
@@ -199,11 +201,13 @@ class RunStep(Record):
     rule: dict
     data_note: str | None = None
     app: str | None = None  # the app the step acted on; None: the default app
+    system: str | None = None  # the System Integration the step acted in
 
     def to_dict(self) -> dict:
         d = super().to_dict()
-        if d.get("app") is None:
-            d.pop("app", None)
+        for k in ("app", "system"):
+            if d.get(k) is None:
+                d.pop(k, None)
         return d
 
 

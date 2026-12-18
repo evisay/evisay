@@ -13,6 +13,8 @@ KNOWLEDGE_TYPES = ("heuristic", "flow", "locator", "check", "test_data", "enviro
 CONTROL_KINDS = ("choice", "dropdown", "toggle", "input", "editable_section", "switch", "button", "link", "list", "other")
 STRUCTURED_KEYS = {"page": {"how_to_reach", "main_elements", "controls"}, "role": {"can", "cannot"},
                    "entity": {"states", "transitions"}}
+# On any type: the System Integration a rule is about (what to check in the system it hands work to).
+SHARED_STRUCTURED_KEYS = {"integration"}
 STATUSES = ("proposed", "confirmed", "disputed")
 UI_APPROVAL_NOTE = "via: ui"
 BASES = ("documented", "answered", "observed", "inferred")
@@ -51,13 +53,20 @@ def _check_structured(type: str, structured) -> dict:
     if not structured:
         return {}
     allowed = STRUCTURED_KEYS.get(type)
-    if allowed is None:
-        raise Invalid(f"only {', '.join(STRUCTURED_KEYS)} knowledge has a structured part")
+    if allowed is None and set(structured) - SHARED_STRUCTURED_KEYS:
+        raise Invalid(f"only {', '.join(STRUCTURED_KEYS)} knowledge has a structured part "
+                      f"(any knowledge may name its {', '.join(sorted(SHARED_STRUCTURED_KEYS))})")
+    allowed = (allowed or set()) | SHARED_STRUCTURED_KEYS
     unknown = set(structured) - allowed
     if unknown:
         raise Invalid(f"unknown structured key(s) for {type}: {', '.join(sorted(unknown))}; allowed: {', '.join(sorted(allowed))}")
     if "controls" in structured:
         _check_controls(structured["controls"])
+    if "integration" in structured:
+        from evisay.apps import NAME_RE
+
+        if not isinstance(structured["integration"], str) or not NAME_RE.match(structured["integration"]):
+            raise Invalid("integration must be the name of a System Integration (lower-case, e.g. payments)")
     return structured
 
 

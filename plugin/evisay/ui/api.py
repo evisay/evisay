@@ -600,7 +600,7 @@ def _confirm_many(svc, b, p):
     return {"confirmed": [r.to_dict() for r in svc.confirm_many(p, pairs)]}
 
 
-STEP_KEYS = ("action", "expected", "basis", "citation", "app")
+STEP_KEYS = ("action", "expected", "basis", "citation", "app", "system")
 
 
 def _edit_steps(b) -> list[dict]:
@@ -620,10 +620,14 @@ def _edit_steps(b) -> list[dict]:
             raise Invalid(f"step {i}: citation must be text")
         if s.get("app") is not None and not isinstance(s["app"], str):
             raise Invalid(f"step {i}: app must be text")
+        if s.get("system") is not None and not isinstance(s["system"], str):
+            raise Invalid(f"step {i}: system must be text")
         step = {"action": s["action"].strip(), "expected": s["expected"].strip(),
                 "basis": s.get("basis", "rule"), "citation": s.get("citation") or None}
         if s.get("app"):
             step["app"] = s["app"]
+        if s.get("system"):
+            step["system"] = s["system"]
         out.append(step)
     return out
 
@@ -760,6 +764,10 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (rf"/api/p/{KEY}/settings/app", lambda svc, b, p: settings_page.save_app(svc, b, p)),
     (rf"/api/p/{KEY}/settings/app/remove", lambda svc, b, p: settings_page.remove_app(svc, b, p)),
     (rf"/api/p/{KEY}/settings/environment/app", lambda svc, b, p: settings_page.save_app_address(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/system-integration",
+     lambda svc, b, p: settings_page.save_system_integration(svc, b, p)),
+    (rf"/api/p/{KEY}/settings/system-integration/remove",
+     lambda svc, b, p: settings_page.remove_system_integration(svc, b, p)),
     (rf"/api/p/{KEY}/settings/environment/rule", lambda svc, b, p: settings_page.save_rule(svc, b, p)),
     (rf"/api/p/{KEY}/settings/environment/rule/remove", lambda svc, b, p: settings_page.remove_rule(svc, b, p)),
     (rf"/api/p/{KEY}/settings/login", lambda svc, b, p: settings_page.add_login(svc, b, p)),

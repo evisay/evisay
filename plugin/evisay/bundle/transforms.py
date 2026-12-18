@@ -35,6 +35,7 @@ NO_TRANSFORM_NEEDED: dict[int, str] = {
         "lookup; no existing row changes",
     43: "a wider executions status check (cancelled) and a new nullable executions.cancel_reason; no existing row "
         "changes",
+    44: "a new nullable run_steps.system (absent: the step acted in the project's own app)",
 }
 
 

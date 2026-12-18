@@ -62,6 +62,18 @@ Then log the phase: `evisay session phase KEY exploration --step "exploring <goa
    (Safety, below). Try the refusal paths, empty and boundary inputs, refresh and back. Note labels,
    messages, values and states **verbatim**, and save the page's control inventory on its `page`
    knowledge. After each navigation or action: Notice what is odd (below).
+4. Follow the effect into System Integrations. `evisay system-integration follow --env <environment> --app <app>`
+   lists the systems the app hands work to (its `for` says what flows through), each with a `status` and the
+   knowledge `rules` linked to it (what to check there). After an action whose effect goes through one:
+   - `follow`: open its `open` command (your session name; a second session, so your own stays where it is), log in
+     there with that project's logins (`evisay secret fill … --project <target project>`), keep its
+     `rules_command`'s `while` rules, and **only look**: navigate and search to find the effect, never submit,
+     change or delete anything in that system. Record what you saw as an observation whose origin names the target
+     (`<url> (<target project> <environment>, <date>)`), checked against the linked rules; a rule the target
+     contradicts → a question, as below. Close that session when done.
+   - `manual`: record an observation "check by hand in <system>: <what to look for>" with its `note`. Never write
+     that the effect happened: you did not see it.
+   - `not_followed`: record nothing there; say in your summary which integrations were not followed, with the note.
 
 ## 3. Record
 
