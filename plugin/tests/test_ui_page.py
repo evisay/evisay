@@ -2792,3 +2792,57 @@ def test_where_apps_run_keeps_a_machine_that_cannot_be_driven_yet(seeded, svc):
     config.set_machine_for("ACME", "staging", "web", "lab")
     page = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]
     assert "lab (not drivable yet)" in page["text"]
+
+
+def test_settings_page_system_integrations(seeded, svc):
+    """System Integrations lists each integration (used by, target, for, each environment's pair) and on its app;
+    Add System Integration… posts the target, the scope and only the pairs that differ from the same name."""
+    pay = svc.create_project("PAY", "Payments", {})
+    svc.update_project_settings("PAY", pay.settings_version, {
+        "apps": {"payments-web": {"kind": "web", "driver": None, "description": ""}},
+        "environments": {"sb4": "https://sb4.invalid", "staging": "https://pay-staging.invalid"}})
+    p = svc.get_project("ACME")
+    svc.update_project_settings("ACME", p.settings_version, {
+        **p.settings, "system_integrations": {"warehouse": {"app": "web", "target": {"system": "Warehouse"},
+                                                            "for": "stock reservation"}}})
+    v = svc.get_project("ACME").settings_version
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/settings", "actions": [
+            {"click": "Add System Integration…"}, {"wait": 100}, {"type": ["Integration name", "payments"]},
+            {"choose": ["Target project", "PAY"]}, {"wait": 50}, {"choose": ["Target app", "payments-web"]},
+            {"wait": 50}, {"type": ["For", "order processing"]}, {"choose": ["local →", "sb4"]},
+            {"wait": 50}, {"click": "Save"}, {"wait": 150}]},
+    ], canned={"POST /api/p/ACME/settings/system-integration": {"ok": True, "project": {}}})
+    (page,) = result["steps"]
+    for want in ("System Integrations", "warehouse", "Warehouse", "check manually", "stock reservation",
+                 "System Integrations: warehouse"):
+        assert want in page["text"], want
+    (body,) = [x["body"] for x in result["posts"] if x["path"].endswith("/settings/system-integration")]
+    assert body == {"base_version": v, "name": "payments", "app": "", "for": "order processing", "new": True,
+                    "target": {"app": "payments-web", "project": "PAY"}, "environments": {"local": "sb4"}}
+
+
+def test_settings_api_saves_and_removes_a_system_integration(seeded, svc):
+    from evisay.errors import Invalid, NotFound
+    from evisay.ui import settings as page
+
+    pay = svc.create_project("PAY", "Payments", {})
+    svc.update_project_settings("PAY", pay.settings_version, {
+        "apps": {"payments-web": {"kind": "web", "driver": None, "description": ""}},
+        "environments": {"sb4": "https://sb4.invalid"}})
+    v = svc.get_project("ACME").settings_version
+    body = {"base_version": v, "name": "payments", "app": "", "for": "orders", "new": True,
+            "target": {"app": "payments-web", "project": "PAY"}, "environments": {"local": "sb4"}}
+    page.save_system_integration(svc, body, "ACME")
+    shown = page.show(svc, "ACME")
+    (row,) = shown["system_integrations"]
+    assert row["pairs"] == {"local": "sb4", "staging": None}
+    assert {"project": "PAY", "name": "Payments", "apps": ["payments-web"], "environments": ["sb4"]} in \
+        shown["integration_targets"]
+    with pytest.raises(Invalid):  # added twice
+        page.save_system_integration(svc, {**body, "base_version": shown["settings_version"]}, "ACME")
+    with pytest.raises(NotFound):
+        page.save_system_integration(svc, {**body, "name": "x", "environments": {"local": "sb9"},
+                                           "base_version": shown["settings_version"]}, "ACME")
+    page.remove_system_integration(svc, {"name": "payments", "base_version": shown["settings_version"]}, "ACME")
+    assert "system_integrations" not in svc.get_project("ACME").settings

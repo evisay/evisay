@@ -154,6 +154,7 @@ def show(svc, project: str) -> dict:
             "app_choices": {"kinds": list(apps_mod.KINDS), "drivers": {k: list(v) for k, v in apps_mod.DRIVERS.items()},
                             "driver_names": dict(apps_mod.DRIVER_NAMES)},
             "rule_choices": {"when": list(env_rules.WHEN), "kinds": list(env_rules.KINDS)},
+            **_system_integrations_view(svc, project, settings),
             "login_types": {t: list(f) for t, f in DEFAULT_FIELDS.items()},
             "secrets": rows,
             "other_secrets": [{"alias": a, "login_name": secrets.is_login_name(a)} for a in _other_secrets(svc, project)],
@@ -547,6 +548,51 @@ def save_test_management(svc, b: dict, project: str) -> dict:
 
 
 # ---- apps, each environment's app addresses, environment rules, logins ----
+
+def _system_integrations_view(svc, project: str, settings: dict) -> dict:
+    """The integrations, each environment's pair; and what a target can be: every project's apps and environments."""
+    from evisay import system_integrations as si
+
+    rows = [si.row(svc, project, settings, n, e) for n, e in si.of(settings).items() if isinstance(e, dict)]
+    targets = []
+    for p in svc.list_projects():
+        ps = settings if p.key == project else (svc.get_project(p.key).settings or {})
+        targets.append({"project": p.key, "name": p.name, "apps": list(apps_mod.apps_of(ps)),
+                        "environments": sorted(ps.get("environments") or {})})
+    return {"system_integrations": rows, "integration_targets": targets}
+
+
+def save_system_integration(svc, b: dict, project: str) -> dict:
+    """Add or change one System Integration, whole: name, app (empty: the project), target, for, environments."""
+    from evisay import system_integrations as si
+
+    name = _str(b, "name")
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    target = b.get("target") if isinstance(b.get("target"), dict) else {}
+    target = {k: (v.strip() if isinstance(v, str) else v) for k, v in target.items() if v not in (None, "")}
+    envs = b.get("environments") if isinstance(b.get("environments"), dict) else {}
+    entry = {"target": target, "for": _str(b, "for"), **({"app": _str(b, "app")} if _str(b, "app") else {}),
+             **({"environments": envs} if envs else {})}
+    entry = si.check_entry(name, entry)
+    si.check_known(svc, project, settings, name, entry)
+    if b.get("new") and name in si.of(settings):
+        raise Invalid(f"the project already has a system integration {name}")
+    settings.setdefault(si.KEY, {})[name] = entry
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
+
+def remove_system_integration(svc, b: dict, project: str) -> dict:
+    from evisay import system_integrations as si
+
+    name = _str(b, "name")
+    settings = copy.deepcopy(svc.get_project(project).settings or {})
+    if name not in si.of(settings):
+        raise NotFound(f"the project has no system integration {name}")
+    del settings[si.KEY][name]
+    if not settings[si.KEY]:
+        del settings[si.KEY]
+    return _save_settings(svc, project, _int(b, "base_version"), settings)
+
 
 def _save_settings(svc, project: str, base_version: int, settings: dict) -> dict:
     return {"project": svc.update_project_settings(project, base_version, settings).to_dict()}

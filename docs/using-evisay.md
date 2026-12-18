@@ -68,6 +68,21 @@ you left it, and then never closes it), the agent works in the app's own window 
 typed value by reading it back, and passwords are set by Evisay into the focused field (refused when focus is in any
 other app). Add the server to Claude Code with `claude mcp add flaui -- <path>\FlaUI.Mcp.exe`.
 
+## System Integrations
+
+When what you test hands work to another system (an order goes on to Payments), tell Evisay which one and which of its
+environments pairs with each of yours:
+
+```
+evisay system-integration add payments --target-app payments-web --target-project PAY \
+  --for "order processing" --env dev1=sb4 --base-version N
+```
+
+An environment pairs with the target's environment of the same name unless you list it (`--env prod=none`: not
+followed there). `--app web` makes it one app's only; without it the whole project uses it. A system with no UI Evisay
+can open is a named system (`--system Warehouse --link https://…`): it is always checked by hand. The target app's
+address, logins and driver are its own project's. Settings → System Integrations does the same.
+
 ## Environment rules
 
 Rules for using an environment — "reserve dev1 on the booking page first", "connect the VPN", "no runs 12:00–13:00"

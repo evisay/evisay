@@ -11,7 +11,7 @@ Every command prints one line of JSON: `{"ok": true, ...}` or `{"ok": false, "er
 
 ## Groups
 
-[anomaly](#anomaly) · [app](#app) · [area](#area) · [artifact](#artifact) · [backup](#backup) · [browser](#browser) · [bug](#bug) · [ci](#ci) · [config](#config) · [coverage](#coverage) · [credential](#credential) · [db](#db) · [dispatch](#dispatch) · [doctor](#doctor) · [env](#env) · [evidence](#evidence) · [execution](#execution) · [explore](#explore) · [export](#export) · [flag](#flag) · [frontier](#frontier) · [gate](#gate) · [import](#import) · [integrations](#integrations) · [kb](#kb) · [machine](#machine) · [mark](#mark) · [plan](#plan) · [pr](#pr) · [project](#project) · [question](#question) · [ref](#ref) · [report](#report) · [restore](#restore) · [review](#review) · [role](#role) · [route](#route) · [run](#run) · [secret](#secret) · [session](#session) · [set](#set) · [setup](#setup) · [source](#source) · [story](#story) · [test](#test) · [tm](#tm) · [tmp](#tmp) · [trial](#trial) · [ui](#ui)
+[anomaly](#anomaly) · [app](#app) · [area](#area) · [artifact](#artifact) · [backup](#backup) · [browser](#browser) · [bug](#bug) · [ci](#ci) · [config](#config) · [coverage](#coverage) · [credential](#credential) · [db](#db) · [dispatch](#dispatch) · [doctor](#doctor) · [env](#env) · [evidence](#evidence) · [execution](#execution) · [explore](#explore) · [export](#export) · [flag](#flag) · [frontier](#frontier) · [gate](#gate) · [import](#import) · [integrations](#integrations) · [kb](#kb) · [machine](#machine) · [mark](#mark) · [plan](#plan) · [pr](#pr) · [project](#project) · [question](#question) · [ref](#ref) · [report](#report) · [restore](#restore) · [review](#review) · [role](#role) · [route](#route) · [run](#run) · [secret](#secret) · [session](#session) · [set](#set) · [setup](#setup) · [source](#source) · [story](#story) · [system-integration](#system-integration) · [test](#test) · [tm](#tm) · [tmp](#tmp) · [trial](#trial) · [ui](#ui)
 
 ## anomaly
 
@@ -1184,6 +1184,42 @@ Store a story read through the tracker's MCP server as a snapshot source
 **`evisay story tag <key> <tag> [--project <project>]`**  
 Tag a story (needs gate tracker_write)
 
+- `--project`: project key (default: active project)
+
+## system-integration
+
+**`evisay system-integration add <name> [--target-app <target_app>] [--target-project <target_project>] [--system <system>] [--link <link>] [--app <app>] [--for <for>] [--env <env> (repeatable)] --base-version <base_version> [--project <project>]`**  
+Add a System Integration: the project (or --app) hands work to another app or system
+
+- `--target-app`: the app it hands work to (an app Evisay knows)
+- `--target-project`: the project of the target app (default: this project)
+- `--system`: a named system with no UI Evisay can open: checked by hand
+- `--link`: for a named system: where to look (an http(s) address)
+- `--app`: only this app of the project uses it (default: all)
+- `--for`: what flows through it, e.g. order processing
+- `--env`: ours=theirs: pair our environment with the target's (repeatable); ours=none: not followed there; ours= : back to the same-named environment
+- `--project`: project key (default: active project)
+
+**`evisay system-integration list [--app <app>] [--project <project>]`**  
+The project's System Integrations, each environment's pair
+
+- `--app`: only those of this app (and the project's own)
+- `--project`: project key (default: active project)
+
+**`evisay system-integration remove <name> --base-version <base_version> [--project <project>]`**  
+Remove a System Integration
+
+- `--project`: project key (default: active project)
+
+**`evisay system-integration set <name> [--target-app <target_app>] [--target-project <target_project>] [--system <system>] [--link <link>] [--app <app>] [--for <for>] [--env <env> (repeatable)] --base-version <base_version> [--project <project>]`**  
+Change a System Integration's target, app, purpose or environment pairs
+
+- `--target-app`: the app it hands work to (an app Evisay knows)
+- `--target-project`: the project of the target app (default: this project)
+- `--system`: a named system with no UI Evisay can open: checked by hand
+- `--link`: for a named system: where to look (an http(s) address)
+- `--app`: only this app uses it; none: the whole project
+- `--env`: ours=theirs: pair our environment with the target's (repeatable); ours=none: not followed there; ours= : back to the same-named environment
 - `--project`: project key (default: active project)
 
 ## test

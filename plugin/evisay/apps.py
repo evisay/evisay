@@ -74,6 +74,12 @@ def check_removable(svc, project: str, found: dict, name: str) -> None:
     if using:
         more = f" and {len(using) - 5} more" if len(using) > 5 else ""
         raise Invalid(f"test steps still act on {name}: {', '.join(using[:5])}{more}", code="app_in_use")
+    from evisay import system_integrations
+
+    linked = system_integrations.using_app(svc.get_project(project).settings or {}, project, name)
+    if linked:
+        raise Invalid(f"system integrations name {name}: {', '.join(linked)}; remove or change them first",
+                      code="app_in_use")
 
 
 def effective_driver(cfg: dict, settings: dict | None, app: str) -> str | None:

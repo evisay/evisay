@@ -51,6 +51,10 @@ def check(path: str, value, settings: dict, *, from_cli: bool = False):
         _check_code(path, value, settings)
     elif section == "automation":
         _check_automation(path, value)
+    elif section == "system_integrations":
+        from evisay import system_integrations
+
+        system_integrations.check_setting(path, value)
     return value
 
 
