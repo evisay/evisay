@@ -204,6 +204,21 @@ def test_export_rows_checked():
             settings.sync_config(_sync(export=bad))
     with pytest.raises(Invalid):
         settings.sync_config(_sync(export=["draft"]))
+    with pytest.raises(Invalid):
+        settings.sync_config(_sync(export={"draft": "   "}))  # a blank status name is no status ("" stays: keep it)
+    assert settings.sync_config(_sync(export={"draft": ""}))["export"]["draft"] == ""
+
+
+def test_sync_config_does_not_share_the_defaults():
+    cfg = settings.sync_config(None)
+    cfg["automated"]["values"].append("x")
+    cfg["scopes"].append("/x")
+    cfg["statuses"]["a"] = "ready"
+    fresh = settings.sync_config(None)
+    assert (fresh["automated"]["values"], fresh["scopes"], fresh["statuses"]) == ([], [], {})
+    given = {"test_management": {"sync": {"automated": {"field": "f", "values": ["A"]}}}}
+    settings.sync_config(given)["automated"]["values"].append("B")
+    assert given["test_management"]["sync"]["automated"]["values"] == ["A"]
 
 
 def test_partial_export_keeps_other_defaults():

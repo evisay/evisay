@@ -88,7 +88,7 @@ def _validate_sync(sync) -> None:
     if unknown:
         raise Invalid(f"unknown test_management.sync.export state {unknown}; known: {', '.join(EXPORT_STATES)}")
     for state, status in export.items():
-        if status is not None and not isinstance(status, str):
+        if status is not None and (not isinstance(status, str) or (status != "" and not status.strip())):
             raise Invalid(f"test_management.sync.export.{state} must be a status name, \"\" (keep the tool's status) "
                           "or null (don't export)")
     automated = sync.get("automated", {})
@@ -113,9 +113,9 @@ def sync_config(settings: dict | None) -> dict:
     raw = ((settings or {}).get("test_management") or {}).get("sync")
     if raw is not None:
         _validate_sync(raw)
-    out = {**SYNC_DEFAULTS, **(raw or {}), "configured": bool(raw)}
+    out = copy.deepcopy({**SYNC_DEFAULTS, **(raw or {}), "configured": bool(raw)})  # callers may change what they get
     for key in _NESTED_SYNC:  # a partial mapping keeps the other rows' defaults
-        out[key] = {**SYNC_DEFAULTS[key], **((raw or {}).get(key) or {})}
+        out[key] = copy.deepcopy({**SYNC_DEFAULTS[key], **((raw or {}).get(key) or {})})
     if out["source_of_truth"] == "assay":  # saved before the rename (formerly Assay): the same choice
         out["source_of_truth"] = "evisay"
     return out
