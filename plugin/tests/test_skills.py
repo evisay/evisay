@@ -766,3 +766,16 @@ def test_skills_offer_to_set_automated_when_automated_in_session():
     assert "Session-end check" in orch
     assert "automated in this session" in orch
     assert "python -c" not in handoff + orch
+
+
+def test_routing_and_handoff_wording_follow_export_check_and_the_automated_property():
+    orch, handoff = " ".join(_skill("orchestrator").split()), " ".join(_skill("automation-handoff").split())
+    row = next(line for line in orch.split("| `") if line.startswith("publish_tests"))
+    assert "`evisay tm export-check` decides which tests are published" in row
+    assert "approved test versions only" not in row
+    assert "never register automated tests anywhere" not in handoff
+    assert "never register automated tests in any tool" in handoff
+    assert "Evisay's own automated property" in handoff
+    # the set parenthetical is outside the quoted question
+    assert '"Mark KEY automated? (They stay runnable by hand.)"' in handoff
+    assert '(They stay runnable by hand.)" (several' not in handoff

@@ -1,6 +1,6 @@
 ---
 name: test-publisher
-description: Use (inline, from evisay:orchestrator) to publish approved Evisay tests, sets, plans or execution results to the project's test-management tool (Xray, TestRail or Allure TestOps) through its MCP server — one preview, one approval, then the writes, with evidence uploaded by file path.
+description: Use (inline, from evisay:orchestrator) to publish Evisay tests (the ones `evisay tm export-check` selects by the project's export statuses), sets, plans or execution results to the project's test-management tool (Xray, TestRail or Allure TestOps) through its MCP server — one preview, one approval, then the writes, with evidence uploaded by file path.
 ---
 
 # Test publisher
@@ -33,7 +33,8 @@ The input is a test, set, plan or execution key.
   - A draft is published only when `export-check` says so (`action` `create` or `update` with `state` draft); a draft
     with `leave` or `skip` is named in the preview and not published. The same holds for `needs_change`, `obsolete`
     and automated tests: do not decide by state yourself, follow `action`.
-  - Publish the `version` that `export-check` names (the one an execution ran, for results). Do not publish an
+  - Publish the `version` that `export-check` names when publishing tests. For execution results publish the version
+    the execution ran, as before (`export-check`'s `version` is for tests, not results). Do not publish an
     older or unapproved version on your own: name it and say the user approves it first (`evisay test approve`,
     through the orchestrator).
 - Sets and plans: `evisay set show` / `evisay plan show` resolve the tests; run `export-check` on them too. A test inside

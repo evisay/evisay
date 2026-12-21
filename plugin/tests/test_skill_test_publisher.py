@@ -225,3 +225,12 @@ def test_testrail_status_is_never_guessed():
     assert "Obsolete" in status and "no write unless a user-confirmed status field exists" in status
     assert "does not know the label" in " ".join(_ref("xray-cloud-plugin.md").split())
     assert "or `leave`, when it is not in the tool" not in " ".join(_skill().split())
+
+
+def test_description_and_results_wording_follow_export_check():
+    skill = _skill()
+    description = skill.split("\n")[2]
+    assert "export-check" in description and "publish approved Evisay tests" not in description
+    flat = " ".join(skill.split())
+    assert "For execution results publish the version the execution ran" in flat
+    assert "(the one an execution ran, for results)" not in flat

@@ -7,7 +7,8 @@ description: Use (from evisay:orchestrator) to turn an approved manual test into
 
 `evisay` means `"${CLAUDE_PLUGIN_ROOT}/bin/evisay"`. You turn an **approved manual test** into a
 **automation flow**. You never write automation code (feature files, step definitions, page objects,
-test classes), never register automated tests anywhere, and never change the manual test. The
+test classes), never register automated tests in any tool, and never change the manual test's steps (the one
+exception is Evisay's own automated property, set after the user's yes in step 4). The
 automation side owns all of that; producing half of it here would invent vocabulary that does not
 exist there.
 
@@ -144,15 +145,16 @@ Cucumber only: the Steps table may be followed by the same flow as Given/When/Th
    offer to write the automation yourself.
 4. **Offer the automated property.** When the automation for KEY was implemented in this session (code
    written or committed for it, or the user says so), run `evisay test show KEY`; if `automated` is already
-   set, stop. Otherwise ask once: "Mark KEY automated? (They stay runnable by hand.)" (several tests of one set: list them all in one question) On yes run
+   set, stop. Otherwise ask once: "Mark KEY automated? (They stay runnable by hand.)" (For several tests of one set, list them all in one question.) On yes run
    `evisay test automate KEY --ref <spec path>` (the spec or test file path or link; leave `--ref` out when
    it is not known). The property is never set without the user's yes, and it does not stop manual runs.
    Nothing was automated in this session: ask nothing.
 
 ## Rules
 
-- Never write automation code or register automated tests.
-- Never change the manual test; a needed change goes through the designer as a new version.
+- Never write automation code or register automated tests in a tool. The only thing set is Evisay's automated
+  property, after the user's yes (step 4).
+- Never change the manual test's steps; a needed change goes through the designer as a new version.
 - Never carry browser mechanics into the flow. A step that cannot be expressed as business intent
   is an open question, not a licence to paste selectors.
 - Always check the existing automation vocabulary before writing steps.
