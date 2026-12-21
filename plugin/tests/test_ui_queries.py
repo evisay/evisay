@@ -330,6 +330,24 @@ def test_bulk_add_remove_move_area_atomic(svc, world):
         q.bulk(svc, "ACME", "add_area", {"keys": [t1]}, target="ACME-A99")
 
 
+def test_bulk_add_area_takes_several_areas_all_or_nothing(svc, world):
+    cart, sell = world["cart"].key, world["sell"].key
+    t1, t2, t3, t4 = [t.key for t in world["t"]]
+    before = {a["key"] for a in svc.test_areas(t3)}
+    with pytest.raises(Invalid):  # one unknown area: nothing is added
+        q.bulk(svc, "ACME", "add_area", {"keys": [t3, t4]}, target=[sell, "ACME-A99"])
+    assert {a["key"] for a in svc.test_areas(t3)} == before and svc.test_areas(t4) == []
+    for bad in ([], [sell, ""], [sell, 5]):
+        with pytest.raises(Invalid):
+            q.bulk(svc, "ACME", "add_area", {"keys": [t4]}, target=bad)
+    with pytest.raises(Invalid):  # only adding takes a list
+        q.bulk(svc, "ACME", "remove_area", {"keys": [t4]}, target=[sell])
+    out = q.bulk(svc, "ACME", "add_area", {"keys": [t3, t4]}, target=[cart, sell])
+    assert out == {"applied": 2, "keys": [t3, t4]}
+    assert {a["key"] for a in svc.test_areas(t4)} == {cart, sell}
+    assert {a["key"] for a in svc.test_areas(t3)} == before | {cart, sell}
+
+
 def test_area_tree_and_approvals_kinds(svc, world):
     cart, sell = world["cart"], world["sell"]
     sub = svc.propose_area("ACME", "Cart totals", parent=cart.key)

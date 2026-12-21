@@ -232,7 +232,37 @@ export function textDialog(opts) {
 }
 
 // Pick one of `options` [{value, label, detail}], or (with newLabel) name a new one. Resolves to {value} or {name}.
-function PickBody({ title, options, okLabel, newLabel, emptyText, close }) {
+// Several choices at once (`multiple`): one checkbox per option, none ticked first. Resolves to {values: [...]}.
+function PickManyBody({ title, options, okLabel, emptyText, close }) {
+  const [picked, setPicked] = useState([]);
+  const toggle = (v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
+  const submit = (e) => {
+    e.preventDefault();
+    if (picked.length) close({ values: options.map((o) => o.value).filter((v) => picked.includes(v)) });
+  };
+  return html`<${Autofocus}><form onSubmit=${submit}>
+    <h3>${title}</h3>
+    ${!options.length && emptyText ? html`<p class="muted">${emptyText}</p>` : null}
+    ${options.length ? html`<div class="choices">
+      ${options.map((o) => html`<label key=${o.value} class="choice">
+        <input type="checkbox" aria-label=${o.label} checked=${picked.includes(o.value)}
+               onChange=${() => toggle(o.value)} />
+        <span><b>${o.label}</b> ${o.detail ? html`<span class="muted">${o.detail}</span>` : null}</span>
+      </label>`)}
+    </div>` : null}
+    <div class="dialog-buttons">
+      ${picked.length > 1 ? html`<span class="muted">${picked.length} chosen</span>` : null}
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!picked.length}>${okLabel || "OK"}</button>
+    </div>
+  </form><//>`;
+}
+
+function PickBody({ title, options, okLabel, newLabel, emptyText, multiple, close }) {
+  if (multiple) {
+    return html`<${PickManyBody} title=${title} options=${options} okLabel=${okLabel} emptyText=${emptyText}
+                                 close=${close} />`;
+  }
   const [value, setValue] = useState(options.length ? options[0].value : "");
   const [name, setName] = useState("");
   const useNew = !options.length || value === "__new__";

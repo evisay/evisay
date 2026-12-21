@@ -319,9 +319,9 @@ export function withDescendants(areas, key) {
 
 // Pick a live area of the project (proposed or confirmed; never a retired one). `exclude`: keys not offered;
 // `excludeBelow`: an area not offered, nor any area below it (a move or merge target). `top`: also offer "Top level"
-// (resolves to {key: null}). Resolves to {key, name} or null.
+// (resolves to {key: null}). Resolves to {key, name} or null; with `multiple`, checkboxes and a list of {key, name}.
 export async function pickArea(project, { title, okLabel, exclude = [], excludeBelow = null, top = false,
-                                          emptyText, none = null } = {}) {
+                                          emptyText, none = null, multiple = false } = {}) {
   const d = await get(`/api/p/${enc(project)}/areas`);
   const live = d.areas.filter((a) => a.status !== "retired");
   const skip = new Set([...exclude, ...(excludeBelow ? withDescendants(live, excludeBelow) : [])]);
@@ -330,18 +330,24 @@ export async function pickArea(project, { title, okLabel, exclude = [], excludeB
     detail: area.status === "proposed" ? `${area.key} · proposed` : area.key }));
   if (top) options.unshift({ value: "__top__", label: "Top level", detail: "no parent" });
   if (none) options.unshift({ value: "__none__", label: none, detail: "" });
-  const choice = await pickDialog({ title, okLabel: okLabel || "OK", options,
+  const choice = await pickDialog({ title, okLabel: okLabel || "OK", options, multiple,
                                     emptyText: emptyText || "There is no other live area to choose." });
+  const named = (k) => ({ key: k, name: (live.find((a) => a.key === k) || {}).name || k });
+  if (multiple) return choice && choice.values && choice.values.length ? choice.values.map(named) : null;
   if (!choice || !choice.value) return null;
   if (choice.value === "__top__") return { key: null, name: "the top level" };
   if (choice.value === "__none__") return { key: null, name: "no area" };
-  return { key: choice.value, name: (live.find((a) => a.key === choice.value) || {}).name || choice.value };
+  return named(choice.value);
 }
 
+// Several areas at once: a test may belong to any number of areas.
 async function addArea(ctx, except) {
-  const a = await pickArea(ctx.project, { title: `Add ${plural(ctx.count, "test")} to an area`, okLabel: "Add",
-                                          exclude: except ? [except] : [] });
-  if (a) await doBulk(ctx, "add_area", { target: a.key }, (n) => `${plural(n, "test")} added to ${a.name}`);
+  const picked = await pickArea(ctx.project, { title: `Add ${plural(ctx.count, "test")} to areas`, okLabel: "Add",
+                                               exclude: except ? [except] : [], multiple: true });
+  if (!picked) return;
+  const target = picked.length === 1 ? picked[0].key : picked.map((a) => a.key);
+  await doBulk(ctx, "add_area", { target },
+               (n) => `${plural(n, "test")} added to ${picked.map((a) => a.name).join(", ")}`);
 }
 
 export const bulk = {

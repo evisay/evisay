@@ -718,20 +718,24 @@ def test_area_chips_add_remove_post_bodies(mapped):
     t2 = m["t2"]
     result = _render(m, [
         {"hash": "#/p/ACME/tests"},
-        {"hash": f"#/p/ACME/tests/{t2}", "click": ["+ Area", "Add"]},
+        {"hash": f"#/p/ACME/tests/{t2}", "actions": [
+            {"click": "+ Area"}, {"wait": 100},
+            {"check": "Sellers"}, {"check": "Checkout › Delivery address"}, {"wait": 50},
+            {"click": "Add"}, {"wait": 150}]},
         {"click": ["×"]},
     ], canned={f"POST /api/tests/{t2}/areas": {"ok": True, "areas": []}})
     tests, detail, removed = result["steps"]
     assert "Areas" in tests["text"] and "Checkout" in tests["text"] and "Payment" in tests["text"]
     assert "Areas: Checkout" in detail["text"] and "Payment" in detail["text"] and "+ Area" in detail["text"]
-    picker = detail["clicked"][0]
+    picker = detail["acted"][1]
     assert m["sellers"] in picker and m["delivery"] in picker
     for gone in (m["checkout"], m["payment"], m["old"]):  # its own areas and retired ones are not offered
         assert gone not in picker, gone
-    assert f"{t2} added to Sellers" in detail["clicked"][1]
+    assert "2 chosen" in detail["acted"][4]  # several areas at once
+    assert f"{t2} added to Sellers, Delivery address" in detail["after"]
     assert f"{t2} removed from Checkout" in removed["clicked"][0]
     assert result["posts"] == [
-        {"path": f"/api/tests/{t2}/areas", "body": {"add": [m["sellers"]]}, "headers": HEADERS},
+        {"path": f"/api/tests/{t2}/areas", "body": {"add": [m["sellers"], m["delivery"]]}, "headers": HEADERS},
         {"path": f"/api/tests/{t2}/areas", "body": {"remove": [m["checkout"]]}, "headers": HEADERS}]
 
 
@@ -742,7 +746,8 @@ def test_bulk_move_area_body(mapped):
     result = _render(m, [
         {"hash": f"#/p/ACME/areas/{checkout}",
          "actions": [*pick, {"click": "Move to area…"}, {"wait": 100}, {"click": "Move"}, {"wait": 150}]},
-        {"actions": [*pick, {"click": "Add area…"}, {"wait": 100}, {"click": "Add"}, {"wait": 150}]},
+        {"actions": [*pick, {"click": "Add area…"}, {"wait": 100}, {"check": "Sellers"},
+                     {"check": "Checkout › Payment"}, {"wait": 50}, {"click": "Add"}, {"wait": 150}]},
         {"actions": [*pick, {"click": "Remove from this area"}, {"wait": 150}]},
     ], canned={"POST /api/p/ACME/bulk": {"ok": True, "applied": 1, "keys": [t2], "skipped": []}})
     move, add, remove = result["steps"]
@@ -750,14 +755,14 @@ def test_bulk_move_area_body(mapped):
     assert "Move 1 test from Checkout to" in picker and m["sellers"] in picker and m["payment"] in picker
     assert m["old"] not in picker
     assert "1 test moved from Checkout to Sellers" in move["after"]
-    assert "1 test added to Sellers" in add["after"]
+    assert "1 test added to Sellers, Payment" in add["after"]
     assert "1 test removed from Checkout" in remove["after"]
     sel = {"keys": [t2]}
     assert result["posts"] == [
         {"path": "/api/p/ACME/bulk", "headers": HEADERS,
          "body": {"action": "move_area", "selection": sel, "target": {"from": checkout, "to": m["sellers"]}}},
         {"path": "/api/p/ACME/bulk", "headers": HEADERS,
-         "body": {"action": "add_area", "selection": sel, "target": m["sellers"]}},
+         "body": {"action": "add_area", "selection": sel, "target": [m["sellers"], m["payment"]]}},
         {"path": "/api/p/ACME/bulk", "headers": HEADERS,
          "body": {"action": "remove_area", "selection": sel, "target": checkout}}]
 
