@@ -181,3 +181,35 @@ def test_publisher_generic_evidence_only_by_verified_path():
                    "pass the path", "This file holds no evidence bytes, so read it"):
         assert phrase in ref, phrase
     assert "base64" not in ref.lower().replace("never base64", "")
+
+
+def test_publisher_follows_export_check():
+    """The export table decides what is published: export-check runs before the preview, the preview lists the tests
+    left out with the reason, a draft goes only when export-check says so, and the obsolete step is the obsolete row."""
+    flat = " ".join(_skill().split())
+    assert "evisay tm export-check" in flat
+    assert flat.index("evisay tm export-check") < flat.index("## 2. Preview")
+    for phrase in ("left out", "reason", "`create`", "`update`", "`leave`", "`skip`",
+                   "A draft is published only when `export-check` says so",
+                   "no write for that test", "the obsolete row"):
+        assert phrase in flat, phrase
+    assert "Never publish a draft;" not in flat
+    assert "**Refuse** a draft" not in flat
+
+
+def test_status_and_automated_only_as_export_check_sets():
+    flat = " ".join(_skill().split())
+    for phrase in ("`status` is null: send no status", "`set_automated` is true",
+                   "never set the automated field otherwise", "sync-show", "sync.automated.field",
+                   "Xray: do not change the test type"):
+        assert phrase in flat, phrase
+
+
+def test_references_say_how_each_tool_sets_status_and_automated():
+    xray = " ".join(_ref("xray-cloud-plugin.md").split())
+    assert "set_lifecycle_label" in xray and "update_test_type" in xray and "not supported" in xray
+    testrail = " ".join(_ref("testrail.md").split())
+    assert "sync.automated.field" in testrail and "type_id" in testrail
+    allure = " ".join(_ref("allure-testops.md").split())
+    assert "`automated: true`" in allure and "status_id" in allure
+    assert "export-check" in " ".join(_ref("other.md").split())

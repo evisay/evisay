@@ -22,12 +22,22 @@ The input is a test, set, plan or execution key.
   was saved). An operation the server lacks is not done; say so in the preview. For an Other tool, publish sets and
   plans only when the server has tools for them; say in the preview what it cannot do.
   The server itself is not reachable (not configured in Claude Code): stop and say so.
-- Tests: `evisay test show KEY` gives the latest version, its `status` and its `story_ref`. Publish only an
-  `approved` version, and publish that version (the one an execution ran, for results). **Refuse** a draft
-  or an unapproved version: name it and say the user approves it first (`evisay test approve`, through the
-  orchestrator). An obsolete test is not published as new work; see step 5.
-- Sets and plans: `evisay set show` / `evisay plan show` resolve the tests. A test inside that has no approved version is
-  refused the same way.
+- Tests: `evisay test show KEY` gives the latest version, its `status` and its `story_ref`. Then, before the
+  preview, run `evisay tm export-check KEY... [--project P]`: the project's export table (Settings) decides what is
+  published. It returns per test `state` (`approved`, `needs_change`, `draft`, `obsolete`), `automated`, `export`,
+  `action`, `status`, `set_automated` and a `reason`:
+  - `create`: publish as new, with `status` when it is not null. `update`: update the linked test with the content of
+    `version`, plus `status` when it is not null. `leave`: already in the tool, no write for that test.
+    `skip`: not in the tool and not published.
+  - `status` is null: send no status (the tool keeps its own, or its default for a new test).
+  - A draft is published only when `export-check` says so (`action` `create` or `update` with `state` draft); a draft
+    with `leave` or `skip` is named in the preview and not published. The same holds for `needs_change`, `obsolete`
+    and automated tests: do not decide by state yourself, follow `action`.
+  - Publish the `version` that `export-check` names (the one an execution ran, for results). Do not publish an
+    older or unapproved version on your own: name it and say the user approves it first (`evisay test approve`,
+    through the orchestrator).
+- Sets and plans: `evisay set show` / `evisay plan show` resolve the tests; run `export-check` on them too. A test inside
+  with `action` `skip` (or `leave`, when it is not in the tool) is left out and named in the preview.
 - Executions: `evisay execution show KEY`; it must be finished.
 
 ## 2. Preview
@@ -35,7 +45,12 @@ Lists, no tables. Name items by plain key. Show:
 - What will be created and what will be updated: `evisay tm links --tool <tool>` per item (the tool is `xray-cloud`,
   `testrail` or `allure-testops`, or the project's own tool name for an Other tool). A linked item is updated through
   its tool key, never created again.
-- Unpublished tests that a set, plan or execution pulls in: they will be created first.
+- Unpublished tests that a set, plan or execution pulls in: they will be created first (only those whose `action` is
+  `create`).
+- Tests left out, each with its reason from `export-check` (`draft — not exported by Settings`), and tests left as
+  they are in the tool (`leave`: no write for that test).
+- The status each test gets (`status: <name>` or `tool's own status`), and `automated field will be set` for a test
+  whose `set_automated` is true (or why it cannot be, see step 4).
 - Per test, the story link: `linked to RND-915`, or `not linked: <why>` (rules in step 4).
 - Each Jira link it will make, as `ACME-T12 tests RND-915` (Xray, through the tracker's MCP; these are Jira writes).
 - The evidence that will go, per the project's evidence policy, or `statuses only: this server cannot upload files`.
@@ -68,6 +83,15 @@ Follow the server's reference for tool names and arguments.
    of a candidate on your own.
    A link that names the wrong tool item: with the user's yes, `evisay tm unlink --tool <tool> --kind <kind> --evisay <KEY>`.
    The test description says where it came from by plain key (`Evisay test ACME-T12 v3`); no links to Evisay.
+   Write only what `export-check` returned: `leave` and `skip` tests get no write.
+   **Status**: only when `status` is not null, in the same create or update call where the server allows it, otherwise
+   with the server's status tool (see the reference). `status` is null: send no status.
+   **Automated field**: only when `set_automated` is true; never set the automated field otherwise.
+   - Allure TestOps: `automated: true` in the create or update call.
+   - TestRail: the field and value from the project's rule: `evisay tm sync-show` → `sync.automated.field` and
+     `sync.automated.values` (the first value). No rule set: say so in the preview and skip that part.
+   - Xray: do not change the test type (tests are typed by test type); say in the preview that it is not supported there.
+   - Other tool: only through a server tool that takes it; otherwise say so.
 2. **Story link** (a test-management write, inside the operation; `link_requirement` is the capability):
    - Xray: the test (and, after steps 3 and 4, the plan and execution) is linked to the story's Jira issue when the
      story is a Jira issue on the same Jira site. The Xray plugin has no link tool: link through the tracker's MCP (for
@@ -104,8 +128,9 @@ Follow the server's reference for tool names and arguments.
    - Comments name Evisay items by plain key: `Evisay test ACME-T12 v3 · execution ACME-E3`. Never a link to Evisay's
      UI or files, never `#` followed by a number.
    - After the tool execution exists: `evisay tm link --tool <tool> --kind execution --evisay <E> --tool-key <key>`.
-5. **Obsolete tests.** An Evisay test with the obsolete mark that is already published: set the tool's lifecycle label
-   or status (Xray `set_lifecycle_label` with `obsolete`); never delete.
+5. **Obsolete tests.** An Evisay test in the obsolete state that is already published follows the obsolete row of the
+   export table: `export-check` gives `leave` (no write) or `update` with the row's `status` (for example Xray
+   `set_lifecycle_label` with that status). Never delete, and never mark obsolete on your own when the row says not to.
 
 ## 5. Finish
 `evisay tm done`. Report what was created, updated and linked (tool keys by plain key), what was left out and why, and any
@@ -113,7 +138,8 @@ Follow the server's reference for tool names and arguments.
 
 ## Rules
 - Never write without an open operation; never open one for a subagent.
-- Never publish a draft; never create a duplicate: look up `evisay tm links` first. A possible duplicate the tool
+- Never publish what `export-check` does not allow (a draft only when it says `create` or `update`); never create a
+  duplicate: look up `evisay tm links` first. A possible duplicate the tool
   reports is the user's choice (link to it and update it, create anyway, or skip), never yours.
 - Never call a tool the reference or `evisay integrations detect` does not show for this server; never guess a name.
 - If an MCP call is denied by the gate, stop and follow the expiry paragraph in step 3: do not retry from a subagent

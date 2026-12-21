@@ -25,4 +25,6 @@ Each operation is named as in a saved mapping; without one, it is the server's t
   or `filepath`): pass the path from the entry's `evidence` list, one call per file. Never
   read, encode or paste an evidence file. When no tool takes a file path, the preview says
   `statuses only: this server cannot upload files`, and the results command gets `--no-evidence`.
-- Obsolete: only through the server's tool for `mark_obsolete`; otherwise leave the test and say so.
+- Status and obsolete: only when `evisay tm export-check` gives a `status` for the test (the obsolete row included), and
+  only through the server's tool for `mark_obsolete` or its update tool; otherwise leave the test and say so. Set an
+  automated field only when `set_automated` is true and a server tool takes it.
