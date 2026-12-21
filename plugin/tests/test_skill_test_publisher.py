@@ -213,3 +213,15 @@ def test_references_say_how_each_tool_sets_status_and_automated():
     allure = " ".join(_ref("allure-testops.md").split())
     assert "`automated: true`" in allure and "status_id" in allure
     assert "export-check" in " ".join(_ref("other.md").split())
+
+
+def test_testrail_status_is_never_guessed():
+    flat = " ".join(_ref("testrail.md").split())
+    start = flat.index("- Status (only when")
+    status = flat[start:flat.index("- Automated (only when")]
+    assert "type_id" not in status
+    assert "names in the preview and confirms" in status
+    assert "status not written: TestRail has no status field" in status
+    assert "Obsolete" in status and "no write unless a user-confirmed status field exists" in status
+    assert "does not know the label" in " ".join(_ref("xray-cloud-plugin.md").split())
+    assert "or `leave`, when it is not in the tool" not in " ".join(_skill().split())

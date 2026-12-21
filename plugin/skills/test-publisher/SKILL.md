@@ -37,7 +37,8 @@ The input is a test, set, plan or execution key.
     older or unapproved version on your own: name it and say the user approves it first (`evisay test approve`,
     through the orchestrator).
 - Sets and plans: `evisay set show` / `evisay plan show` resolve the tests; run `export-check` on them too. A test inside
-  with `action` `skip` (or `leave`, when it is not in the tool) is left out and named in the preview.
+  with `action` `skip` is left out and named in the preview; one with `leave` gets no write, whatever the set does to
+  the tool's own copy.
 - Executions: `evisay execution show KEY`; it must be finished.
 
 ## 2. Preview

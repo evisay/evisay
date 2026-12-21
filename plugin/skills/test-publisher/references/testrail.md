@@ -35,10 +35,11 @@ catalog are `known`: read their own tool list before the first call, and never g
 - Evidence: for each attachment, `add_attachment {entity_type: "result", entity_id: <result id>, file_path: <path>}`.
   The result ids come from the `add_results_for_cases` response; if it has none, read them with
   `query_test` / `get_results`. Always pass the path. Never read or encode the evidence file. Limit 256 MB per file.
-- Status (only when `evisay tm export-check` gives a `status`): a case has no status unless the team added a field for
-  one (or uses `type_id`); write that field with the status in `add_case` / `update_case`, resolved through
-  `get_case_fields`. No such field: leave it and say so in the preview. No `status`: send nothing. Obsolete has no
-  lifecycle state in TestRail: leave the case and say so in the preview.
+- Status (only when `evisay tm export-check` gives a `status`): TestRail has no status to write, and the sync settings
+  name no status field. Write a status only into a field the user names in the preview and confirms (resolved through
+  `get_case_fields`, sent in `add_case` / `update_case`). Otherwise the preview says `status not written: TestRail has
+  no status field` and nothing is written. No `status`: send nothing. Obsolete has no lifecycle state in TestRail:
+  no write unless a user-confirmed status field exists.
 - Automated (only when `set_automated` is true): the field and value from the project's rule, `evisay tm sync-show` →
   `sync.automated.field` and `sync.automated.values` (a dropdown takes its value; `type_id` is a rule field like any
   other). Resolve the field with `get_case_fields` and send it in `add_case` / `update_case`. No rule set: say so in the

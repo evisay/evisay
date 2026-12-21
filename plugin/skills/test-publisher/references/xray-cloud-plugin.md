@@ -23,7 +23,8 @@ for the AI label, ask the user once.
   created if missing; `create_folder {projectKey, path}` is idempotent). Areas can also be labels via `edit_test`.
 - **Status** (only when `evisay tm export-check` gives a `status`, for example the obsolete row): `set_lifecycle_label
   {projectKey, testKey, label: "<status>"}` (needs the plugin's optional Jira token); `obsolete` is a label of that
-  kind. No status: send nothing. Never delete.
+  kind. This sets a label, not the Jira workflow status. If the server rejects or does not know the label, say so in
+  the preview and do not write. No status: send nothing. Never delete.
 - **Automated**: not supported by this server. Tests are typed by test type (`update_test_type` changes it); do not call
   it to mark a test automated, and say in the preview that `set_automated` is not supported for Xray.
 - **Set**: `create_test_set {projectKey, summary, description?, testKeys?}`; later members:
