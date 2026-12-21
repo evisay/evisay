@@ -52,6 +52,34 @@ class TestRailReader(Reader):
         return [str(s.get("label") or s.get("name")) for s in found or []
                 if isinstance(s, dict) and (s.get("label") or s.get("name"))]
 
+    def list_automation_fields(self, client) -> list[dict]:
+        """The dropdown and checkbox case fields (`get_case_fields`), as {field: system name, label, options}. A
+        dropdown's options come from its "1, None\\n2, Automated" items; a checkbox offers yes (true) and no (false)."""
+        answer = client.call("get_case_fields", {}).json()
+        found = answer.get("fields") or answer.get("case_fields") if isinstance(answer, dict) else answer
+        out = []
+        for f in found or []:
+            if not isinstance(f, dict):
+                continue
+            name = f.get("system_name") or f.get("name")
+            if not name:
+                continue
+            if f.get("type_id") == 5 or f.get("type") == "Checkbox":
+                options = [{"value": "true", "label": "yes"}, {"value": "false", "label": "no"}]
+            else:
+                options = []
+                for cfg in f.get("configs") or []:
+                    items = ((cfg or {}).get("options") or {}).get("items")
+                    for line in (items or "").splitlines():
+                        value, _, label = line.partition(",")
+                        if value.strip():
+                            options.append({"value": value.strip(), "label": label.strip() or value.strip()})
+                    if options:
+                        break
+            if options:
+                out.append({"field": name, "label": str(f.get("label") or name), "options": options})
+        return out
+
     def _suites(self, client, project_id: int) -> list[dict | None]:
         """The suites to read: [None] for a single-suite project (no suite id is passed)."""
         project, suites = gather(client, [

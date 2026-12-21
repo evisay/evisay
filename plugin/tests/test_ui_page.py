@@ -2385,9 +2385,11 @@ def test_tm_section_shows_the_seven_steps(seeded, svc):
     _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
     text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
     part = text.split("Test management", 2)[2]  # the section, after the overview's row
-    at = [part.index(w) for w in ("Tool", "Server", "Project in the tool", "Result statuses", "Item statuses",
-                                  "Attach to results", "Reach", "Sync")]
+    at = [part.index(w) for w in ("Tool", "Server", "Project in the tool", "Result statuses",
+                                  "Attach to results", "Reach", "Sync", "Item statuses", "Export statuses",
+                                  "Automated tests")]
     assert at == sorted(at)
+    assert part.index("Item statuses") > part.index("Sync")
     assert "uarlouski-testrail-mcp-server" in part and "Choose a" not in part.split("Apps")[0]
 
 
@@ -2432,6 +2434,95 @@ def test_item_statuses_save_through_sync(seeded, svc):
     post = result["posts"][0]
     assert post["path"] == "/api/p/ACME/settings/test-management/sync"
     assert post["body"]["statuses"] == {"Ready": "ready"}
+
+
+_TM = dict(tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+_SYNC = "POST /api/p/ACME/settings/test-management/sync"
+_LISTS = "POST /api/p/ACME/settings/test-management/lists"
+_NO_LISTS = {"ok": True, "projects": [], "statuses": [], "automation_fields": [], "reason": "type it"}
+_FIELD = {"field": "custom_automation_type", "label": "Automation type",
+          "options": [{"value": "1", "label": "None"}, {"value": "2", "label": "Automated"}]}
+
+
+def _sync_posts(result):
+    return [p for p in result["posts"] if p["path"].endswith("/test-management/sync")]
+
+
+def test_export_statuses_dialog_saves_rows(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit export statuses…"}, {"wait": 100}, {"choose": ["obsolete", "Deprecated"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={_SYNC: {"ok": True, "project": {}}, _LISTS: {"ok": True, "projects": [], "statuses": ["Deprecated"],
+                                                             "automation_fields": [], "reason": ""}})
+    post = _sync_posts(result)[0]
+    assert post["path"] == "/api/p/ACME/settings/test-management/sync"
+    assert post["body"]["export"] == {"approved": "", "needs_change": None, "draft": None, "obsolete": "Deprecated"}
+    assert "Export statuses (Evisay → tool)" in result["steps"][0]["acted"][1]
+
+
+def test_export_statuses_dialog_without_listed_statuses_types_one(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit export statuses…"}, {"wait": 100}, {"choose": ["draft", "__other"]}, {"wait": 50},
+        {"type": ["Status for draft", "Idea"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150}]}],
+        canned={_SYNC: {"ok": True, "project": {}}, _LISTS: _NO_LISTS})
+    assert _sync_posts(result)[0]["body"]["export"]["draft"] == "Idea"
+
+
+def test_export_summary_default(seeded, svc):
+    _tm_settings(svc, **_TM)
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "approved → keep the tool's status" in text and "others not exported" in text
+    assert "Which Evisay tests go to the tool, and with what status (export)." in text
+    assert "What a test's status in the tool means to Evisay (import)." in text
+
+
+def test_export_summary_shows_mapped_rows(seeded, svc):
+    _tm_settings(svc, **_TM, sync={"export": {"approved": "Ready", "needs_change": "Ready", "draft": "Draft",
+                                              "obsolete": "Old"}})
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "obsolete → Old" in text and "others not exported" not in text
+
+
+def test_automated_dialog_testrail_fields(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"choose": ["Automated field", "custom_automation_type"]},
+        {"wait": 50}, {"check": "Automated value Automated"}, {"wait": 50}, {"click": "Save"}, {"wait": 150}]}],
+        canned={_SYNC: {"ok": True, "project": {}}, _LISTS: {"ok": True, "projects": [], "statuses": [],
+                                                             "automation_fields": [_FIELD], "reason": ""}})
+    assert _sync_posts(result)[0]["body"]["automated"] == {"field": "custom_automation_type", "values": ["2"],
+                                                       "export": False, "set_on_export": False}
+
+
+def test_automated_dialog_without_listed_fields_takes_text(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"type": ["Field name", "custom_auto"]}, {"wait": 50},
+        {"type": ["Values", "2, 3"]}, {"wait": 50}, {"click": "Save"}, {"wait": 150}]}],
+        canned={_SYNC: {"ok": True, "project": {}}, _LISTS: _NO_LISTS})
+    assert _sync_posts(result)[0]["body"]["automated"] == {"field": "custom_auto", "values": ["2", "3"],
+                                                       "export": False, "set_on_export": False}
+
+
+def test_automated_checkboxes_off_by_default(seeded, svc):
+    _tm_settings(svc, **_TM)
+    both = ["Export automated tests too", "When exporting an automated test, also mark it automated in the tool"]
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"click": "Save"}, {"wait": 150},
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"check": both[0]}, {"wait": 50}, {"check": both[1]}, {"wait": 50}, {"click": "Save"},
+        {"wait": 150}]}], canned={_SYNC: {"ok": True, "project": {}}, _LISTS: _NO_LISTS})
+    first, second = (p["body"]["automated"] for p in _sync_posts(result))
+    assert first == {"field": None, "values": [], "export": False, "set_on_export": False}
+    assert second["export"] is True and second["set_on_export"] is True
+
+
+def test_automated_summary_names_the_tools_default(seeded, svc):
+    _tm_settings(svc, **_TM)
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "Automated checkbox or BDD scenario (default)" in text
+    assert "How the tool marks a test as automated." in text
 
 
 def test_reach_check_again_shows_the_way(seeded, svc):

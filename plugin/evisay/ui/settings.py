@@ -140,6 +140,8 @@ def show(svc, project: str) -> dict:
     tm = {k: v for k, v in (settings.get("test_management") or {}).items() if "token" not in k and "secret" not in k}
     if tm.get("evidence") is not None or tm:
         tm["evidence"] = tm_settings.evidence_kinds(tm.get("evidence"))
+        cfg_sync = tm_settings.sync_config(settings)  # the page shows the defaults of export and automated
+        tm["sync"] = {**(tm.get("sync") or {}), "export": cfg_sync["export"], "automated": cfg_sync["automated"]}
     tm_choices = {"tools": list(integrations.tools(tm_settings.CATEGORY)),
                   "servers": {t: tm_settings._server_ids(t) for t in integrations.tools(tm_settings.CATEGORY)},
                   "evidence_kinds": list(tm_settings.EVIDENCE_KINDS),
@@ -474,14 +476,19 @@ def tm_lists(svc, project: str) -> dict:
     settings = svc.get_project(project).settings or {}
     tm = settings.get("test_management") or {}
     if tm.get("server") != "uarlouski-testrail-mcp-server":
-        return {"projects": [], "statuses": [],
+        return {"projects": [], "statuses": [], "automation_fields": [],
                 "reason": f"{tm.get('tool') or 'This tool'} does not list its projects to Evisay; type the key"}
     try:
         with reach_mod.open_reader_client(settings, 30.0) as client:
             reader = TestRailReader()
-            return {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
+            out = {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
+            try:
+                out["automation_fields"] = reader.list_automation_fields(client)
+            except Exception:  # the fields are a convenience: the dialog falls back to typing them
+                out["automation_fields"] = []
+            return out
     except Exception as e:  # never a 500 for a server that does not answer
-        return {"projects": [], "statuses": [],
+        return {"projects": [], "statuses": [], "automation_fields": [],
                 "reason": reach_mod.redact_reason(getattr(e, "message", None) or str(e), tm.get("server"))}
 
 

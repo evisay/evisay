@@ -303,6 +303,20 @@ def test_testrail_lists_projects_and_statuses():
     assert TestRailReader().list_statuses(bare) == ["Blocked"]
 
 
+def test_testrail_lists_automation_fields():
+    c = _Answers({"get_case_fields": [
+        {"system_name": "custom_automation_type", "label": "Automation type", "type_id": 6,
+         "configs": [{"options": {"items": "1, None\n2, Automated"}}]},
+        {"system_name": "custom_is_auto", "label": "Is automated", "type_id": 5, "configs": []},
+        {"system_name": "custom_notes", "label": "Notes", "type_id": 3, "configs": [{"options": {}}]}]})
+    assert TestRailReader().list_automation_fields(c) == [
+        {"field": "custom_automation_type", "label": "Automation type",
+         "options": [{"value": "1", "label": "None"}, {"value": "2", "label": "Automated"}]},
+        {"field": "custom_is_auto", "label": "Is automated",
+         "options": [{"value": "true", "label": "yes"}, {"value": "false", "label": "no"}]}]
+    assert c.calls == [("get_case_fields", {})]
+
+
 # ---- the automated rule ----
 
 STEP = [{"content": "Do", "expected": "Done"}]

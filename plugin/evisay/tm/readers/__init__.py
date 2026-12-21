@@ -93,6 +93,11 @@ class Reader:
     def list_scope(self, client, project: str, scope: Scope) -> list[ToolRef]:
         raise NotImplementedError
 
+    def list_automation_fields(self, client) -> list[dict]:
+        """The tool's fields that could mark a test automated: [{field, label, options: [{value, label}]}]. Empty
+        when the tool does not list them."""
+        return []
+
 
 class NeedAnswers(Exception):
     """The carried way: these read calls have no saved answer yet. An agent makes them and saves each answer,
