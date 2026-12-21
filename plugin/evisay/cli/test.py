@@ -107,9 +107,17 @@ def review_skip(args):
 
 
 @command("test", "list", help="List tests (latest version of each)", args=[PROJECT_ARG, arg("--status"), arg("--area"),
-                                                              arg("--marks", choices=["obsolete", "needs_change"])])
+                                                              arg("--marks", choices=["obsolete", "needs_change"]),
+                                                              arg("--automated", action="store_true",
+                                                                  help="only tests marked automated"),
+                                                              arg("--not-automated", action="store_true",
+                                                                  help="only tests not marked automated")])
 def list_(args):
-    return {"tests": [t.to_dict() for t in backend().list_tests(project_key(args), args.status, args.area, args.marks)]}
+    if args.automated and args.not_automated:
+        raise Invalid("give --automated or --not-automated, not both")
+    automated = True if args.automated else False if args.not_automated else None
+    return {"tests": [t.to_dict() for t in backend().list_tests(project_key(args), args.status, args.area, args.marks,
+                                                                automated)]}
 
 
 @command("test", "obsolete", help="Mark a test obsolete: it is never run (user decision)", args=[arg("key")])
@@ -130,6 +138,19 @@ def needs_change(args):
     svc = backend()
     return {"key": args.key, "marks": svc.clear_needs_change(args.key) if args.clear
             else svc.mark_needs_change(args.key, args.note)}
+
+
+@command("test", "automate", help="Set a test's automated property (it still runs by hand), or clear it",
+         args=[arg("key"), arg("--ref", help="where the automation is (a link or a path)"),
+               arg("--clear", action="store_true")])
+def automate(args):
+    if args.clear and args.ref:
+        raise Invalid("--clear takes no --ref")
+    svc = backend()
+    if args.clear:
+        svc.clear_automated(args.key)
+        return {"key": args.key, "automated": None}
+    return {"key": args.key, "automated": svc.mark_automated(args.key, args.ref)}
 
 
 @command("test", "history", help="All versions of a test, and its area changes (no versions of their own)",

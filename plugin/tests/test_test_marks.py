@@ -86,3 +86,31 @@ def test_list_tests_filters_by_marks(svc, acme):
     assert svc.list_tests("ACME", marks="needs_change")[0].marks["needs_change"]["note"] == "x"
     with pytest.raises(Invalid):
         svc.list_tests("ACME", marks="bogus")
+
+
+def test_automated_mark_keeps_the_test_running(svc, acme):
+    a = mk(svc, "A")
+    m = svc.mark_automated(a.key, "e2e/cart.spec.ts")
+    assert m["ref"] == "e2e/cart.spec.ts" and m["at"]
+    assert svc.get_test(a.key).to_dict()["automated"]["ref"] == "e2e/cart.spec.ts"
+    assert "automated" not in svc.get_test(a.key).marks
+    out = svc.start_execution("ACME", [a.key], "staging")
+    assert [i.test_key for i in out["execution"].items] == [a.key] and out["skipped"] == []
+    assert [t.key for t in svc.list_tests("ACME", None, None, automated=True)] == [a.key]
+    assert svc.list_tests("ACME", None, None, automated=False) == []
+    assert svc.clear_automated(a.key) is None
+    assert svc.get_test(a.key).to_dict()["automated"] is None
+
+
+def test_automated_mark_without_ref(svc, acme):
+    a = mk(svc, "A")
+    assert svc.mark_automated(a.key)["ref"] is None
+    assert svc.mark_automated(a.key, "  ")["ref"] is None
+
+
+def test_automated_is_kept_beside_obsolete(svc, acme):
+    a = mk(svc, "A")
+    svc.mark_automated(a.key)
+    svc.mark_obsolete(a.key)
+    t = svc.get_test(a.key)
+    assert t.marks["obsolete"] is True and t.to_dict()["automated"]

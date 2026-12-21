@@ -83,8 +83,8 @@ function names(keys, map) {
 }
 
 const EMPTY_SET = new Set();
-export const EMPTY_FILTER = { q: "", status: "", marks: "", last: "" };
-export const ALL_FILTERS = ["status", "marks", "last"];
+export const EMPTY_FILTER = { q: "", status: "", marks: "", last: "", automated: "" };
+export const ALL_FILTERS = ["status", "marks", "last", "automated"];
 
 function Filters({ filter, onChange, shown }) {
   const [q, setQ] = useState(filter.q);
@@ -114,6 +114,7 @@ function Filters({ filter, onChange, shown }) {
     ${shown.includes("marks") ? sel("marks", "Marks", [["obsolete", "obsolete"], ["needs_change", "needs change"]]) : null}
     ${shown.includes("last") ? sel("last", "Last result", [["pass", "pass"], ["fail", "fail"], ["blocked", "blocked"],
                                                          ["not_run", "not run"]]) : null}
+    ${shown.includes("automated") ? sel("automated", "Automated", [["yes", "yes"], ["no", "no"]]) : null}
   </div>`;
 }
 

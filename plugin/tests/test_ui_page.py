@@ -2846,3 +2846,38 @@ def test_settings_api_saves_and_removes_a_system_integration(seeded, svc):
                                            "base_version": shown["settings_version"]}, "ACME")
     page.remove_system_integration(svc, {"name": "payments", "base_version": shown["settings_version"]}, "ACME")
     assert "system_integrations" not in svc.get_project("ACME").settings
+
+
+def test_automated_property_is_set_from_the_test_page(seeded):
+    """"Set automated" asks for an optional link, then posts it; the property is not one of the marks."""
+    t1 = seeded["t1"]
+    result = _render(seeded, [
+        {"hash": f"#/p/ACME/tests/{t1}", "actions": [{"click": "Set automated"}, {"wait": 100},
+                                                     {"type": ["Set automated", "e2e/cart.spec.ts"]}, {"wait": 50},
+                                                     {"click": "Save"}, {"wait": 100}]},
+        {"hash": f"#/p/ACME/tests/{t1}", "actions": [{"click": "Set automated"}, {"wait": 100}, {"click": "Save"},
+                                                     {"wait": 100}]},
+        {"hash": f"#/p/ACME/tests/{t1}", "actions": [{"click": "Set automated"}, {"wait": 100}, {"click": "Cancel"},
+                                                     {"wait": 100}]},
+    ], canned={f"POST /api/tests/{t1}/automated": {"ok": True, "automated": {"ref": "x"}}})
+    headers = {"Content-Type": "application/json", "X-Evisay": "1"}
+    assert result["posts"] == [
+        {"path": f"/api/tests/{t1}/automated", "body": {"automated": True, "ref": "e2e/cart.spec.ts"}, "headers": headers},
+        {"path": f"/api/tests/{t1}/automated", "body": {"automated": True}, "headers": headers}]
+
+
+def test_automated_property_shows_on_the_test_page(seeded, svc):
+    t1 = seeded["t1"]
+    svc.mark_automated(t1, "e2e/cart.spec.ts")
+    result = _render(seeded, [{"hash": f"#/p/ACME/tests/{t1}"}])
+    text = result["steps"][0]["text"]
+    assert "Automated: yes · e2e/cart.spec.ts" in text and "Clear" in result["steps"][0]["buttons"]
+    assert "Set automated" not in result["steps"][0]["buttons"]
+
+
+def test_automated_route_sets_and_clears(seeded):
+    port, cookie, t1 = seeded["port"], seeded["cookie"], seeded["t1"]
+    resp, payload = _call(port, "POST", f"/api/tests/{t1}/automated", {"automated": True, "ref": "a.spec"}, cookie=cookie)
+    assert resp.status == 200 and json.loads(payload)["automated"]["ref"] == "a.spec"
+    resp, payload = _call(port, "POST", f"/api/tests/{t1}/automated", {"automated": False}, cookie=cookie)
+    assert resp.status == 200 and json.loads(payload)["automated"] is None

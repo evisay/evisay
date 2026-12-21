@@ -104,7 +104,7 @@ def _flag(query: dict, name: str) -> bool:
 
 
 def _filters(query: dict) -> dict:
-    return {k: _one(query, k) for k in ("status", "marks", "last")} | {"q": _one(query, "q") or ""}
+    return {k: _one(query, k) for k in ("status", "marks", "last", "automated")} | {"q": _one(query, "q") or ""}
 
 
 # ---- reads ----
@@ -530,6 +530,16 @@ def _mark(svc, b, t):
     return {"marks": marks}
 
 
+def _automated(svc, b, t):
+    on = b.get("automated")
+    if not isinstance(on, bool):
+        raise Invalid("automated must be true or false")
+    if on:
+        return {"automated": svc.mark_automated(t, _text(b, "ref", required=False))}
+    svc.clear_automated(t)
+    return {"automated": None}
+
+
 def _bulk(svc, b, p):
     action = _text(b, "action")
     target = b.get("target") if action == "move_area" else _text(b, "target", required=False)
@@ -795,6 +805,7 @@ POST_ROUTES: list[tuple[str, Callable[..., Any]]] = [
     (r"/api/projects/delete", lambda svc, b: settings_page.delete_project(svc, b)),
     (r"/api/projects/active", lambda svc, b: settings_page.make_active(svc, b)),
     (rf"/api/tests/{KEY}/mark", _mark),
+    (rf"/api/tests/{KEY}/automated", _automated),
     (rf"/api/p/{KEY}/sets", lambda svc, b, p: {"set": svc.create_set(
         p, _text(b, "name"), _text(b, "description", required=False) or "").to_dict()}),
     (rf"/api/sets/{KEY}/rename", lambda svc, b, s: {"set": svc.rename_set(

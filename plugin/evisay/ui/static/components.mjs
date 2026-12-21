@@ -204,11 +204,12 @@ export function confirmDialog(opts) {
   return openDialog(ConfirmBody, opts).then((v) => v === true);
 }
 
-function TextBody({ title, label, okLabel, placeholder, multiline, close }) {
+// `optional`: an empty answer is accepted (resolves to ""); Cancel still resolves to null.
+function TextBody({ title, label, okLabel, placeholder, multiline, optional, close }) {
   const [text, setText] = useState("");
   const submit = (e) => {
     e.preventDefault();
-    if (text.trim()) close(text.trim());
+    if (text.trim() || optional) close(text.trim());
   };
   return html`<${Autofocus}><form onSubmit=${submit}>
     <h3>${title}</h3>
@@ -221,7 +222,7 @@ function TextBody({ title, label, okLabel, placeholder, multiline, close }) {
     </label>
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
-      <button type="submit" class="btn primary" disabled=${!text.trim()}>${okLabel || "OK"}</button>
+      <button type="submit" class="btn primary" disabled=${!text.trim() && !optional}>${okLabel || "OK"}</button>
     </div>
   </form><//>`;
 }

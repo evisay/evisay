@@ -1249,6 +1249,11 @@ Remove a test from areas
 **`evisay test areas <key>`**  
 List the areas a test belongs to, and every change to them (who, when)
 
+**`evisay test automate <key> [--ref <ref>] [--clear]`**  
+Set a test's automated property (it still runs by hand), or clear it
+
+- `--ref`: where the automation is (a link or a path)
+
 **`evisay test draft [--project <project>] --file <file> [--agent-run <agent_run>]`**  
 Draft a new test from a JSON file {title, preconditions, steps:[{action,expected,basis,citation,app}], story_ref, areas:[area keys], knowledge, origin: "exploration" (drafted from exploration)}
 
@@ -1261,10 +1266,12 @@ Every execution a test was an item of, newest first, with verdict and runs
 **`evisay test history <key>`**  
 All versions of a test, and its area changes (no versions of their own)
 
-**`evisay test list [--project <project>] [--status <status>] [--area <area>] [--marks {obsolete|needs_change}]`**  
+**`evisay test list [--project <project>] [--status <status>] [--area <area>] [--marks {obsolete|needs_change}] [--automated] [--not-automated]`**  
 List tests (latest version of each)
 
 - `--project`: project key (default: active project)
+- `--automated`: only tests marked automated
+- `--not-automated`: only tests not marked automated
 
 **`evisay test needs-change <key> [--note <note>] [--clear]`**  
 Mark a test as needing a change (it still runs, with a warning), or clear the mark

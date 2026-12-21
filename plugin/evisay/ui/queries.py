@@ -28,7 +28,7 @@ BULK_ACTIONS = ("add_to_set", "remove_from_set", "add_to_plan", "remove_from_pla
 CTE = """
 with cur as (
   select distinct on (v.test_id) v.test_id, v.version, v.title, v.status, v.steps,
-         t.key, t.seq, t.obsolete_at, t.needs_change_at, t.needs_change_note, t.needs_change_by
+         t.key, t.seq, t.obsolete_at, t.needs_change_at, t.needs_change_note, t.needs_change_by, t.automated_at
   from test_versions v join tests t on t.id = v.test_id join projects p on p.id = t.project_id
   where p.key = %(project)s order by v.test_id, v.version desc
 ), lastrun as (
@@ -53,6 +53,9 @@ with cur as (
     and (%(marks)s::text is null
          or (%(marks)s = 'obsolete' and cur.obsolete_at is not null)
          or (%(marks)s = 'needs_change' and cur.needs_change_at is not null))
+    and (%(automated)s::text is null
+         or (%(automated)s = 'yes' and cur.automated_at is not null)
+         or (%(automated)s = 'no' and cur.automated_at is null))
     and (%(last)s::text is null
          or (%(last)s = 'not_run' and l.verdict is null) or (%(last)s <> 'not_run' and l.verdict = %(last)s))
 )
@@ -79,12 +82,13 @@ def _check(value, allowed, what):
         raise Invalid(f"{what} must be one of {list(allowed)}")
 
 
-def _params(project, q, status, marks, last):
+def _params(project, q, status, marks, last, automated=None):
     _check(status, STATUSES, "status")
     _check(marks, MARKS, "marks")
     _check(last, LASTS, "last")
+    _check(automated, ("yes", "no"), "automated")
     return {"project": project, "like": _like(q), "status": status, "marks": marks, "last": last,
-            "qseq": _key_number(project, q)}
+            "automated": automated, "qseq": _key_number(project, q)}
 
 
 def _key_number(project: str, text: str) -> int | None:
@@ -173,12 +177,12 @@ def _marks(row) -> dict:
 
 def search_tests(svc, project: str, *, q: str = "", group: str = "area", group_key: str | None = None,
                  status: str | None = None, marks: str | None = None, last: str | None = None,
-                 page: int = 1, size: int = 50, include_sub_areas: bool = False) -> dict:
+                 page: int = 1, size: int = 50, include_sub_areas: bool = False, automated: str | None = None) -> dict:
     if isinstance(size, bool) or size not in PAGE_SIZES:
         raise Invalid(f"page size must be one of {list(PAGE_SIZES)}")
     if isinstance(size, bool) or isinstance(page, bool) or not isinstance(page, int) or page < 1:
         raise Invalid("page must be 1 or more")
-    params = _params(project, q, status, marks, last)
+    params = _params(project, q, status, marks, last, automated)
     gfilter = _group_filter(group, group_key, params, include_sub_areas)
     params.update(limit=size, offset=(page - 1) * size)
     order = "(f.seq is distinct from %(qseq)s::int), f.seq"  # an exact key match first
@@ -236,10 +240,11 @@ def _memberships(conn, table, owner_col, test_col, owners, test_ids) -> dict:
     return out
 
 
-def group_counts(svc, project: str, *, group: str, q: str = "", status=None, marks=None, last=None) -> list[dict]:
+def group_counts(svc, project: str, *, group: str, q: str = "", status=None, marks=None, last=None,
+                 automated=None) -> list[dict]:
     if group not in ("area", "set", "plan"):
         raise Invalid("group must be one of ['area', 'set', 'plan']")
-    params = _params(project, q, status, marks, last)
+    params = _params(project, q, status, marks, last, automated)
     agg = "count(f.test_id) as count, count(f.test_id) filter (where f.match) as matches"
     with svc.db.connect() as conn:
         _project(conn, project)
@@ -290,14 +295,15 @@ def _resolve(conn, project: str, selection: dict) -> list[str]:
     flt = dict(selection["filter"])
     for bad in ("page", "size"):
         flt.pop(bad, None)
-    unknown = set(flt) - {"q", "group", "group_key", "status", "marks", "last", "include_sub_areas"}
+    unknown = set(flt) - {"q", "group", "group_key", "status", "marks", "last", "automated", "include_sub_areas"}
     if unknown:
         raise Invalid(f"unknown filter field(s): {', '.join(sorted(unknown))}")
     subs = flt.pop("include_sub_areas", False)
     for field in flt:
         if flt[field] is not None and not isinstance(flt[field], str):
             raise Invalid(f"filter field {field} must be text")
-    params = _params(project, flt.get("q", ""), flt.get("status"), flt.get("marks"), flt.get("last"))
+    params = _params(project, flt.get("q", ""), flt.get("status"), flt.get("marks"), flt.get("last"),
+                     flt.get("automated"))
     gfilter = _group_filter(flt.get("group", "area"), flt.get("group_key"), params, subs)
     rows = conn.execute(CTE + f"select f.key from f where f.match {gfilter} order by f.seq", params).fetchall()
     return [r["key"] for r in rows]
