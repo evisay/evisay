@@ -6,10 +6,11 @@ from __future__ import annotations
 
 
 def state_of(test: dict) -> str:
-    """obsolete > needs_change > approved (the test has an approved version) > draft. `test` is
-    `get_test(...).to_dict()` plus `approved_version`: the newest approved version number, or None."""
+    """obsolete (marked, or retired: the latest version's status) > needs_change > approved (the test has an approved
+    version) > draft. `test` is `get_test(...).to_dict()` plus `approved_version`: the newest approved version number,
+    or None."""
     marks = test.get("marks") or {}
-    if marks.get("obsolete"):
+    if marks.get("obsolete") or test.get("status") == "retired":
         return "obsolete"
     if test.get("approved_version") is None:
         return "draft"  # needs_change means approved and marked, so a draft-only test is a draft

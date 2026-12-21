@@ -102,3 +102,34 @@ def test_published_test_is_updated_or_left_by_its_row(svc, project, run_cli):
     run_cli("tm", "sync-set", "export.approved", "null", "--project", "ACME")
     out = check()
     assert out["action"] == "leave" and "left as it is in the tool" in out["reason"]
+
+
+def test_retired_test_is_obsolete(svc, project):
+    approved = svc.draft_test("ACME", "One", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.approve_test(approved.key, 1)
+    svc.retire_test(approved.key, 1)  # newest version is `retired`; v1 stays approved
+    drafted = svc.draft_test("ACME", "Two", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.retire_test(drafted.key, 1)
+    for key, approved_version in ((approved.key, 1), (drafted.key, None)):
+        data = {**svc.get_test(key).to_dict(), "approved_version": approved_version}
+        assert data["status"] == "retired" and export.state_of(data) == "obsolete"
+
+
+def test_export_check_refuses_a_test_of_another_project(svc, project, run_cli):
+    svc.create_project("OTHER", "Other", {})
+    t = svc.draft_test("ACME", "One", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    err = run_cli("tm", "export-check", t.key, "--project", "OTHER", ok=False)["error"]
+    assert t.key in err["message"] and "OTHER" in err["message"]
+
+
+def test_published_draft_only_obsolete_test_updates_with_its_latest_version(svc, project, run_cli):
+    v = run_cli("project", "show", "ACME")["project"]["settings_version"]
+    run_cli("project", "set", "ACME", "test_management.tool", "testrail", "--base-version", v)
+    run_cli("tm", "sync-set", "export.obsolete", "Deprecated", "--project", "ACME")
+    t = svc.draft_test("ACME", "One", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.mark_obsolete(t.key)
+    run_cli("tm", "link", "--project", "ACME", "--tool", "testrail", "--kind", "test", "--evisay", t.key,
+            "--tool-key", "C1", "--version", 1)
+    out = run_cli("tm", "export-check", t.key, "--project", "ACME")["tests"][0]
+    assert (out["state"], out["action"], out["status"]) == ("obsolete", "update", "Deprecated")
+    assert out["version"] == 1  # never approved: the latest version

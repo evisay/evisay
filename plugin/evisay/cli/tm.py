@@ -124,23 +124,26 @@ def reach_(args):
                                      "status to set and the version to publish",
          args=[arg("keys", nargs="+", help="Evisay test keys"), PROJECT_ARG])
 def export_check(args):
+    from evisay.errors import Invalid
     from evisay.tm import export
     from evisay.tm import settings as tm_settings
 
     svc, key = backend(), project_key(args)
     project = svc.get_project(key)
-    sync = tm_settings.sync_config(project.settings)
+    sync =tm_settings.sync_config(project.settings)
     tool = (project.settings.get("test_management") or {}).get("tool")
     tests = []
     for test_key in args.keys:
         test = svc.get_test(test_key)
+        if test.project_key != key:
+            raise Invalid(f"{test_key} belongs to project {test.project_key}, not {key}")
         approved = [v.version for v in svc.test_history(test_key) if v.status == "approved"]
         data = {**test.to_dict(), "approved_version": max(approved) if approved else None}
         published = bool(tool) and bool(svc.tm_links(key, tool=tool, kind="test", evisay_key=test_key))
         state = export.state_of(data)
         out = export.decide(state, bool(data.get("automated")), published, sync)
-        if state == "draft" and out["export"]:
-            version = test.version
+        if (state == "draft" and out["export"]) or data["approved_version"] is None:
+            version = test.version  # a draft, or no approved version to publish: the latest one
         else:
             version = data["approved_version"]
         tests.append({"key": test_key, "version": version, **out})
