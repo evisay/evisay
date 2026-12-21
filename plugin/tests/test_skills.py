@@ -752,3 +752,17 @@ def test_orchestrator_routes_imports_and_sync_setup():
     assert "set up sync" in row and "reconfigure sync" in row
     setup = " ".join(_skill("setup").split())
     assert "evisay tm reach" in setup and "evisay:test-sync" in setup
+
+
+def test_skills_offer_to_set_automated_when_automated_in_session():
+    handoff, orch = " ".join(_skill("automation-handoff").split()), " ".join(_skill("orchestrator").split())
+    for text in (handoff, orch):
+        assert "evisay test automate KEY --ref <spec path>" in text
+        assert "(They stay runnable by hand.)" in text
+        assert "never set without the user's yes" in text
+        assert "does not stop manual runs" in text
+        assert "evisay test show KEY" in text
+    assert "Mark KEY automated?" in handoff
+    assert "Session-end check" in orch
+    assert "automated in this session" in orch
+    assert "python -c" not in handoff + orch

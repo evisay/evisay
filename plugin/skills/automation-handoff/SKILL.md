@@ -142,6 +142,12 @@ Cucumber only: the Steps table may be followed by the same flow as Given/When/Th
 3. Tell the user where the file is, that the automation side takes it from here, and that the
    manual test KEY stays as it is (the automated test links to it rather than replacing it). Do not
    offer to write the automation yourself.
+4. **Offer the automated property.** When the automation for KEY was implemented in this session (code
+   written or committed for it, or the user says so), run `evisay test show KEY`; if `automated` is already
+   set, stop. Otherwise ask once: "Mark KEY automated? (They stay runnable by hand.)" (several tests of one set: list them all in one question) On yes run
+   `evisay test automate KEY --ref <spec path>` (the spec or test file path or link; leave `--ref` out when
+   it is not known). The property is never set without the user's yes, and it does not stop manual runs.
+   Nothing was automated in this session: ask nothing.
 
 ## Rules
 
