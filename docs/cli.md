@@ -1322,6 +1322,12 @@ Open the publish operation: writes to a test-management MCP server are allowed f
 **`evisay tm done`**  
 Close the publish operation
 
+**`evisay tm export-check <keys>… [--project <project>]`**  
+For each test: whether and how to export it to the test-management tool by the project's export settings (create, update, leave as it is, or skip), with the status to set and the version to publish
+
+- `<keys>`: Evisay test keys
+- `--project`: project key (default: active project)
+
 **`evisay tm import [--project <project>] [--plan] [--apply <FILE>] [--out <out>] [--folder <folder> (repeatable)] [--all] [--from-answers <DIR>]`**  
 Import tests from the test-management tool, in two steps. --plan reads the tool and writes a plan file (nothing is created); --apply FILE creates what an approved plan says (user decision; main session only). Without direct access, --from-answers DIR reads answers an agent saved there, and names the calls still to make
 

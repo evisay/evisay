@@ -119,6 +119,34 @@ def reach_(args):
     return reach.reach(backend().get_project(project_key(args)).settings, with_tools=args.tools)
 
 
+@command("tm", "export-check", help="For each test: whether and how to export it to the test-management tool by the "
+                                     "project's export settings (create, update, leave as it is, or skip), with the "
+                                     "status to set and the version to publish",
+         args=[arg("keys", nargs="+", help="Evisay test keys"), PROJECT_ARG])
+def export_check(args):
+    from evisay.tm import export
+    from evisay.tm import settings as tm_settings
+
+    svc, key = backend(), project_key(args)
+    project = svc.get_project(key)
+    sync = tm_settings.sync_config(project.settings)
+    tool = (project.settings.get("test_management") or {}).get("tool")
+    tests = []
+    for test_key in args.keys:
+        test = svc.get_test(test_key)
+        approved = [v.version for v in svc.test_history(test_key) if v.status == "approved"]
+        data = {**test.to_dict(), "approved_version": max(approved) if approved else None}
+        published = bool(tool) and bool(svc.tm_links(key, tool=tool, kind="test", evisay_key=test_key))
+        state = export.state_of(data)
+        out = export.decide(state, bool(data.get("automated")), published, sync)
+        if state == "draft" and out["export"]:
+            version = test.version
+        else:
+            version = data["approved_version"]
+        tests.append({"key": test_key, "version": version, **out})
+    return {"tests": tests}
+
+
 @command("tm", "sync-show", help="The project's sync configuration: direction, source of truth, on or off, status "
                                  "and folder mappings, and whether it was set up yet",
          args=[PROJECT_ARG])

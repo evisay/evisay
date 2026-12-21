@@ -1,0 +1,82 @@
+"""The export decision (evisay/tm/export.py) and `evisay tm export-check`."""
+from __future__ import annotations
+
+from evisay.models import Step
+from evisay.tm import export
+from evisay.tm import settings as tm_settings
+
+
+def sync(**over):
+    """A sync config: the defaults, with `export` rows and `automated` keys replaced as given."""
+    cfg = tm_settings.sync_config(None)
+    cfg["export"] = {**cfg["export"], **over.pop("export", {})}
+    cfg["automated"] = {**cfg["automated"], **over.pop("automated", {})}
+    return cfg
+
+
+def test_defaults_export_only_approved():
+    cfg = sync()
+    out = export.decide("approved", False, False, cfg)
+    assert (out["export"], out["action"], out["status"]) == (True, "create", None)
+    for state in ("draft", "needs_change", "obsolete"):
+        out = export.decide(state, False, False, cfg)
+        assert (out["export"], out["action"]) == (False, "skip")
+    out = export.decide("approved", True, False, cfg)
+    assert (out["export"], out["action"]) == (False, "skip")
+    assert out["reason"] == "automated — automated tests are not exported by Settings"
+
+
+def test_automated_is_a_gate_not_a_state():
+    on = sync(export={"obsolete": "Deprecated"}, automated={"export": True})
+    out = export.decide("obsolete", True, True, on)
+    assert (out["action"], out["status"]) == ("update", "Deprecated")
+    off = sync(export={"obsolete": "Deprecated"}, automated={"export": False})
+    out = export.decide("obsolete", True, True, off)
+    assert (out["action"], out["export"]) == ("leave", False)
+
+
+def test_dont_export_published_is_left_alone():
+    out = export.decide("obsolete", False, True, sync())
+    assert out["action"] == "leave" and out["export"] is False
+    assert out["reason"] == "obsolete — not exported by Settings; left as it is in the tool"
+
+
+def test_mapped_obsolete_updates_published_only():
+    cfg = sync(export={"obsolete": "Deprecated"})
+    out = export.decide("obsolete", False, True, cfg)
+    assert (out["action"], out["status"]) == ("update", "Deprecated")
+    out = export.decide("obsolete", False, False, cfg)
+    assert (out["action"], out["export"]) == ("skip", False)
+    assert out["reason"] == "obsolete — never published as new work"
+
+
+def test_set_automated_only_when_turned_on():
+    out = export.decide("approved", True, False, sync(automated={"export": True}))
+    assert out["export"] is True and out["set_automated"] is False
+    out = export.decide("approved", True, False, sync(automated={"export": True, "set_on_export": True}))
+    assert out["set_automated"] is True
+    out = export.decide("approved", False, False, sync(automated={"export": True, "set_on_export": True}))
+    assert out["set_automated"] is False
+
+
+def test_state_of_precedence():
+    base = {"marks": {"obsolete": False, "needs_change": None}, "approved_version": 1}
+    assert export.state_of(base) == "approved"
+    assert export.state_of({**base, "approved_version": None}) == "draft"
+    assert export.state_of({**base, "marks": {"obsolete": False, "needs_change": {"note": "x"}}}) == "needs_change"
+    assert export.state_of({**base, "marks": {"obsolete": True, "needs_change": {"note": "x"}}}) == "obsolete"
+
+
+def test_draft_exported_when_mapped_uses_latest_draft(svc, project, run_cli):
+    t = svc.draft_test("ACME", "One", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.approve_test(t.key, 1)
+    svc.revise_test(t.key, 1, title="One, again")  # v2 is a draft
+    out = run_cli("tm", "export-check", t.key, "--project", "ACME")["tests"][0]
+    assert (out["key"], out["state"], out["version"]) == (t.key, "approved", 1)
+    run_cli("tm", "sync-set", "export.draft", "", "--project", "ACME")
+    run_cli("tm", "sync-set", "export.approved", "null", "--project", "ACME")
+    d = svc.draft_test("ACME", "Two", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.revise_test(d.key, 1, title="Two, again")  # never approved: the latest draft is v2
+    out = {o["key"]: o for o in run_cli("tm", "export-check", d.key, t.key, "--project", "ACME")["tests"]}
+    assert (out[d.key]["state"], out[d.key]["export"], out[d.key]["version"]) == ("draft", True, 2)
+    assert out[t.key]["export"] is False and out[t.key]["version"] == 1  # approved row is now "don't export"
