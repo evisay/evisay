@@ -2562,6 +2562,10 @@ def test_automated_summary_names_the_tools_default(seeded, svc):
     text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
     assert "not set — BDD scenarios without steps are skipped" in text
     assert "How the tool marks a test as automated." in text
+    for tool, server, project, default in (("allure-testops", "allure-testops-mcp", "1", 'TestOps "automated" flag'),
+                                           ("xray-cloud", "xray-cloud-plugin", "SHOP", "test type kind")):
+        _tm_settings(svc, tool=tool, server=server, project=project)
+        assert default in _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
 
 
 def test_reach_check_again_shows_the_way(seeded, svc):
@@ -3011,3 +3015,65 @@ def test_automated_route_sets_and_clears(seeded):
     assert resp.status == 200 and json.loads(payload)["automated"]["ref"] == "a.spec"
     resp, payload = _call(port, "POST", f"/api/tests/{t1}/automated", {"automated": False}, cookie=cookie)
     assert resp.status == 200 and json.loads(payload)["automated"] is None
+
+
+_RESULT_STATUSES = {"ok": True, "projects": [], "statuses": ["Passed", "Failed"], "automation_fields": [], "reason": ""}
+
+
+def test_export_statuses_dialog_never_offers_testrail_result_statuses(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit export statuses…"}, {"wait": 100}]}], canned={_LISTS: _RESULT_STATUSES})
+    page = result["steps"][0]["acted"][-1]
+    assert "Export statuses (Evisay → tool)" in page and "a status named…" in page
+    dialog = page.split("Export statuses (Evisay → tool)", 1)[1]  # the page behind it names result statuses too
+    assert "Passed" not in dialog and "Failed" not in dialog
+
+
+def test_export_statuses_dialog_offers_the_tools_item_statuses_elsewhere(seeded, svc):
+    _tm_settings(svc, tool="xray-cloud", server="xray-cloud-plugin", project="SHOP")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit export statuses…"}, {"wait": 100}]}],
+        canned={_LISTS: {**_RESULT_STATUSES, "statuses": ["Deprecated"]}})
+    assert "Deprecated" in result["steps"][0]["acted"][-1]
+
+
+def test_automated_dialog_allure_is_not_configurable(seeded, svc):
+    _tm_settings(svc, tool="allure-testops", server="allure-testops-mcp", project="1")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}]}], canned={_LISTS: _NO_LISTS})
+    dialog = result["steps"][0]["acted"][-1]
+    assert 'TestOps "automated" flag' in dialog and "Field name" not in dialog and "Values" not in dialog
+    assert "Export automated tests too" in dialog and "also mark it automated in the tool" in dialog
+
+
+def test_automated_dialog_xray_is_not_configurable_and_cannot_mark(seeded, svc):
+    _tm_settings(svc, tool="xray-cloud", server="xray-cloud-plugin", project="SHOP")
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}]}], canned={_LISTS: _NO_LISTS})
+    dialog = result["steps"][0]["acted"][-1]
+    assert "Xray marks automated tests by test type; Evisay doesn't change it" in dialog
+    assert "Field name" not in dialog and "also mark it automated in the tool" not in dialog
+    assert "Export automated tests too" in dialog
+
+
+def test_automated_dialog_xray_saves_no_rule_and_no_mark(seeded, svc):
+    _tm_settings(svc, tool="xray-cloud", server="xray-cloud-plugin", project="SHOP",
+                 sync={"automated": {"set_on_export": True}})
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"check": "Export automated tests too"}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}], canned={_SYNC: {"ok": True, "project": {}}, _LISTS: _NO_LISTS})
+    assert _sync_posts(result)[0]["body"]["automated"] == {"field": None, "values": [], "export": True,
+                                                           "set_on_export": False}
+
+
+def test_automated_dialog_testrail_listed_fields_allow_another_field(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"choose": ["Automated field", "__other"]}, {"wait": 50},
+        {"type": ["Field name", "type_id"]}, {"wait": 50}, {"type": ["Values", "3"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={_SYNC: {"ok": True, "project": {}}, _LISTS: {"ok": True, "projects": [], "statuses": [],
+                                                             "automation_fields": [_FIELD], "reason": ""}})
+    assert _sync_posts(result)[0]["body"]["automated"] == {"field": "type_id", "values": ["3"], "export": False,
+                                                           "set_on_export": False}

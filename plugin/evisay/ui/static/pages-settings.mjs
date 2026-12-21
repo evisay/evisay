@@ -724,12 +724,14 @@ function TmSection({ d, project, base, busy, guard }) {
   const withLists = async () => lists || (await loadLists().catch(() => null)) || {};
   const editExport = guard(async () => {
     const l = await withLists();
-    const v = await openDialog(ExportStatusesBody, { rows: sync.export || DEFAULT_EXPORT, offered: l.statuses || [] });
+    // TestRail's list is its result statuses (Passed, Failed…), not statuses a test can have: offer none, type one
+    const offered = tm.tool === "testrail" ? [] : l.statuses || [];
+    const v = await openDialog(ExportStatusesBody, { rows: sync.export || DEFAULT_EXPORT, offered });
     if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, export: v }); notify("Export statuses saved"); }
   });
   const editAutomated = guard(async () => {
     const l = await withLists();
-    const v = await openDialog(AutomatedBody, { rule: sync.automated || DEFAULT_AUTOMATED, fields: l.automation_fields || [],
+    const v = await openDialog(AutomatedBody, { tool: tm.tool, rule: sync.automated || DEFAULT_AUTOMATED, fields: l.automation_fields || [],
                                                                 reason: l.automation_reason || "" });
     if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, automated: v }); notify("Automated tests saved"); }
   });
@@ -979,39 +981,48 @@ function ExportStatusesBody({ rows, offered, close }) {
   </form>`;
 }
 
-function AutomatedBody({ rule, fields, reason, close }) {
+function AutomatedBody({ tool, rule, fields, reason, close }) {
+  const fixed = tool === "allure-testops" || tool === "xray-cloud";  // the tool marks them its own way: not configurable
   const [v, setV] = useState({ ...rule, values: [...(rule.values || [])] });
   const [text, setText] = useState((rule.values || []).join(", "));
-  const listed = fields.find((f) => f.field === v.field);
+  const [other, setOther] = useState(!!rule.field && !fields.some((f) => f.field === rule.field));  // a field not in the list
+  const listed = other ? undefined : fields.find((f) => f.field === v.field);
   const put = (part) => setV((now) => ({ ...now, ...part }));
   const flip = (x) => put({ values: v.values.includes(x) ? v.values.filter((y) => y !== x) : [...v.values, x] });
   const typed = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
-  const body = { field: v.field ? v.field.trim() : null, values: v.field ? (listed ? v.values : typed(text)) : [],
-                 export: !!v.export, set_on_export: !!v.set_on_export };
+  const body = fixed ? { field: null, values: [], export: !!v.export, set_on_export: tool !== "xray-cloud" && !!v.set_on_export }
+    : { field: v.field ? v.field.trim() : null, values: v.field ? (listed ? v.values : typed(text)) : [],
+        export: !!v.export, set_on_export: !!v.set_on_export };
   if (!body.field) body.field = null;
   const noValues = !!body.field && !body.values.length;  // a field with no values would never match a test
+  const pick = (value) => {
+    if (value === OTHER) { setOther(true); put({ field: null, values: [] }); setText(""); }
+    else { setOther(false); put({ field: value || null, values: [] }); }
+  };
   return html`<form onSubmit=${(e) => { e.preventDefault(); if (!noValues) close(body); }}>
     <h3>Automated tests</h3>
-    <p class="muted small">Which field of the tool marks a test as automated, and which of its values mean it is.</p>
-    ${fields.length ? html`<label class="field">Automated field <select aria-label="Automated field" value=${v.field || ""}
-          onChange=${(e) => put({ field: e.target.value || null, values: [] })}>
+    ${fixed ? html`<p class="muted small">How this tool marks automated tests: ${TOOL_AUTOMATED[tool]}. This is not configurable.
+        ${tool === "xray-cloud" ? " Xray marks automated tests by test type; Evisay doesn't change it." : ""}</p>`
+      : html`<p class="muted small">Which field of the tool marks a test as automated, and which of its values mean it is.</p>`}
+    ${!fixed && fields.length ? html`<label class="field">Automated field <select aria-label="Automated field"
+          value=${other ? OTHER : v.field || ""} onChange=${(e) => pick(e.target.value)}>
         <option value="">Use the tool's default</option>
-        ${v.field && !listed ? html`<option value=${v.field}>${v.field}</option>` : null}
-        ${fields.map((f) => html`<option key=${f.field} value=${f.field}>${f.label}</option>`)}</select></label>
+        ${fields.map((f) => html`<option key=${f.field} value=${f.field}>${f.label}</option>`)}
+        <option value=${OTHER}>another field…</option></select></label>
       ${listed ? html`<div class="field">Values that mean automated ${listed.options.map((o) => html`<label key=${o.value}>
         <input type="checkbox" aria-label=${`Automated value ${o.label}`} checked=${v.values.includes(o.value)}
-          onChange=${() => flip(o.value)} /> ${o.label}</label>`)}</div>` : null}`
-      : html`<label class="field">Field name <input aria-label="Field name" value=${v.field || ""} placeholder="empty: the tool's default"
-          onInput=${(e) => put({ field: e.target.value || null })} /></label>`}
-    ${v.field && !listed ? html`<label class="field">Values (comma-separated) <input aria-label="Values"
+          onChange=${() => flip(o.value)} /> ${o.label}</label>`)}</div>` : null}` : null}
+    ${!fixed && (other || !fields.length) ? html`<label class="field">Field name <input aria-label="Field name" value=${v.field || ""}
+          placeholder="empty: the tool's default" onInput=${(e) => put({ field: e.target.value || null })} /></label>` : null}
+    ${!fixed && v.field && !listed ? html`<label class="field">Values (comma-separated) <input aria-label="Values"
         value=${text} onInput=${(e) => setText(e.target.value)} /></label>` : null}
-    ${!listed && reason ? html`<p class="muted small">${reason}</p>` : null}
+    ${!fixed && !listed && reason ? html`<p class="muted small">${reason}</p>` : null}
     ${noValues ? html`<p class="warn small">Choose at least one value.</p>` : null}
     <label><input type="checkbox" aria-label="Export automated tests too" checked=${!!v.export}
       onChange=${() => put({ export: !v.export })} /> Export automated tests too</label>
-    <label><input type="checkbox" aria-label="When exporting an automated test, also mark it automated in the tool"
+    ${tool === "xray-cloud" ? null : html`<label><input type="checkbox" aria-label="When exporting an automated test, also mark it automated in the tool"
       checked=${!!v.set_on_export} onChange=${() => put({ set_on_export: !v.set_on_export })} />
-      When exporting an automated test, also mark it automated in the tool</label>
+      When exporting an automated test, also mark it automated in the tool</label>`}
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
       <button type="submit" class="btn primary" disabled=${noValues}>Save</button>
