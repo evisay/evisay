@@ -11,7 +11,9 @@ You publish only what the user approves in one question. Evisay has no API clien
 is an MCP call.
 
 ## 1. Inputs and checks
-The input is a test, set, plan or execution key.
+The input is one or more test keys, or a set, plan or execution key. The UI's "Copy export command" gives
+`export tests KEY1 KEY2 … to the test-management tool` or `export execution KEY to the test-management tool`:
+both mean publish, run exactly as below (one preview, one question).
 - Settings: `evisay project show` → `settings.test_management` (`tool`, `server`, `project`, `folder_root`,
   `evidence`, `statuses`). Missing: stop and point to setup (step 13, test management).
 - Capabilities: `evisay integrations detect` lists the configured servers and which operations each has

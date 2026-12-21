@@ -6,7 +6,7 @@ import { get, post, query } from "./api.mjs";
 import {
   html, enc, plural, useFetch, useProject, attempt, notify, confirmDialog, textDialog, pickDialog, copyRunCommand,
   openDialog, Marks, Verdict,
-  runManually, download,
+  runManually, download, copyExportCommand,
 } from "./components.mjs";
 
 export const PAGE_SIZES = [50, 100, 200];
@@ -395,6 +395,10 @@ export const bulk = {
   copyRunCommand: { label: "Copy run command", run: async (ctx) => {
     const keys = await ctx.keys();
     if (keys.length) await copyRunCommand(`tests ${keys.join(" ")}`, ctx.environments);
+  } },
+  copyExportCommand: { label: "Copy export command", run: async (ctx) => {
+    const keys = await ctx.keys();
+    if (keys.length) await copyExportCommand(`tests ${keys.join(" ")}`);
   } },
   // The user runs the chosen tests by hand, recording each step in the UI.
   runManually: { label: "Run manually…", run: async (ctx) => {

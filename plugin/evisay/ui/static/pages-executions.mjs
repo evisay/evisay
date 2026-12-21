@@ -4,7 +4,7 @@
 import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { query, post } from "./api.mjs";
 import {
-  html, enc, when, plural, useFetch, useProject, useGuard, Loading, copyRunCommand, copyLine, countLine, TmLink,
+  html, enc, when, plural, useFetch, useProject, useGuard, Loading, copyRunCommand, copyLine, copyExportCommand, countLine, TmLink,
   verdictClass, openDialog, copyText, ExportButton, SearchBox, matches, notify, textDialog, confirmDialog,
 } from "./components.mjs";
 import { BugChips } from "./pages-bugs.mjs";
@@ -353,6 +353,8 @@ export function ExecutionDetailPage({ project, execKey }) {
                                                       environments: envs }))}>Rerun…</button>
       <button type="button" class="btn" disabled=${busy || !e.items.length}
         onClick=${guard(() => copyRunCommand(subject, envs))}>Copy run command</button>
+      ${e.status === "finished" ? html`<button type="button" class="btn" disabled=${busy}
+        onClick=${guard(() => copyExportCommand(`execution ${e.key}`))}>Copy export command</button>` : null}
       ${e.status === "open" && !e.standalone ? html`<button type="button" class="btn primary"
         onClick=${() => { location.hash = `#/p/${enc(project)}/executions/${enc(e.key)}/manual`; }}>Run manually</button>`
         : null}

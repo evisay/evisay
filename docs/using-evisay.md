@@ -254,13 +254,14 @@ one-time link.
   driver, your name and email, agent models, your machines and where each app runs). Changes go through the same
   checks as setup.
 - **Bugs:** drafts and filed bugs; each run shows its bug as the draft or as a link to the tracker issue.
-- **Areas:** a tree of areas with their tests, pages and knowledge; file tests into several areas at once, rename,
+- **Areas:** a tree of areas with their tests, pages and knowledge; add a test, or the selected tests, to several areas at once, rename,
   move, merge or retire an area, set its exploration safety, accept the reviewer's area suggestions. A name is used
   once among live areas under the same parent: a second area with it is refused, and suggestions that name it (or
   name a new area several times) all land in one area. Duplicates made before this rule: merge them into one.
 
-The page never runs anything: "Copy run command" gives you the line to paste into Claude Code. `evisay ui --stop`
-stops it.
+The page never runs anything and never writes to the test-management tool: "Copy run command" and "Copy export
+command" (selected tests, or a finished execution) give you the line to paste into Claude Code, which shows the
+preview and asks you once. `evisay ui --stop` stops it.
 
 ## Keeping the data tidy
 

@@ -142,7 +142,7 @@ export function SetDetailPage({ project, setKey }) {
     ${s.archived ? html`<p class="muted">This set is archived.</p>` : null}
     <${TestList} project=${project} fetchParams=${{ group: "set", group_key: setKey }}
       columns=${[COLUMNS.key, COLUMNS.title, COLUMNS.areas, COLUMNS.marks]} filters=${["status", "marks"]}
-      actions=${[bulk.removeFromSet(setKey), bulk.copyRunCommand, bulk.runManually, bulk.exportMd]}
+      actions=${[bulk.removeFromSet(setKey), bulk.copyRunCommand, bulk.runManually, bulk.exportMd, bulk.copyExportCommand]}
       emptyText=${s.test_keys.length ? "No test of this set matches." : "No tests in this set yet: Add tests…"} />
   </div>`;
 }
