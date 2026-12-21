@@ -453,19 +453,29 @@ def _cli_project(run_cli):
 def test_cli_plan_and_apply_directly(run_cli, home, tmp_path):
     _cli_project(run_cli)
     out = run_cli("tm", "import", "--plan", "--out", tmp_path / "plan.json", "--folder", "/Shop", "--project", "ACME")
-    assert out["way"] == "direct" and out["counts"] == {"create": 3, "link": 0, "linked": 0, "skip": 1}
-    assert out["unmapped_statuses"] == [importer.NO_STATUS] and out["undecided_folders"] == ["/Shop", "/Shop/Checkout",
-                                                                                           "/Shop/Checkout/Refunds"]
+    assert out["way"] == "direct" and out["counts"] == {"create": 2, "link": 0, "linked": 0, "skip": 2}
+    assert out["unmapped_statuses"] == [importer.NO_STATUS] and out["undecided_folders"] == ["/Shop", "/Shop/Checkout"]
     err = run_cli("tm", "import", "--apply", tmp_path / "plan.json", ok=False)["error"]
     assert err["code"] == "unmapped_statuses"
     plan = json.loads((tmp_path / "plan.json").read_text())
     decide(plan, {importer.NO_STATUS: "needs_work"}, {f: None for f in plan["folders"]})
     (tmp_path / "plan.json").write_text(json.dumps(plan))
     done = run_cli("tm", "import", "--apply", tmp_path / "plan.json")
-    assert (done["created"], done["drafts"], done["skipped"]) == (3, 3, 1)
+    assert (done["created"], done["drafts"], done["skipped"]) == (2, 2, 2)  # C102's box is ticked: automated, skipped
     links = run_cli("tm", "links", "--project", "ACME")["links"]
-    assert sorted(x["tool_key"] for x in links) == ["C101", "C102", "C105"]
+    assert sorted(x["tool_key"] for x in links) == ["C101", "C105"]
     assert run_cli("tm", "sync-show", "--project", "ACME")["sync"]["no_status"] == "needs_work"
+
+
+def test_import_skips_rule_matched_tests(run_cli, home, tmp_path):
+    _cli_project(run_cli)
+    # the project's own rule: a case whose "is automated" box is unticked counts as automated (C101 here)
+    run_cli("tm", "sync-set", "automated", json.dumps({"field": "custom_case_is_automated", "values": ["false"]}),
+            "--project", "ACME")
+    run_cli("tm", "import", "--plan", "--out", tmp_path / "plan.json", "--all", "--project", "ACME")
+    items = {i["tool_key"]: i for i in json.loads((tmp_path / "plan.json").read_text())["items"]}
+    assert (items["C101"]["action"], items["C101"]["reason"]) == ("skip", "automated test")
+    assert items["C102"]["action"] != "skip"  # ticked: this rule does not match it
 
 
 def test_cli_plan_from_saved_answers_asks_for_what_is_missing(run_cli, home, tmp_path):
@@ -482,7 +492,7 @@ def test_cli_plan_from_saved_answers_asks_for_what_is_missing(run_cli, home, tmp
             text = next(x["text"] for x in answers[call["tool"]]
                         if all(call["arguments"].get(k) == v for k, v in x["when"].items()))
             (folder / call["file"]).write_text(text)
-    assert out["counts"] == {"create": 3, "link": 0, "linked": 0, "skip": 2}
+    assert out["counts"] == {"create": 2, "link": 0, "linked": 0, "skip": 3}
     direct = run_cli("tm", "import", "--plan", "--out", tmp_path / "direct.json", "--all", "--project", "ACME")
     a, b = (json.loads((tmp_path / n).read_text())["items"] for n in ("plan.json", "direct.json"))
     assert [(i["tool_key"], i["fingerprint"], i["action"]) for i in a] == [(i["tool_key"], i["fingerprint"], i["action"])

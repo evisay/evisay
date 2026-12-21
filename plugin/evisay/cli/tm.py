@@ -163,6 +163,7 @@ def import_(args):
     from evisay.cli._common import read_text
     from evisay.errors import Invalid
     from evisay.tm import importer, reach, readers
+    from evisay.tm import settings as tm_settings
 
     svc = backend()
     if bool(args.plan) == bool(args.apply):
@@ -184,12 +185,14 @@ def import_(args):
     if hasattr(reader, "site_url"):
         reader.site_url = (settings.get("tracker") or {}).get("base_url")
     scope = readers.Scope(None if args.all else tuple(args.folder))
+    rule = tm_settings.sync_config(settings)["automated"]  # how this project's tool marks automated tests
     if args.from_answers:
         folder = Path(args.from_answers).expanduser()
         folder.mkdir(parents=True, exist_ok=True)
         allowed = [*reach.read_tools(tm["server"]), *reach.READER_ONLY_TOOLS.get(tm["server"], {})]
         try:
-            tests = readers.read_all(reader, readers.AnswerFiles(folder, allowed), str(tm.get("project")), scope)
+            tests = readers.read_all(reader, readers.AnswerFiles(folder, allowed), str(tm.get("project")), scope,
+                                     automated=rule)
         except readers.NeedAnswers as need:
             return {"way": "carried", "answers_dir": str(folder), "need": need.calls,
                     "next": "make each call through the server's MCP tools, save its answer unchanged to its file "
@@ -197,7 +200,7 @@ def import_(args):
         way = "carried"
     else:
         with reach.open_reader_client(settings) as client:
-            tests = readers.read_all(reader, client, str(tm.get("project")), scope)
+            tests = readers.read_all(reader, client, str(tm.get("project")), scope, automated=rule)
         way = "direct"
     plan = importer.build_plan(svc, key, scope, tests, way)
     out = Path(args.out).expanduser()

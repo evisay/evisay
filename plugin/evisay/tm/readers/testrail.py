@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
+from evisay.tm.automation import is_automated
 from evisay.tm.readers import Reader, Scope, ToolRef, ToolTest, gather
 
 FIELDS = ["section_id", "updated_on", "template_id", "type_id", "refs", "labels", "custom_preconds",
@@ -103,9 +104,11 @@ class TestRailReader(Reader):
         return [ToolRef(f"C{c['id']}", folder, _iso(c.get("updated_on")))
                 for c, folder in self._cases(client, project, LIST_FIELDS) if scope.holds(folder)]
 
-    def read_scope(self, client, project: str, scope: Scope) -> list[ToolTest]:
+    def read_scope(self, client, project: str, scope: Scope, automated: dict | None = None) -> list[ToolTest]:
         out = []
-        for case, folder in self._cases(client, project, FIELDS):
+        field = (automated or {}).get("field")
+        fields = FIELDS if not field or field in FIELDS else [*FIELDS, field]  # the rule's field is asked for too
+        for case, folder in self._cases(client, project, fields):
             if not scope.holds(folder):
                 continue
             steps = [{"action": _text(s.get("content")), "data": _text(s.get("additional_info")),
@@ -114,7 +117,9 @@ class TestRailReader(Reader):
             if not steps and _text(case.get("custom_steps")).strip():  # the one-text template: one step
                 steps = [{"action": case["custom_steps"], "data": "", "expected": _text(case.get("custom_expected"))}]
             kind = "manual"
-            if not steps:
+            if is_automated(self.tool, case, automated):  # the rule (or the tick box) wins over the written steps
+                kind = "automated"
+            elif not steps:
                 kind = "automated" if case.get("custom_testrail_bdd_scenario") else "unknown"
             out.append(ToolTest(
                 key=f"C{case['id']}", title=_text(case.get("title")), preconditions=_text(case.get("custom_preconds")),

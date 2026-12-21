@@ -14,6 +14,7 @@ them). Cucumber and Generic tests are automated; a Manual test without steps has
 from __future__ import annotations
 
 from evisay.errors import Invalid
+from evisay.tm.automation import is_automated
 from evisay.tm.readers import Reader, Scope, ToolRef, ToolTest, gather, norm_folder
 
 PAGE = 100  # Xray's page size limit
@@ -94,20 +95,21 @@ class XrayCloudReader(Reader):
     def list_scope(self, client, project: str, scope: Scope) -> list[ToolRef]:
         return self._refs(client, project, scope)
 
-    def read_scope(self, client, project: str, scope: Scope) -> list[ToolTest]:
+    def read_scope(self, client, project: str, scope: Scope, automated: dict | None = None) -> list[ToolTest]:
         refs = self._refs(client, project, scope)
         details = gather(client, [("get_test", {"projectKey": project, "testKey": r.key, "detail": True})
                                   for r in refs])
         tests = []
         for ref, d in zip(refs, details):
             d = d or {}
-            kind_name = _text(d.get("testType")) or "Manual"
+            # the rule decides when it says yes; otherwise the type's kind or name does (a custom type of kind Steps is manual)
+            is_auto = is_automated(self.tool, d, automated) or is_automated(self.tool, d, None)
             steps = [_step(s) for s in d.get("steps") or [] if isinstance(s, dict)]
             tests.append(ToolTest(
                 key=ref.key, title=_text(d.get("summary")), preconditions=_text(d.get("description")), steps=steps,
                 status=_text(d.get("status")) or None, folder=ref.folder,
                 labels=[x for x in d.get("labels") or [] if isinstance(x, str)], story_refs=[],
-                kind="manual" if kind_name.lower() == "manual" else "automated",
+                kind="automated" if is_auto else "manual",
                 url=f"{self.site_url.rstrip('/')}/browse/{ref.key}" if self.site_url else None,
                 updated_at=_text(d.get("updated")) or None, raw=d))
         calling = [t for t in tests if t.kind == "manual" and any(_empty(s) for s in t.steps)]
