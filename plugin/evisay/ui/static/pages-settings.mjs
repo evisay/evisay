@@ -656,7 +656,7 @@ const EXPORT_WORDS = { approved: "approved", needs_change: "approved, marked nee
 const DEFAULT_EXPORT = { approved: "", needs_change: null, draft: null, obsolete: null };
 const DEFAULT_AUTOMATED = { field: null, values: [], export: false, set_on_export: false };
 const TOOL_AUTOMATED = { "allure-testops": 'TestOps "automated" flag', "xray-cloud": "test type kind (Gherkin, Unstructured)",
-                         testrail: "Automated checkbox or BDD scenario (default)" };
+                         testrail: "not set — BDD scenarios without steps are skipped" };
 const exportText = (rows) => {
   const r = { ...DEFAULT_EXPORT, ...(rows || {}) };
   const mapped = Object.keys(EXPORT_WORDS).filter((k) => r[k] !== null && r[k] !== undefined)

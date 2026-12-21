@@ -2560,7 +2560,7 @@ def test_automated_dialog_says_why_fields_are_not_listed(seeded, svc):
 def test_automated_summary_names_the_tools_default(seeded, svc):
     _tm_settings(svc, **_TM)
     text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
-    assert "Automated checkbox or BDD scenario (default)" in text
+    assert "not set — BDD scenarios without steps are skipped" in text
     assert "How the tool marks a test as automated." in text
 
 

@@ -51,6 +51,4 @@ def is_automated(tool: str, raw: dict, rule: dict | None) -> bool | None:
         return flag if isinstance(flag, bool) else None
     if tool == "xray-cloud":
         return _xray_default(raw)
-    if tool == "testrail":
-        return True if raw.get("custom_case_is_automated") is True or raw.get("custom_testrail_bdd_scenario") else None
-    return None
+    return None  # TestRail: none until the user chooses a field; the reader keeps its own logic

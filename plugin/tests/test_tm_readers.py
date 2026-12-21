@@ -49,7 +49,7 @@ def test_automated_and_stepless_tests_are_marked(client):
     tests = by_key(TestRailReader().read_scope(client, "1", Scope()))
     assert (tests["C103"].kind, tests["C103"].steps) == ("unknown", [])   # an exploratory session: no steps
     assert (tests["C104"].kind, tests["C104"].steps) == ("automated", [])  # a BDD scenario
-    assert tests["C102"].kind == "automated"  # the "is automated" box wins over the written steps
+    assert tests["C102"].kind == "manual"  # "is automated" on a case with written steps is still a manual test
 
 
 def test_lists_a_folder_with_its_subfolders(client):
@@ -360,10 +360,10 @@ def test_testrail_rule_matches_int_values(monkeypatch):
     assert asked[0] == testrail.FIELDS and plain["C1"].kind == "manual"  # no rule: today's fields and logic
 
 
-def test_testrail_is_automated_checkbox_by_default(client):
+def test_testrail_has_no_default_rule(client):
     tests = by_key(TestRailReader().read_scope(client, "1", Scope()))
-    assert tests["C102"].steps and tests["C102"].kind == "automated"  # the box is ticked, though steps are written
-    assert tests["C101"].kind == "manual"  # unticked with steps stays manual
+    assert tests["C102"].steps and tests["C102"].kind == "manual"  # no rule chosen: a ticked box with steps is manual
+    assert tests["C101"].kind == "manual"
 
 
 def test_xray_custom_steps_type_is_manual(monkeypatch):
@@ -401,8 +401,8 @@ def test_allure_automated_flag(monkeypatch):
 def test_is_automated_decisions():
     from evisay.tm.automation import is_automated
 
-    assert is_automated("testrail", {"custom_case_is_automated": True}, None) is True
-    assert is_automated("testrail", {"custom_testrail_bdd_scenario": "Given"}, None) is True
+    assert is_automated("testrail", {"custom_case_is_automated": True}, None) is None  # none until the user chooses
+    assert is_automated("testrail", {"custom_testrail_bdd_scenario": "Given"}, None) is None
     assert is_automated("testrail", {"custom_case_is_automated": False}, None) is None
     assert is_automated("testrail", {"flag": True}, {"field": "flag", "values": ["true"]}) is True
     assert is_automated("testrail", {"flag": False}, {"field": "flag", "values": ["true"]}) is False
