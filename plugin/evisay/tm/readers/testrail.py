@@ -52,10 +52,11 @@ class TestRailReader(Reader):
         return [str(s.get("label") or s.get("name")) for s in found or []
                 if isinstance(s, dict) and (s.get("label") or s.get("name"))]
 
-    def list_automation_fields(self, client) -> list[dict]:
+    def list_automation_fields(self, client, project=None) -> list[dict]:
         """The dropdown and checkbox case fields (`get_case_fields`), as {field: system name, label, options}. A
         dropdown's options come from its "1, None\\n2, Automated" items; a checkbox offers yes (true) and no (false)."""
-        answer = client.call("get_case_fields", {}).json()
+        args = {"project_id": int(project)} if str(project or "").isdigit() else {}  # that project's fields only
+        answer = client.call("get_case_fields", args).json()
         found = answer.get("fields") or answer.get("case_fields") if isinstance(answer, dict) else answer
         out = []
         for f in found or []:

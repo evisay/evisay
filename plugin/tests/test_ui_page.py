@@ -2381,7 +2381,7 @@ def _tm_settings(svc, **tm):
     svc.update_project_settings("ACME", p.settings_version, {**p.settings, "test_management": tm})
 
 
-def test_tm_section_shows_the_seven_steps(seeded, svc):
+def test_tm_section_shows_its_steps_in_order(seeded, svc):
     _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
     text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
     part = text.split("Test management", 2)[2]  # the section, after the overview's row
@@ -2516,6 +2516,45 @@ def test_automated_checkboxes_off_by_default(seeded, svc):
     first, second = (p["body"]["automated"] for p in _sync_posts(result))
     assert first == {"field": None, "values": [], "export": False, "set_on_export": False}
     assert second["export"] is True and second["set_on_export"] is True
+
+
+def test_export_summary_nothing_exported_when_every_row_is_off(seeded, svc):
+    _tm_settings(svc, **_TM, sync={"export": {"approved": None, "needs_change": None, "draft": None, "obsolete": None}})
+    text = _render(seeded, [{"hash": "#/p/ACME/settings"}])["steps"][0]["text"]
+    assert "nothing exported" in text and "others not exported" not in text
+
+
+def test_automated_use_the_tools_default_clears_field_and_values(seeded, svc):
+    _tm_settings(svc, **_TM, sync={"automated": {"field": "custom_automation_type", "values": ["2"]}})
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"choose": ["Automated field", ""]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 150}]}],
+        canned={_SYNC: {"ok": True, "project": {}}, _LISTS: {"ok": True, "projects": [], "statuses": [],
+                                                             "automation_fields": [_FIELD], "reason": ""}})
+    assert _sync_posts(result)[0]["body"]["automated"] == {"field": None, "values": [], "export": False,
+                                                           "set_on_export": False}
+
+
+def test_automated_field_without_values_cannot_be_saved(seeded, svc):
+    _tm_settings(svc, **_TM)
+    listed = {_SYNC: {"ok": True, "project": {}}, _LISTS: {"ok": True, "projects": [], "statuses": [],
+                                                           "automation_fields": [_FIELD], "reason": ""}}
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"choose": ["Automated field", "custom_automation_type"]},
+        {"wait": 50}, {"click": "Save"}, {"wait": 100}]}], canned=listed)
+    assert _sync_posts(result) == [] and "Choose at least one value." in result["steps"][0]["acted"][-1]
+    typed = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}, {"type": ["Field name", "custom_auto"]}, {"wait": 50},
+        {"click": "Save"}, {"wait": 100}]}], canned={_SYNC: listed[_SYNC], _LISTS: _NO_LISTS})
+    assert _sync_posts(typed) == [] and "Choose at least one value." in typed["steps"][0]["acted"][-1]
+
+
+def test_automated_dialog_says_why_fields_are_not_listed(seeded, svc):
+    _tm_settings(svc, **_TM)
+    result = _render(seeded, [{"hash": "#/p/ACME/settings", "actions": [
+        {"click": "Edit automated tests…"}, {"wait": 100}]}],
+        canned={_LISTS: {**_NO_LISTS, "automation_reason": "could not list the tool's fields: boom"}})
+    assert "could not list the tool's fields: boom" in result["steps"][0]["acted"][-1]
 
 
 def test_automated_summary_names_the_tools_default(seeded, svc):

@@ -309,11 +309,14 @@ def test_testrail_lists_automation_fields():
          "configs": [{"options": {"items": "1, None\n2, Automated"}}]},
         {"system_name": "custom_is_auto", "label": "Is automated", "type_id": 5, "configs": []},
         {"system_name": "custom_notes", "label": "Notes", "type_id": 3, "configs": [{"options": {}}]}]})
-    assert TestRailReader().list_automation_fields(c) == [
+    assert TestRailReader().list_automation_fields(c, "7") == [
         {"field": "custom_automation_type", "label": "Automation type",
          "options": [{"value": "1", "label": "None"}, {"value": "2", "label": "Automated"}]},
         {"field": "custom_is_auto", "label": "Is automated",
          "options": [{"value": "true", "label": "yes"}, {"value": "false", "label": "no"}]}]
+    assert c.calls == [("get_case_fields", {"project_id": 7})]  # only the project's fields
+    c.calls.clear()
+    TestRailReader().list_automation_fields(c)
     assert c.calls == [("get_case_fields", {})]
 
 

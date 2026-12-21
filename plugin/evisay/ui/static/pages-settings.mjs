@@ -729,7 +729,8 @@ function TmSection({ d, project, base, busy, guard }) {
   });
   const editAutomated = guard(async () => {
     const l = await withLists();
-    const v = await openDialog(AutomatedBody, { rule: sync.automated || DEFAULT_AUTOMATED, fields: l.automation_fields || [] });
+    const v = await openDialog(AutomatedBody, { rule: sync.automated || DEFAULT_AUTOMATED, fields: l.automation_fields || [],
+                                                                reason: l.automation_reason || "" });
     if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, automated: v }); notify("Automated tests saved"); }
   });
   const checkReach = guard(async () => {
@@ -978,7 +979,7 @@ function ExportStatusesBody({ rows, offered, close }) {
   </form>`;
 }
 
-function AutomatedBody({ rule, fields, close }) {
+function AutomatedBody({ rule, fields, reason, close }) {
   const [v, setV] = useState({ ...rule, values: [...(rule.values || [])] });
   const [text, setText] = useState((rule.values || []).join(", "));
   const listed = fields.find((f) => f.field === v.field);
@@ -988,7 +989,8 @@ function AutomatedBody({ rule, fields, close }) {
   const body = { field: v.field ? v.field.trim() : null, values: v.field ? (listed ? v.values : typed(text)) : [],
                  export: !!v.export, set_on_export: !!v.set_on_export };
   if (!body.field) body.field = null;
-  return html`<form onSubmit=${(e) => { e.preventDefault(); close(body); }}>
+  const noValues = !!body.field && !body.values.length;  // a field with no values would never match a test
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (!noValues) close(body); }}>
     <h3>Automated tests</h3>
     <p class="muted small">Which field of the tool marks a test as automated, and which of its values mean it is.</p>
     ${fields.length ? html`<label class="field">Automated field <select aria-label="Automated field" value=${v.field || ""}
@@ -1003,6 +1005,8 @@ function AutomatedBody({ rule, fields, close }) {
           onInput=${(e) => put({ field: e.target.value || null })} /></label>`}
     ${v.field && !listed ? html`<label class="field">Values (comma-separated) <input aria-label="Values"
         value=${text} onInput=${(e) => setText(e.target.value)} /></label>` : null}
+    ${!listed && reason ? html`<p class="muted small">${reason}</p>` : null}
+    ${noValues ? html`<p class="warn small">Choose at least one value.</p>` : null}
     <label><input type="checkbox" aria-label="Export automated tests too" checked=${!!v.export}
       onChange=${() => put({ export: !v.export })} /> Export automated tests too</label>
     <label><input type="checkbox" aria-label="When exporting an automated test, also mark it automated in the tool"
@@ -1010,7 +1014,7 @@ function AutomatedBody({ rule, fields, close }) {
       When exporting an automated test, also mark it automated in the tool</label>
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
-      <button type="submit" class="btn primary">Save</button>
+      <button type="submit" class="btn primary" disabled=${noValues}>Save</button>
     </div>
   </form>`;
 }

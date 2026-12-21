@@ -483,9 +483,12 @@ def tm_lists(svc, project: str) -> dict:
             reader = TestRailReader()
             out = {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
             try:
-                out["automation_fields"] = reader.list_automation_fields(client)
-            except Exception:  # the fields are a convenience: the dialog falls back to typing them
+                out["automation_fields"] = reader.list_automation_fields(client, tm.get("project"))
+                out["automation_reason"] = ""
+            except Exception as e:  # the fields are a convenience: the dialog falls back to typing them
                 out["automation_fields"] = []
+                out["automation_reason"] = "could not list the tool's fields: " + reach_mod.redact_reason(
+                    getattr(e, "message", None) or str(e), tm.get("server"))
             return out
     except Exception as e:  # never a 500 for a server that does not answer
         return {"projects": [], "statuses": [], "automation_fields": [],

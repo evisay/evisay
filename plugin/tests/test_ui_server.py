@@ -2044,6 +2044,7 @@ def test_lists_from_testrail(ui, svc, project, monkeypatch):
     cookie = login(srv, port)
     status, out = _settings_post(port, cookie, "test-management/lists", {})
     assert status == 200 and out["projects"] == [{"id": "1", "name": "Shop"}] and out["statuses"] == ["Passed", "Failed"]
+    assert out["automation_fields"] == [] and "could not list the tool's fields" in out["automation_reason"]
 
 
 def test_lists_for_other_servers_say_type_it(ui, svc, project):
