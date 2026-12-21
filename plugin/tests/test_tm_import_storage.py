@@ -90,7 +90,9 @@ def test_sync_settings_are_validated():
             tm_settings.validate({**TM, "sync": bad})
     assert tm_settings.sync_config({"test_management": TM}) == {
         "enabled": False, "direction": "from_tool", "source_of_truth": "ask", "interval_hours": 4, "scopes": [],
-        "statuses": {}, "folders": {}, "no_status": None, "configured": False}
+        "statuses": {}, "folders": {}, "no_status": None, "configured": False,
+        "export": {"approved": "", "needs_change": None, "draft": None, "obsolete": None},
+        "automated": {"field": None, "values": [], "export": False, "set_on_export": False}}
     assert tm_settings.sync_config({"test_management": {**TM, "sync": {"direction": "both"}}})["configured"] is True
 
 
@@ -110,6 +112,15 @@ def test_sync_cli_show_and_set(run_cli):
     assert sync["statuses"] == {"Ready": "ready", "Deprecated": "obsolete"}
     err = run_cli("tm", "sync-set", "direction", "sideways", "--project", "ACME", ok=False)["error"]
     assert err["code"] == "invalid"
+    for path, value in (("export.approved", "null"), ("export.obsolete", "Deprecated"), ("automated.values", '["2"]'),
+                        ("automated.export", "true"), ("automated.field", "custom_automation_type")):
+        run_cli("tm", "sync-set", path, value, "--project", "ACME")
+    sync = run_cli("tm", "sync-show", "--project", "ACME")["sync"]
+    assert sync["export"] == {"approved": None, "needs_change": None, "draft": None, "obsolete": "Deprecated"}
+    assert sync["automated"] == {"field": "custom_automation_type", "values": ["2"], "export": True,
+                                 "set_on_export": False}
+    err = run_cli("tm", "sync-set", "export.retired", "x", "--project", "ACME", ok=False)["error"]
+    assert err["code"] == "invalid" and "approved, needs_change, draft, obsolete" in err["message"]
 
 
 def test_snapshots_and_imported_tests_are_written_only_by_the_importer(run_cli, svc, proj, tmp_path):

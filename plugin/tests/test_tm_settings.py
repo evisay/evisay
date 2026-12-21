@@ -181,3 +181,73 @@ def test_setup_check_says_when_the_project_is_missing(monkeypatch):
     monkeypatch.setattr(integrations, "detect", lambda category: [])
     line = integrations.status_line({"tool": "testrail", "server": "uarlouski-testrail-mcp-server"})
     assert "project not set" in line
+
+
+def _sync(**sync):
+    return {"test_management": {"tool": "testrail", "sync": sync}}
+
+
+def test_old_sync_settings_get_defaults():
+    cfg = settings.sync_config({"test_management": {"tool": "testrail", "sync": {"enabled": True}}})
+    assert cfg["export"] == settings.SYNC_DEFAULTS["export"]
+    assert cfg["export"] == {"approved": "", "needs_change": None, "draft": None, "obsolete": None}
+    assert cfg["automated"]["export"] is False and cfg["automated"]["set_on_export"] is False
+    assert cfg["automated"] == {"field": None, "values": [], "export": False, "set_on_export": False}
+
+
+def test_export_rows_checked():
+    assert settings.sync_config(_sync(export={"draft": "Draft"}))["export"]["draft"] == "Draft"
+    with pytest.raises(Invalid, match="approved, needs_change, draft, obsolete"):
+        settings.sync_config(_sync(export={"retired": None}))
+    for bad in ({"automated": None}, {"draft": 3}, {"draft": True}):
+        with pytest.raises(Invalid):
+            settings.sync_config(_sync(export=bad))
+    with pytest.raises(Invalid):
+        settings.sync_config(_sync(export=["draft"]))
+
+
+def test_partial_export_keeps_other_defaults():
+    export = settings.sync_config(_sync(export={"obsolete": "Deprecated"}))["export"]
+    assert (export["approved"], export["obsolete"], export["draft"], export["needs_change"]) == \
+        ("", "Deprecated", None, None)
+    # an explicit null on a row whose default is not null stays null
+    assert settings.sync_config(_sync(export={"approved": None}))["export"]["approved"] is None
+    # a partial automated mapping keeps the other defaults
+    auto = settings.sync_config(_sync(automated={"field": "custom_automation_type"}))["automated"]
+    assert auto == {"field": "custom_automation_type", "values": [], "export": False, "set_on_export": False}
+
+
+def test_automated_rule_checked():
+    for bad in ({"values": "Automated"}, {"set_on_export": "yes"}, {"export": "true"}, {"field": ""}, {"field": 3},
+                {"values": ["a", ""]}, {"kind": "x"}):
+        with pytest.raises(Invalid):
+            settings.sync_config(_sync(automated=bad))
+    with pytest.raises(Invalid, match="field, values, export, set_on_export"):
+        settings.sync_config(_sync(automated={"kind": "x"}))
+    ok = settings.sync_config(_sync(automated={"field": "f", "values": ["Automated"], "export": True,
+                                               "set_on_export": True}))["automated"]
+    assert ok["values"] == ["Automated"] and ok["export"] is True
+
+
+def test_sync_set_export_null_and_values_json():
+    path = "test_management.sync."
+    assert settings.coerce_value(path + "export.draft", "null") is None
+    assert settings.coerce_value(path + "export.obsolete", "Deprecated") == "Deprecated"
+    assert settings.coerce_value(path + "automated.values", '["Automated","2"]') == ["Automated", "2"]
+    assert settings.coerce_value(path + "automated.export", "true") is True
+    assert settings.coerce_value(path + "automated.set_on_export", "false") is False
+    assert settings.coerce_value(path + "automated.field", "null") is None
+    assert settings.coerce_value(path + "automated.field", "custom_automation_type") == "custom_automation_type"
+    assert settings.coerce_value(path + "export", '{"draft": "Draft"}') == {"draft": "Draft"}
+    assert settings.coerce_value(path + "automated", '{"export": true}') == {"export": True}
+
+
+def test_set_sync_value_keeps_an_explicit_null_export_row():
+    """set_dotted drops a key set to null; for an export row that would bring the default back (approved is "")."""
+    s = {"test_management": {"tool": "testrail"}}
+    s = settings.set_sync_value(s, "test_management.sync.export.approved", None)
+    assert settings.sync_config(s)["export"]["approved"] is None
+    s = settings.set_sync_value(s, "test_management.sync.export.draft", "Draft")
+    assert settings.sync_config(s)["export"] == {"approved": None, "needs_change": None, "draft": "Draft",
+                                                 "obsolete": None}
+    settings.check_setting("test_management.sync.export.approved", None, {"test_management": {"tool": "testrail"}})

@@ -500,12 +500,18 @@ def save_tm_sync(svc, b: dict, project: str) -> dict:
         if not isinstance(b["statuses"], dict):
             raise Invalid("statuses must map each tool status to ready, needs_work, needs_change, obsolete or skip")
         changes["statuses"] = {str(k).strip(): v for k, v in b["statuses"].items() if str(k).strip() and v}
+    for key in ("export", "automated"):  # merged over what is saved, row by row
+        if key in b:
+            if not isinstance(b[key], dict):
+                raise Invalid(f"{key} must be a mapping")
+            current = ((settings.get("test_management") or {}).get("sync") or {}).get(key) or {}
+            changes[key] = {**current, **b[key]}
     for key, value in changes.items():
         path = f"test_management.sync.{key}"
         if isinstance(value, str) and key != "direction" and key != "source_of_truth":
             value = tm_settings.coerce_value(path, value)
         tm_settings.check_setting(path, value, settings)
-        settings = set_dotted(settings, path, value)
+        settings = tm_settings.set_sync_value(settings, path, value)
     return {"project": svc.update_project_settings(project, _int(b, "base_version"), settings).to_dict()}
 
 

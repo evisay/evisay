@@ -129,12 +129,12 @@ def sync_show(args):
 
 
 @command("tm", "sync-set", help="Change one sync setting (user decision; main session only), e.g. direction from_tool, "
-                                "source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1",
+                                "source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1, "
+                                "export.draft null, export.obsolete Deprecated, automated.export true",
          args=[arg("path"), arg("value"), PROJECT_ARG])
 def sync_set(args):
     import copy
 
-    from evisay.cli._common import set_dotted
     from evisay.tm import settings as tm_settings
 
     svc, key = backend(), project_key(args)
@@ -142,7 +142,7 @@ def sync_set(args):
     path = f"test_management.sync.{args.path}"
     value = tm_settings.coerce_value(path, args.value)
     tm_settings.check_setting(path, value, project.settings)
-    settings = set_dotted(copy.deepcopy(project.settings), path, value)
+    settings = tm_settings.set_sync_value(copy.deepcopy(project.settings), path, value)
     updated = svc.update_project_settings(key, project.settings_version, settings)
     return {"sync": tm_settings.sync_config(updated.settings)}
 

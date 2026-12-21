@@ -1364,7 +1364,7 @@ Write one execution as the results file of a test-management tool, with evidence
 Is a publish operation open, for what, and for how long
 
 **`evisay tm sync-set <path> <value> [--project <project>]`**  
-Change one sync setting (user decision; main session only), e.g. direction from_tool, source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1
+Change one sync setting (user decision; main session only), e.g. direction from_tool, source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1, export.draft null, export.obsolete Deprecated, automated.export true
 
 - `--project`: project key (default: active project)
 
