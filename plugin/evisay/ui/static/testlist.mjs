@@ -83,8 +83,8 @@ function names(keys, map) {
 }
 
 const EMPTY_SET = new Set();
-export const EMPTY_FILTER = { q: "", status: "", marks: "", last: "" };
-export const ALL_FILTERS = ["status", "marks", "last"];
+export const EMPTY_FILTER = { q: "", status: "", marks: "", last: "", automated: "" };
+export const ALL_FILTERS = ["status", "marks", "last", "automated"];
 
 function Filters({ filter, onChange, shown }) {
   const [q, setQ] = useState(filter.q);
@@ -114,6 +114,7 @@ function Filters({ filter, onChange, shown }) {
     ${shown.includes("marks") ? sel("marks", "Marks", [["obsolete", "obsolete"], ["needs_change", "needs change"]]) : null}
     ${shown.includes("last") ? sel("last", "Last result", [["pass", "pass"], ["fail", "fail"], ["blocked", "blocked"],
                                                          ["not_run", "not run"]]) : null}
+    ${shown.includes("automated") ? sel("automated", "Automated", [["yes", "yes"], ["no", "no"]]) : null}
   </div>`;
 }
 
@@ -136,7 +137,7 @@ async function selectionKeys(project, selection) {
  *    `selection` is what /api/p/P/bulk takes: {keys: [...]} or {filter: {...}} for "all matching".
  *  - filter / onFilterChange: optional, to share the search and filters with the page (the Tests page's group
  *    counts follow them); otherwise the list keeps its own.
- *  - filters: which filter menus to show, default ["status", "marks", "last"]. A hidden filter is not applied.
+ *  - filters: which filter menus to show, default ["status", "marks", "last", "automated"]. A hidden filter is not applied.
  *    Inside a set pass ["status", "marks"]: sets show no results anywhere (and leave COLUMNS.last out too).
  */
 export function TestList({ project, fetchParams = {}, actions = [], columns = DEFAULT_COLUMNS, filter: outer,

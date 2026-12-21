@@ -468,6 +468,17 @@ def test_cli_plan_and_apply_directly(run_cli, home, tmp_path):
     assert run_cli("tm", "sync-show", "--project", "ACME")["sync"]["no_status"] == "needs_work"
 
 
+def test_import_skips_rule_matched_tests(run_cli, home, tmp_path):
+    _cli_project(run_cli)
+    # the project's own rule: a case whose "is automated" box is unticked counts as automated (C101 here)
+    run_cli("tm", "sync-set", "automated", json.dumps({"field": "custom_case_is_automated", "values": ["false"]}),
+            "--project", "ACME")
+    run_cli("tm", "import", "--plan", "--out", tmp_path / "plan.json", "--all", "--project", "ACME")
+    items = {i["tool_key"]: i for i in json.loads((tmp_path / "plan.json").read_text())["items"]}
+    assert (items["C101"]["action"], items["C101"]["reason"]) == ("skip", "automated test")
+    assert items["C102"]["action"] != "skip"  # ticked: this rule does not match it
+
+
 def test_cli_plan_from_saved_answers_asks_for_what_is_missing(run_cli, home, tmp_path):
     _cli_project(run_cli)
     answers = json.loads(FIXTURE.read_text())["answers"]

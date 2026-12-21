@@ -85,11 +85,18 @@ class Reader:
     """One server's reads. `tool` is the catalog tool it reads (xray-cloud, testrail)."""
     tool = ""
 
-    def read_scope(self, client, project: str, scope: Scope) -> list[ToolTest]:
+    def read_scope(self, client, project: str, scope: Scope, automated: dict | None = None) -> list[ToolTest]:
+        """`automated`: the project's rule for automated tests (`sync_config(...)["automated"]`), None for the tool's
+        default."""
         raise NotImplementedError
 
     def list_scope(self, client, project: str, scope: Scope) -> list[ToolRef]:
         raise NotImplementedError
+
+    def list_automation_fields(self, client, project=None) -> list[dict]:
+        """The tool's fields that could mark a test automated: [{field, label, options: [{value, label}]}]. Empty
+        when the tool does not list them."""
+        return []
 
 
 class NeedAnswers(Exception):
@@ -159,11 +166,11 @@ def gather(client, calls: list[tuple[str, dict]]) -> list:
     return out
 
 
-def read_all(reader: Reader, client, project: str, scope: Scope) -> list[ToolTest]:
+def read_all(reader: Reader, client, project: str, scope: Scope, automated: dict | None = None) -> list[ToolTest]:
     """`reader.read_scope`, for either kind of client: with saved answers, a missing one ends in `NeedAnswers`
     naming every call still to make."""
     try:
-        return reader.read_scope(client, project, scope)
+        return reader.read_scope(client, project, scope, automated=automated)
     except _Missing:
         client.finish()
         raise

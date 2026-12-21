@@ -166,6 +166,7 @@ class TestVersion(Record):
     provenance: str | None = None  # how that is known: recorded, exact, story, inferred, unknown, set_by_user
     agent_run_id: UUID | None = None  # the agent run that wrote this version
     open_marks: list = field(default_factory=list)  # [{id, label, other, reason}] pair marks still open on the test
+    automated: dict | None = None  # {at, by, ref} when the test is automated elsewhere (not a mark or a status)
 
     def to_dict(self) -> dict:
         d = super().to_dict()

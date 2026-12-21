@@ -1249,6 +1249,11 @@ Remove a test from areas
 **`evisay test areas <key>`**  
 List the areas a test belongs to, and every change to them (who, when)
 
+**`evisay test automate <key> [--ref <ref>] [--clear]`**  
+Set a test's automated property (it still runs by hand), or clear it
+
+- `--ref`: where the automation is (a link or a path)
+
 **`evisay test draft [--project <project>] --file <file> [--agent-run <agent_run>]`**  
 Draft a new test from a JSON file {title, preconditions, steps:[{action,expected,basis,citation,app}], story_ref, areas:[area keys], knowledge, origin: "exploration" (drafted from exploration)}
 
@@ -1261,10 +1266,12 @@ Every execution a test was an item of, newest first, with verdict and runs
 **`evisay test history <key>`**  
 All versions of a test, and its area changes (no versions of their own)
 
-**`evisay test list [--project <project>] [--status <status>] [--area <area>] [--marks {obsolete|needs_change}]`**  
+**`evisay test list [--project <project>] [--status <status>] [--area <area>] [--marks {obsolete|needs_change}] [--automated] [--not-automated]`**  
 List tests (latest version of each)
 
 - `--project`: project key (default: active project)
+- `--automated`: only tests marked automated
+- `--not-automated`: only tests not marked automated
 
 **`evisay test needs-change <key> [--note <note>] [--clear]`**  
 Mark a test as needing a change (it still runs, with a warning), or clear the mark
@@ -1315,6 +1322,12 @@ Open the publish operation: writes to a test-management MCP server are allowed f
 **`evisay tm done`**  
 Close the publish operation
 
+**`evisay tm export-check <keys>… [--project <project>]`**  
+For each test: whether and how to export it to the test-management tool by the project's export settings (create, update, leave as it is, or skip), with the status to set and the version to publish
+
+- `<keys>`: Evisay test keys
+- `--project`: project key (default: active project)
+
 **`evisay tm import [--project <project>] [--plan] [--apply <FILE>] [--out <out>] [--folder <folder> (repeatable)] [--all] [--from-answers <DIR>]`**  
 Import tests from the test-management tool, in two steps. --plan reads the tool and writes a plan file (nothing is created); --apply FILE creates what an approved plan says (user decision; main session only). Without direct access, --from-answers DIR reads answers an agent saved there, and names the calls still to make
 
@@ -1357,7 +1370,7 @@ Write one execution as the results file of a test-management tool, with evidence
 Is a publish operation open, for what, and for how long
 
 **`evisay tm sync-set <path> <value> [--project <project>]`**  
-Change one sync setting (user decision; main session only), e.g. direction from_tool, source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1
+Change one sync setting (user decision; main session only), e.g. direction from_tool, source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1, export.draft null, export.obsolete Deprecated, automated.export true
 
 - `--project`: project key (default: active project)
 

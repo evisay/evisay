@@ -2,7 +2,7 @@
 import { useEffect, useState } from "./vendor/htm-preact-standalone.mjs";
 import { post } from "./api.mjs";
 import {
-  html, enc, when, useFetch, useProject, useAliasRedirect, Loading, Marks, PairMarkBadges, attempt, notify, confirmDialog, copyRunCommand, openDialog,
+  html, enc, when, useFetch, useProject, useAliasRedirect, Loading, Marks, PairMarkBadges, attempt, notify, confirmDialog, textDialog, copyRunCommand, openDialog,
   TmLink,
 } from "./components.mjs";
 import { TestList, EMPTY_FILTER, bulk, pickCollection, pickArea, needsChangeNote } from "./testlist.mjs";
@@ -376,6 +376,21 @@ export function TestDetailPage({ project, testKey }) {
     if (note) await mark({ mark: "needs_change", note }, `${testKey} marked needs change`);
   });
 
+  // Automated: a property of the test beside its marks; the test still runs by hand. The link is optional.
+  const automated = t.automated;
+  const setAutomated = guard(async () => {
+    const ref = await textDialog({ title: "Set automated", okLabel: "Save", optional: true,
+                                   label: "Where is the automation? (optional: a link or a path)",
+                                   placeholder: "e2e/cart.spec.ts" });
+    if (ref === null || ref === undefined) return;
+    await post(`/api/tests/${enc(testKey)}/automated`, ref ? { automated: true, ref } : { automated: true });
+    notify(`${testKey} marked automated`);
+  });
+  const clearAutomated = guard(async () => {
+    await post(`/api/tests/${enc(testKey)}/automated`, { automated: false });
+    notify(`${testKey}: automated cleared`);
+  });
+
   // Areas: organising only, so a change is instant (no new version, no approval).
   const areas = d.areas || [];
   const addArea = guard(async () => {
@@ -424,6 +439,13 @@ export function TestDetailPage({ project, testKey }) {
           Clear needs change</button>` : null}
       <button type="button" class="btn" disabled=${busy}
         onClick=${guard(() => copyRunCommand(`tests ${testKey}`, environments))}>Copy run command</button>
+    </div>
+    <div class="line automated-line">${"Automated: "}${automated
+      ? html`yes${automated.ref ? ` · ${automated.ref}` : ""} <button type="button" class="btn small" disabled=${busy}
+          onClick=${clearAutomated}>Clear</button>`
+      : html`<span class="muted">no </span><button type="button" class="btn small" disabled=${busy}
+          onClick=${setAutomated}>Set automated</button>`}
+      <span class="muted small"> It still runs by hand.</span>
     </div>
     <div class="line areas-line">${"Areas: "}
       ${areas.map((a) => html`<span class=${"pill link" + (a.status === "retired" ? " grey" : "")} key=${a.key}

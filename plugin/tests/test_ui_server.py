@@ -2044,6 +2044,7 @@ def test_lists_from_testrail(ui, svc, project, monkeypatch):
     cookie = login(srv, port)
     status, out = _settings_post(port, cookie, "test-management/lists", {})
     assert status == 200 and out["projects"] == [{"id": "1", "name": "Shop"}] and out["statuses"] == ["Passed", "Failed"]
+    assert out["automation_fields"] == [] and "could not list the tool's fields" in out["automation_reason"]
 
 
 def test_lists_for_other_servers_say_type_it(ui, svc, project):
@@ -2066,6 +2067,25 @@ def test_sync_saves_scalars_and_item_statuses(ui, svc, project):
     assert (sync["enabled"], sync["direction"], sync["source_of_truth"], sync["interval_hours"]) == \
         (True, "both", "evisay", 8)
     assert sync["statuses"] == {"Ready": "ready", "Draft": "skip"}
+
+
+def test_sync_saves_export_and_automated_merged_over_current(ui, svc, project):
+    _tm(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    srv, port = ui
+    cookie = login(srv, port)
+    status, out = _settings_post(port, cookie, "test-management/sync", {
+        **_base(svc), "export": {"draft": "Draft"}, "automated": {"field": "custom_automation_type"}})
+    assert status == 200, out
+    status, out = _settings_post(port, cookie, "test-management/sync", {
+        **_base(svc), "export": {"obsolete": "Deprecated", "approved": None},
+        "automated": {"values": ["2"], "export": True}})
+    assert status == 200, out
+    sync = svc.get_project("ACME").settings["test_management"]["sync"]
+    assert sync["export"] == {"draft": "Draft", "obsolete": "Deprecated", "approved": None}
+    assert sync["automated"] == {"field": "custom_automation_type", "values": ["2"], "export": True}
+    assert _settings_post(port, cookie, "test-management/sync", {**_base(svc), "export": {"retired": "x"}})[0] == 400
+    assert _settings_post(port, cookie, "test-management/sync", {**_base(svc), "automated": {"values": "x"}})[0] == 400
+    assert _settings_post(port, cookie, "test-management/sync", {**_base(svc), "export": "x"})[0] == 400
 
 
 def test_sync_refuses_what_tm_sync_set_refuses(ui, svc, project):

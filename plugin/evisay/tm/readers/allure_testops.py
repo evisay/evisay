@@ -12,6 +12,7 @@ A test's folder is the path of the suite it is in (the deepest one when it is in
 "/". Its status is its workflow status (Draft, Active, Outdated, …). Nested steps are written out in order."""
 from __future__ import annotations
 
+from evisay.tm.automation import is_automated
 from evisay.tm.readers import Reader, Scope, ToolRef, ToolTest, gather
 
 PAGE = 100
@@ -86,7 +87,7 @@ class AllureTestOpsReader(Reader):
     def list_scope(self, client, project: str, scope: Scope) -> list[ToolRef]:
         return [ToolRef(str(item["id"]), folder) for item, folder in self._refs(client, project, scope)]
 
-    def read_scope(self, client, project: str, scope: Scope) -> list[ToolTest]:
+    def read_scope(self, client, project: str, scope: Scope, automated: dict | None = None) -> list[ToolTest]:
         refs = self._refs(client, project, scope)
         details = gather(client, [("get_test_case_details", {"test_case_id": item["id"], **self._project(project),
                                                              **JSON, "depth": STEP_DEPTH}) for item, _ in refs])
@@ -99,6 +100,6 @@ class AllureTestOpsReader(Reader):
                 preconditions=_text(d.get("precondition")), steps=steps,
                 status=_text(d.get("status")) or _text(item.get("status")) or None, folder=folder,
                 labels=[t for t in d.get("tags") or item.get("tags") or [] if isinstance(t, str)], story_refs=[],
-                kind="manual" if steps else "unknown", url=_text(d.get("url")) or _text(item.get("url")) or None,
+                kind="automated" if is_automated(self.tool, d, automated) else "manual" if steps else "unknown", url=_text(d.get("url")) or _text(item.get("url")) or None,
                 updated_at=None, raw=d))
         return out

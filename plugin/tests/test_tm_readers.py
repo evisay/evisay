@@ -10,6 +10,7 @@ from evisay.errors import Invalid
 from evisay.mcp_client import McpClient
 from evisay.tm import readers
 from evisay.tm.readers import AnswerFiles, NeedAnswers, Scope, ToolTest, fingerprint
+from evisay.tm.readers import testrail
 from evisay.tm.readers.testrail import TestRailReader
 
 FAKE = Path(__file__).parent / "fake_mcp_server.py"
@@ -300,3 +301,113 @@ def test_testrail_lists_projects_and_statuses():
     bare = _Answers({"query_project": [{"id": 2, "name": "Admin"}], "get_statuses": {"statuses": [{"label": "Blocked"}]}})
     assert TestRailReader().list_projects(bare) == [{"id": "2", "name": "Admin"}]
     assert TestRailReader().list_statuses(bare) == ["Blocked"]
+
+
+def test_testrail_lists_automation_fields():
+    c = _Answers({"get_case_fields": [
+        {"system_name": "custom_automation_type", "label": "Automation type", "type_id": 6,
+         "configs": [{"options": {"items": "1, None\n2, Automated"}}]},
+        {"system_name": "custom_is_auto", "label": "Is automated", "type_id": 5, "configs": []},
+        {"system_name": "custom_notes", "label": "Notes", "type_id": 3, "configs": [{"options": {}}]}]})
+    assert TestRailReader().list_automation_fields(c, "7") == [
+        {"field": "custom_automation_type", "label": "Automation type",
+         "options": [{"value": "1", "label": "None"}, {"value": "2", "label": "Automated"}]},
+        {"field": "custom_is_auto", "label": "Is automated",
+         "options": [{"value": "true", "label": "yes"}, {"value": "false", "label": "no"}]}]
+    assert c.calls == [("get_case_fields", {"project_id": 7})]  # only the project's fields
+    c.calls.clear()
+    TestRailReader().list_automation_fields(c)
+    assert c.calls == [("get_case_fields", {})]
+
+
+# ---- the automated rule ----
+
+STEP = [{"content": "Do", "expected": "Done"}]
+
+
+class _One:
+    """A client that answers each call with the next canned answer."""
+
+    def __init__(self, *answers):
+        self.seq = iter(answers)
+
+    def call(self, tool, arguments=None):
+        value = next(self.seq)
+        return type("R", (), {"json": lambda _s: value})()
+
+
+def _testrail_with(monkeypatch, cases, rule=None):
+    reader = TestRailReader()
+    asked = []
+
+    def cases_(client, project, fields):
+        asked.append(fields)
+        return [(c, "/") for c in cases]
+
+    monkeypatch.setattr(reader, "_cases", cases_)
+    reader._case_url = None
+    return by_key(reader.read_scope(None, "1", Scope(), automated=rule)), asked
+
+
+def test_testrail_rule_matches_int_values(monkeypatch):
+    rule = {"field": "custom_automation_type", "values": ["2"]}
+    cases = [{"id": 1, "title": "A", "custom_automation_type": 2, "custom_steps_separated": STEP},
+             {"id": 2, "title": "B", "custom_automation_type": 1, "custom_steps_separated": STEP}]
+    tests, asked = _testrail_with(monkeypatch, cases, rule)
+    assert (tests["C1"].kind, tests["C2"].kind) == ("automated", "manual")
+    assert "custom_automation_type" in asked[0] and "custom_case_is_automated" in asked[0]  # the rule's field is asked for
+    plain, asked = _testrail_with(monkeypatch, cases)
+    assert asked[0] == testrail.FIELDS and plain["C1"].kind == "manual"  # no rule: today's fields and logic
+
+
+def test_testrail_has_no_default_rule(client):
+    tests = by_key(TestRailReader().read_scope(client, "1", Scope()))
+    assert tests["C102"].steps and tests["C102"].kind == "manual"  # no rule chosen: a ticked box with steps is manual
+    assert tests["C101"].kind == "manual"
+
+
+def test_xray_custom_steps_type_is_manual(monkeypatch):
+    from evisay.tm.readers import ToolRef
+
+    steps = [{"action": "Do", "data": "", "result": "Done"}]
+    detail = lambda t: {"summary": "x", "testType": t, "steps": steps}  # noqa: E731
+    reader = _xray_reader()
+    monkeypatch.setattr(reader, "_refs", lambda *a: [ToolRef(f"S-{n}", "/") for n in (1, 2, 3, 4)])
+    c = _One(detail({"name": "Regression", "kind": "Steps"}), detail({"name": "API", "kind": "Unstructured"}),
+             detail({"name": "BDD", "kind": "Gherkin"}), detail("Manual"))
+    tests = by_key(reader.read_scope(c, "SHOP", Scope()))
+    assert [tests[k].kind for k in ("S-1", "S-2", "S-3", "S-4")] == ["manual", "automated", "automated", "manual"]
+
+
+def test_xray_rule_on_the_type_name(monkeypatch):
+    from evisay.tm.readers import ToolRef
+
+    reader = _xray_reader()
+    monkeypatch.setattr(reader, "_refs", lambda *a: [ToolRef("S-1", "/")])
+    d = {"summary": "x", "testType": {"name": "Smoke", "kind": "Steps"},
+         "steps": [{"action": "Do", "data": "", "result": "Done"}]}
+    rule = {"field": "testType.name", "values": ["smoke"]}
+    assert by_key(reader.read_scope(_One(d), "SHOP", Scope(), automated=rule))["S-1"].kind == "automated"
+
+
+def test_allure_automated_flag(monkeypatch):
+    reader = _allure_reader()
+    monkeypatch.setattr(reader, "_refs", lambda *a: [({"id": 1, "name": "A"}, "/"), ({"id": 2, "name": "B"}, "/")])
+    c = _One({"name": "A", "automated": True, "steps": STEP}, {"name": "B", "automated": False, "steps": STEP})
+    tests = by_key(reader.read_scope(c, "7", Scope()))
+    assert (tests["1"].kind, tests["2"].kind) == ("automated", "manual")
+
+
+def test_is_automated_decisions():
+    from evisay.tm.automation import is_automated
+
+    assert is_automated("testrail", {"custom_case_is_automated": True}, None) is None  # none until the user chooses
+    assert is_automated("testrail", {"custom_testrail_bdd_scenario": "Given"}, None) is None
+    assert is_automated("testrail", {"custom_case_is_automated": False}, None) is None
+    assert is_automated("testrail", {"flag": True}, {"field": "flag", "values": ["true"]}) is True
+    assert is_automated("testrail", {"flag": False}, {"field": "flag", "values": ["true"]}) is False
+    assert is_automated("testrail", {}, {"field": "flag", "values": ["true"]}) is None
+    assert is_automated("allure-testops", {"automated": "yes"}, None) is None
+    assert is_automated("xray-cloud", {"testType": "Cucumber"}, None) is True
+    assert is_automated("xray-cloud", {}, None) is False
+    assert is_automated("other", {"automated": True}, None) is None

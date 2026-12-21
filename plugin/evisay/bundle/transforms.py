@@ -36,6 +36,7 @@ NO_TRANSFORM_NEEDED: dict[int, str] = {
     43: "a wider executions status check (cancelled) and a new nullable executions.cancel_reason; no existing row "
         "changes",
     44: "a new nullable run_steps.system (absent: the step acted in the project's own app)",
+    45: "adds nullable columns tests.automated_at/_by/_ref; an older bundle restores with them null: not automated",
 }
 
 

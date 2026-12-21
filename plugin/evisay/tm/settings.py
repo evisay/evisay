@@ -38,8 +38,15 @@ SYNC_DIRECTIONS = ("from_tool", "to_tool", "both")
 SYNC_TRUTH = ("tool", "evisay", "ask")
 # ready: imported approved; needs_work: imported as a draft; needs_change: imported approved with a needs-change mark
 SYNC_GROUPS = ("ready", "needs_work", "needs_change", "obsolete", "skip")
+# What each Evisay state exports as: None = don't export, "" = export and keep the tool's status, a name = set that status.
+EXPORT_STATES = ("approved", "needs_change", "draft", "obsolete")
+# How the tool marks automated tests (field None = the tool's own default) and whether they are exported / marked on export.
+AUTOMATED_KEYS = ("field", "values", "export", "set_on_export")
 SYNC_DEFAULTS = {"enabled": False, "direction": "from_tool", "source_of_truth": "ask", "interval_hours": 4,
-                 "scopes": [], "statuses": {}, "folders": {}, "no_status": None}
+                 "scopes": [], "statuses": {}, "folders": {}, "no_status": None,
+                 "export": {"approved": "", "needs_change": None, "draft": None, "obsolete": None},
+                 "automated": {"field": None, "values": [], "export": False, "set_on_export": False}}
+_NESTED_SYNC = ("export", "automated")  # merged key by key over their defaults
 
 
 def _validate_sync(sync) -> None:
@@ -73,6 +80,32 @@ def _validate_sync(sync) -> None:
     for path, area in folders.items():
         if area is not None and (not isinstance(area, str) or not area.strip()):
             raise Invalid(f"test_management.sync.folders.{path} must be an area key or null")
+    export = sync.get("export", {})
+    if not isinstance(export, dict):
+        raise Invalid("test_management.sync.export must map each state to a status name, \"\" or null: "
+                      + ", ".join(EXPORT_STATES))
+    unknown = [s for s in export if s not in EXPORT_STATES]
+    if unknown:
+        raise Invalid(f"unknown test_management.sync.export state {unknown}; known: {', '.join(EXPORT_STATES)}")
+    for state, status in export.items():
+        if status is not None and (not isinstance(status, str) or (status != "" and not status.strip())):
+            raise Invalid(f"test_management.sync.export.{state} must be a status name, \"\" (keep the tool's status) "
+                          "or null (don't export)")
+    automated = sync.get("automated", {})
+    if not isinstance(automated, dict):
+        raise Invalid("test_management.sync.automated must be a mapping: " + ", ".join(AUTOMATED_KEYS))
+    unknown = [k for k in automated if k not in AUTOMATED_KEYS]
+    if unknown:
+        raise Invalid(f"unknown test_management.sync.automated setting {unknown}; known: {', '.join(AUTOMATED_KEYS)}")
+    field = automated.get("field")
+    if field is not None and (not isinstance(field, str) or not field.strip()):
+        raise Invalid("test_management.sync.automated.field must be a field name or null (the tool's default)")
+    values = automated.get("values", [])
+    if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+        raise Invalid("test_management.sync.automated.values must be a list of the tool's values for automated tests")
+    for key in ("export", "set_on_export"):
+        if key in automated and not isinstance(automated[key], bool):
+            raise Invalid(f"test_management.sync.automated.{key} must be true or false")
 
 
 def sync_config(settings: dict | None) -> dict:
@@ -80,7 +113,9 @@ def sync_config(settings: dict | None) -> dict:
     raw = ((settings or {}).get("test_management") or {}).get("sync")
     if raw is not None:
         _validate_sync(raw)
-    out = {**SYNC_DEFAULTS, **(raw or {}), "configured": bool(raw)}
+    out = copy.deepcopy({**SYNC_DEFAULTS, **(raw or {}), "configured": bool(raw)})  # callers may change what they get
+    for key in _NESTED_SYNC:  # a partial mapping keeps the other rows' defaults
+        out[key] = copy.deepcopy({**SYNC_DEFAULTS[key], **((raw or {}).get(key) or {})})
     if out["source_of_truth"] == "assay":  # saved before the rename (formerly Assay): the same choice
         out["source_of_truth"] = "evisay"
     return out
@@ -198,8 +233,10 @@ def coerce_value(path: str, raw: str):
     from evisay.cli._common import coerce
 
     if path in ("test_management", "test_management.evidence", "test_management.statuses") or (
-            path == "test_management.sync" or path.rsplit(".", 1)[-1] in ("enabled", "interval_hours", "scopes",
-                                                                           "statuses", "folders")
+            path in ("test_management.sync", "test_management.sync.export", "test_management.sync.automated",
+                     "test_management.sync.automated.values", "test_management.sync.automated.export",
+                     "test_management.sync.automated.set_on_export")
+            or path.rsplit(".", 1)[-1] in ("enabled", "interval_hours", "scopes", "statuses", "folders")
             and path.startswith("test_management.sync.")):
         return coerce(raw)
     if path in ("test_management.evidence.passed", "test_management.evidence.failed") and (
@@ -212,12 +249,22 @@ def coerce_value(path: str, raw: str):
     return None if raw.strip().lower() == "null" else raw
 
 
+def set_sync_value(settings: dict, path: str, value) -> dict:
+    """`set_dotted`, except that an export row set to null is kept as an explicit null: dropping the key would bring
+    its default back (approved exports by default, so "don't export" has to be stored)."""
+    from evisay.cli._common import set_dotted
+
+    out = set_dotted(settings, path, value)
+    parts = path.split(".")
+    if value is None and len(parts) == 4 and parts[:3] == ["test_management", "sync", "export"]:
+        out["test_management"]["sync"]["export"][parts[3]] = None
+    return out
+
+
 def check_setting(path: str, value, settings: dict) -> None:
     """Refuse a `test_management.*` project setting that publishing would reject later (checked on the result of the
     change, so a tool change that leaves an unknown server is refused too)."""
-    from evisay.cli._common import set_dotted
-
-    candidate = set_dotted(copy.deepcopy(settings), path, value).get("test_management")
+    candidate = set_sync_value(copy.deepcopy(settings), path, value).get("test_management")
     if candidate:
         validate(candidate)
 

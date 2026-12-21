@@ -18,7 +18,11 @@ directory or attachment by file path is to be confirmed at setup; until it is, p
   refused). Hand its path to the server's upload tool when it has one that takes a path; otherwise per-test status
   calls. Statuses: blocked and data_issue are `skipped`, `not_run` is `skipped` (renamable through
   `test_management.statuses`).
-- Obsolete: the case's status or tag, when the server has a tool for it.
+- Status (only when `evisay tm export-check` gives a `status`, obsolete included): the case's workflow status
+  (`status_id`) in `create_test_case` / `update_test_case`, or a tag, when the server has a tool for it. No `status`:
+  send nothing, the tool's default stays.
+- Automated (only when `set_automated` is true): `automated: true` in `create_test_case` / `update_test_case`. Never
+  send `automated` otherwise.
 
 ## Quirks
 - One launch per Evisay execution; a republish after a rerun updates the same launch through the execution link.

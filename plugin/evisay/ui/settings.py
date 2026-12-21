@@ -140,6 +140,8 @@ def show(svc, project: str) -> dict:
     tm = {k: v for k, v in (settings.get("test_management") or {}).items() if "token" not in k and "secret" not in k}
     if tm.get("evidence") is not None or tm:
         tm["evidence"] = tm_settings.evidence_kinds(tm.get("evidence"))
+        cfg_sync = tm_settings.sync_config(settings)  # the page shows the defaults of export and automated
+        tm["sync"] = {**(tm.get("sync") or {}), "export": cfg_sync["export"], "automated": cfg_sync["automated"]}
     tm_choices = {"tools": list(integrations.tools(tm_settings.CATEGORY)),
                   "servers": {t: tm_settings._server_ids(t) for t in integrations.tools(tm_settings.CATEGORY)},
                   "evidence_kinds": list(tm_settings.EVIDENCE_KINDS),
@@ -474,14 +476,22 @@ def tm_lists(svc, project: str) -> dict:
     settings = svc.get_project(project).settings or {}
     tm = settings.get("test_management") or {}
     if tm.get("server") != "uarlouski-testrail-mcp-server":
-        return {"projects": [], "statuses": [],
+        return {"projects": [], "statuses": [], "automation_fields": [],
                 "reason": f"{tm.get('tool') or 'This tool'} does not list its projects to Evisay; type the key"}
     try:
         with reach_mod.open_reader_client(settings, 30.0) as client:
             reader = TestRailReader()
-            return {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
+            out = {"projects": reader.list_projects(client), "statuses": reader.list_statuses(client), "reason": ""}
+            try:
+                out["automation_fields"] = reader.list_automation_fields(client, tm.get("project"))
+                out["automation_reason"] = ""
+            except Exception as e:  # the fields are a convenience: the dialog falls back to typing them
+                out["automation_fields"] = []
+                out["automation_reason"] = "could not list the tool's fields: " + (reach_mod.redact_reason(
+                    getattr(e, "message", None) or str(e), tm.get("server")) or "")
+            return out
     except Exception as e:  # never a 500 for a server that does not answer
-        return {"projects": [], "statuses": [],
+        return {"projects": [], "statuses": [], "automation_fields": [],
                 "reason": reach_mod.redact_reason(getattr(e, "message", None) or str(e), tm.get("server"))}
 
 
@@ -500,12 +510,18 @@ def save_tm_sync(svc, b: dict, project: str) -> dict:
         if not isinstance(b["statuses"], dict):
             raise Invalid("statuses must map each tool status to ready, needs_work, needs_change, obsolete or skip")
         changes["statuses"] = {str(k).strip(): v for k, v in b["statuses"].items() if str(k).strip() and v}
+    for key in ("export", "automated"):  # merged over what is saved, row by row
+        if key in b:
+            if not isinstance(b[key], dict):
+                raise Invalid(f"{key} must be a mapping")
+            current = ((settings.get("test_management") or {}).get("sync") or {}).get(key) or {}
+            changes[key] = {**current, **b[key]}
     for key, value in changes.items():
         path = f"test_management.sync.{key}"
         if isinstance(value, str) and key != "direction" and key != "source_of_truth":
             value = tm_settings.coerce_value(path, value)
         tm_settings.check_setting(path, value, settings)
-        settings = set_dotted(settings, path, value)
+        settings = tm_settings.set_sync_value(settings, path, value)
     return {"project": svc.update_project_settings(project, _int(b, "base_version"), settings).to_dict()}
 
 

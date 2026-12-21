@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
+from evisay.tm.automation import is_automated
 from evisay.tm.readers import Reader, Scope, ToolRef, ToolTest, gather
 
 FIELDS = ["section_id", "updated_on", "template_id", "type_id", "refs", "labels", "custom_preconds",
@@ -50,6 +51,35 @@ class TestRailReader(Reader):
         found = answer.get("statuses") if isinstance(answer, dict) else answer
         return [str(s.get("label") or s.get("name")) for s in found or []
                 if isinstance(s, dict) and (s.get("label") or s.get("name"))]
+
+    def list_automation_fields(self, client, project=None) -> list[dict]:
+        """The dropdown and checkbox case fields (`get_case_fields`), as {field: system name, label, options}. A
+        dropdown's options come from its "1, None\\n2, Automated" items; a checkbox offers yes (true) and no (false)."""
+        args = {"project_id": int(project)} if str(project or "").isdigit() else {}  # that project's fields only
+        answer = client.call("get_case_fields", args).json()
+        found = answer.get("fields") or answer.get("case_fields") if isinstance(answer, dict) else answer
+        out = []
+        for f in found or []:
+            if not isinstance(f, dict):
+                continue
+            name = f.get("system_name") or f.get("name")
+            if not name:
+                continue
+            if f.get("type_id") == 5 or f.get("type") == "Checkbox":
+                options = [{"value": "true", "label": "yes"}, {"value": "false", "label": "no"}]
+            else:
+                options = []
+                for cfg in f.get("configs") or []:
+                    items = ((cfg or {}).get("options") or {}).get("items")
+                    for line in (items or "").splitlines():
+                        value, _, label = line.partition(",")
+                        if value.strip():
+                            options.append({"value": value.strip(), "label": label.strip() or value.strip()})
+                    if options:
+                        break
+            if options:
+                out.append({"field": name, "label": str(f.get("label") or name), "options": options})
+        return out
 
     def _suites(self, client, project_id: int) -> list[dict | None]:
         """The suites to read: [None] for a single-suite project (no suite id is passed)."""
@@ -103,9 +133,11 @@ class TestRailReader(Reader):
         return [ToolRef(f"C{c['id']}", folder, _iso(c.get("updated_on")))
                 for c, folder in self._cases(client, project, LIST_FIELDS) if scope.holds(folder)]
 
-    def read_scope(self, client, project: str, scope: Scope) -> list[ToolTest]:
+    def read_scope(self, client, project: str, scope: Scope, automated: dict | None = None) -> list[ToolTest]:
         out = []
-        for case, folder in self._cases(client, project, FIELDS):
+        field = (automated or {}).get("field")
+        fields = FIELDS if not field or field in FIELDS else [*FIELDS, field]  # the rule's field is asked for too
+        for case, folder in self._cases(client, project, fields):
             if not scope.holds(folder):
                 continue
             steps = [{"action": _text(s.get("content")), "data": _text(s.get("additional_info")),
@@ -114,7 +146,9 @@ class TestRailReader(Reader):
             if not steps and _text(case.get("custom_steps")).strip():  # the one-text template: one step
                 steps = [{"action": case["custom_steps"], "data": "", "expected": _text(case.get("custom_expected"))}]
             kind = "manual"
-            if not steps:
+            if is_automated(self.tool, case, automated):  # the rule (or the tick box) wins over the written steps
+                kind = "automated"
+            elif not steps:
                 kind = "automated" if case.get("custom_testrail_bdd_scenario") else "unknown"
             out.append(ToolTest(
                 key=f"C{case['id']}", title=_text(case.get("title")), preconditions=_text(case.get("custom_preconds")),

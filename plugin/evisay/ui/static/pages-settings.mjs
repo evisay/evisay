@@ -651,6 +651,24 @@ const GROUP_WORDS = { ready: "approved", needs_work: "draft", needs_change: "app
 const DIRECTION_WORDS = { from_tool: "from the tool", to_tool: "to the tool", both: "both ways" };
 const TRUTH_WORDS = { tool: "the tool", evisay: "Evisay", ask: "ask each time" };
 const waiting = (text) => html`<span class="muted">${text}</span>`;
+// what each Evisay state exports as (null: not exported, "": keep the tool's status, else the tool's status name)
+const EXPORT_WORDS = { approved: "approved", needs_change: "approved, marked needs change", draft: "draft", obsolete: "obsolete" };
+const DEFAULT_EXPORT = { approved: "", needs_change: null, draft: null, obsolete: null };
+const DEFAULT_AUTOMATED = { field: null, values: [], export: false, set_on_export: false };
+const TOOL_AUTOMATED = { "allure-testops": 'TestOps "automated" flag', "xray-cloud": "test type kind (Gherkin, Unstructured)",
+                         testrail: "not set — BDD scenarios without steps are skipped" };
+const exportText = (rows) => {
+  const r = { ...DEFAULT_EXPORT, ...(rows || {}) };
+  const mapped = Object.keys(EXPORT_WORDS).filter((k) => r[k] !== null && r[k] !== undefined)
+    .map((k) => `${EXPORT_WORDS[k]} → ${r[k] === "" ? "keep the tool's status" : r[k]}`);
+  const some = Object.keys(EXPORT_WORDS).some((k) => r[k] === null || r[k] === undefined);
+  return [...mapped, ...(some ? [mapped.length ? "others not exported" : "nothing exported"] : [])].join(" · ");
+};
+const automatedText = (rule, tool) => {
+  const a = { ...DEFAULT_AUTOMATED, ...(rule || {}) };
+  const how = a.field ? `${a.field}${a.values.length ? ` = ${a.values.join(", ")}` : ""}` : (TOOL_AUTOMATED[tool] || "not set");
+  return `${how} · ${a.export ? "exported" : "not exported"}${a.set_on_export ? " and marked automated in the tool" : ""}`;
+};
 
 function TmSection({ d, project, base, busy, guard }) {
   const [lists, setLists] = useState(null);
@@ -703,6 +721,20 @@ function TmSection({ d, project, base, busy, guard }) {
     const v = await openDialog(ItemStatusBody, { statuses: sync.statuses || {} });
     if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, statuses: v }); notify("Item statuses saved"); }
   });
+  const withLists = async () => lists || (await loadLists().catch(() => null)) || {};
+  const editExport = guard(async () => {
+    const l = await withLists();
+    // TestRail's list is its result statuses (Passed, Failed…), not statuses a test can have: offer none, type one
+    const offered = tm.tool === "testrail" ? [] : l.statuses || [];
+    const v = await openDialog(ExportStatusesBody, { rows: sync.export || DEFAULT_EXPORT, offered });
+    if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, export: v }); notify("Export statuses saved"); }
+  });
+  const editAutomated = guard(async () => {
+    const l = await withLists();
+    const v = await openDialog(AutomatedBody, { tool: tm.tool, rule: sync.automated || DEFAULT_AUTOMATED, fields: l.automation_fields || [],
+                                                                reason: l.automation_reason || "" });
+    if (v) { await post(`/api/p/${enc(project)}/settings/test-management/sync`, { ...base, automated: v }); notify("Automated tests saved"); }
+  });
   const checkReach = guard(async () => {
     setReached(await post(`/api/p/${enc(project)}/settings/test-management/reach`, {}));
   });
@@ -735,10 +767,6 @@ function TmSection({ d, project, base, busy, guard }) {
           waiting(other ? "needed: the tool's names for passed, failed and blocked" : "the tool's own")}
         <button type="button" class="btn small" disabled=${busy} onClick=${editResults}>Edit result statuses…</button>`}
         <div class="muted small">What a run's verdict becomes in the tool.</div></td></tr>
-      <tr><th>Item statuses</th><td>${!tm.tool ? waiting("Choose a tool first") : html`${items.length
-          ? items.map(([k, g]) => `${k} → ${GROUP_WORDS[g] || g}`).join(" · ") : waiting("none")}
-        <button type="button" class="btn small" disabled=${busy} onClick=${editItems}>Edit item statuses…</button>`}
-        <div class="muted small">What a test's status in the tool means to Evisay when syncing.</div></td></tr>
     </tbody></table>
 
     <h3>Attach to results</h3>
@@ -783,6 +811,18 @@ function TmSection({ d, project, base, busy, guard }) {
           disabled=${busy} onChange=${(e) => saveSync({ interval_hours: Number(e.target.value) || e.target.value },
                                                        "Sync interval saved")()} /></label>
     </div>
+    <table class="tbl kv"><tbody>
+      <tr><th>Item statuses</th><td>${items.length ? items.map(([k, g]) => `${k} → ${GROUP_WORDS[g] || g}`).join(" · ")
+          : waiting("none")}
+        <button type="button" class="btn small" disabled=${busy} onClick=${editItems}>Edit item statuses…</button>
+        <div class="muted small">What a test's status in the tool means to Evisay (import).</div></td></tr>
+      <tr><th>Export statuses</th><td>${exportText(sync.export)}
+        <button type="button" class="btn small" disabled=${busy} onClick=${editExport}>Edit export statuses…</button>
+        <div class="muted small">Which Evisay tests go to the tool, and with what status (export).</div></td></tr>
+      <tr><th>Automated tests</th><td>${automatedText(sync.automated, tm.tool)}
+        <button type="button" class="btn small" disabled=${busy} onClick=${editAutomated}>Edit automated tests…</button>
+        <div class="muted small">How the tool marks a test as automated.</div></td></tr>
+    </tbody></table>
     ${Object.keys(sync.folders || {}).length ? html`<p class="muted small">Folders: ${Object.entries(sync.folders)
       .map(([f, a]) => `${f} → ${a}`).join(" · ")} (changed in Claude Code: "set up test sync")</p>` : null}`}`;
 }
@@ -903,6 +943,89 @@ function ItemStatusBody({ statuses, close }) {
     <div class="dialog-buttons">
       <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
       <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>`;
+}
+
+const NONE = "__none", KEEP = "__keep", OTHER = "__other";
+
+function ExportStatusesBody({ rows, offered, close }) {
+  const start = (k) => {
+    const x = rows[k];
+    if (x === null || x === undefined) return { pick: NONE, text: "" };
+    if (x === "") return { pick: KEEP, text: "" };
+    return offered.includes(x) ? { pick: x, text: "" } : { pick: OTHER, text: x };
+  };
+  const [v, setV] = useState(Object.fromEntries(Object.keys(EXPORT_WORDS).map((k) => [k, start(k)])));
+  const put = (k, part) => setV((now) => ({ ...now, [k]: { ...now[k], ...part } }));
+  const value = (k) => (v[k].pick === NONE ? null : v[k].pick === KEEP ? "" : v[k].pick === OTHER ? v[k].text.trim() : v[k].pick);
+  const missing = Object.keys(EXPORT_WORDS).some((k) => v[k].pick === OTHER && !v[k].text.trim());
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (!missing) close(Object.fromEntries(
+      Object.keys(EXPORT_WORDS).map((k) => [k, value(k)]))); }}>
+    <h3>Export statuses (Evisay → tool)</h3>
+    <p class="muted small">What each kind of Evisay test is exported as. "Don't export" never creates a test in the tool and
+      leaves one already there as it is.</p>
+    ${Object.entries(EXPORT_WORDS).map(([k, word]) => html`<div class="field-row" key=${k}>
+      <label class="field">${word} <select aria-label=${`Export ${word}`} value=${v[k].pick}
+          onChange=${(e) => put(k, { pick: e.target.value })}>
+        <option value=${NONE}>don't export</option><option value=${KEEP}>keep the tool's status</option>
+        ${offered.map((s) => html`<option key=${s} value=${s}>${s}</option>`)}
+        <option value=${OTHER}>${offered.length ? "another status…" : "a status named…"}</option></select></label>
+      ${v[k].pick === OTHER ? html`<label class="field">Status for ${word} <input aria-label=${`Status for ${word}`}
+        value=${v[k].text} onInput=${(e) => put(k, { text: e.target.value })} /></label>` : null}
+    </div>`)}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${missing}>Save</button>
+    </div>
+  </form>`;
+}
+
+function AutomatedBody({ tool, rule, fields, reason, close }) {
+  const fixed = tool === "allure-testops" || tool === "xray-cloud";  // the tool marks them its own way: not configurable
+  const [v, setV] = useState({ ...rule, values: [...(rule.values || [])] });
+  const [text, setText] = useState((rule.values || []).join(", "));
+  const [other, setOther] = useState(!!rule.field && !fields.some((f) => f.field === rule.field));  // a field not in the list
+  const listed = other ? undefined : fields.find((f) => f.field === v.field);
+  const put = (part) => setV((now) => ({ ...now, ...part }));
+  const flip = (x) => put({ values: v.values.includes(x) ? v.values.filter((y) => y !== x) : [...v.values, x] });
+  const typed = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  const body = fixed ? { field: null, values: [], export: !!v.export, set_on_export: tool !== "xray-cloud" && !!v.set_on_export }
+    : { field: v.field ? v.field.trim() : null, values: v.field ? (listed ? v.values : typed(text)) : [],
+        export: !!v.export, set_on_export: !!v.set_on_export };
+  if (!body.field) body.field = null;
+  const noValues = !!body.field && !body.values.length;  // a field with no values would never match a test
+  const pick = (value) => {
+    if (value === OTHER) { setOther(true); put({ field: null, values: [] }); setText(""); }
+    else { setOther(false); put({ field: value || null, values: [] }); }
+  };
+  return html`<form onSubmit=${(e) => { e.preventDefault(); if (!noValues) close(body); }}>
+    <h3>Automated tests</h3>
+    ${fixed ? html`<p class="muted small">How this tool marks automated tests: ${TOOL_AUTOMATED[tool]}. This is not configurable.
+        ${tool === "xray-cloud" ? " Xray marks automated tests by test type; Evisay doesn't change it." : ""}</p>`
+      : html`<p class="muted small">Which field of the tool marks a test as automated, and which of its values mean it is.</p>`}
+    ${!fixed && fields.length ? html`<label class="field">Automated field <select aria-label="Automated field"
+          value=${other ? OTHER : v.field || ""} onChange=${(e) => pick(e.target.value)}>
+        <option value="">Use the tool's default</option>
+        ${fields.map((f) => html`<option key=${f.field} value=${f.field}>${f.label}</option>`)}
+        <option value=${OTHER}>another field…</option></select></label>
+      ${listed ? html`<div class="field">Values that mean automated ${listed.options.map((o) => html`<label key=${o.value}>
+        <input type="checkbox" aria-label=${`Automated value ${o.label}`} checked=${v.values.includes(o.value)}
+          onChange=${() => flip(o.value)} /> ${o.label}</label>`)}</div>` : null}` : null}
+    ${!fixed && (other || !fields.length) ? html`<label class="field">Field name <input aria-label="Field name" value=${v.field || ""}
+          placeholder="empty: the tool's default" onInput=${(e) => put({ field: e.target.value || null })} /></label>` : null}
+    ${!fixed && v.field && !listed ? html`<label class="field">Values (comma-separated) <input aria-label="Values"
+        value=${text} onInput=${(e) => setText(e.target.value)} /></label>` : null}
+    ${!fixed && !listed && reason ? html`<p class="muted small">${reason}</p>` : null}
+    ${noValues ? html`<p class="warn small">Choose at least one value.</p>` : null}
+    <label><input type="checkbox" aria-label="Export automated tests too" checked=${!!v.export}
+      onChange=${() => put({ export: !v.export })} /> Export automated tests too</label>
+    ${tool === "xray-cloud" ? null : html`<label><input type="checkbox" aria-label="When exporting an automated test, also mark it automated in the tool"
+      checked=${!!v.set_on_export} onChange=${() => put({ set_on_export: !v.set_on_export })} />
+      When exporting an automated test, also mark it automated in the tool</label>`}
+    <div class="dialog-buttons">
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${noValues}>Save</button>
     </div>
   </form>`;
 }

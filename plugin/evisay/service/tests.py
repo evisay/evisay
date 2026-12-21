@@ -54,7 +54,7 @@ class TestsMixin(ServiceBase):
                            r["approved_by"], r["approved_at"], r["created_at"], r.get("area_ref"), self._marks(conn, r["test_id"]),
                            [a["key"] for a in self._areas_of(conn, r["test_id"])],
                            r.get("origin_session"), r.get("origin_provenance"), r.get("agent_run_id"),
-                           open_marks_of(conn, "test", r["test_id"]))
+                           open_marks_of(conn, "test", r["test_id"]), self._automated(conn, r["test_id"]))
 
     # ---- areas: a membership beside the test; changing it makes no new version and needs no approval ----
 
@@ -169,6 +169,16 @@ class TestsMixin(ServiceBase):
                 "needs_change": ({"note": t["needs_change_note"], "at": t["needs_change_at"], "by": t["by"]}
                                  if t["needs_change_at"] is not None else None)}
 
+    @staticmethod
+    def _automated(conn, test_id) -> dict | None:
+        """The automated property (a property of the test, separate from its marks and status), or None."""
+        t = conn.execute("""select t.automated_at, t.automated_ref, u.name as by
+                              from tests t left join users u on u.id = t.automated_by where t.id = %s""",
+                         (test_id,)).fetchone()
+        if t["automated_at"] is None:
+            return None
+        return {"at": t["automated_at"], "by": t["by"], "ref": t["automated_ref"]}
+
     def _test_row(self, conn, key: str):
         return self._resolve_key(conn, "test", key, missing=f"test {key} does not exist", lock=True)
 
@@ -209,6 +219,20 @@ class TestsMixin(ServiceBase):
                 conn.execute("update tests set needs_change_note = %s, needs_change_at = now(), needs_change_by = %s "
                              "where id = %s", (note.strip(), self.actor.id, t["id"]))
         return {t["key"]: _plain(self._marks(conn, t["id"])) for t in tests}
+
+    def mark_automated(self, key: str, ref: str | None = None) -> dict:
+        """Say the test is automated elsewhere, with an optional link to the automation. The test still runs by hand."""
+        with self.db.connect() as conn:
+            t = self._test_row(conn, key)
+            conn.execute("update tests set automated_at = now(), automated_by = %s, automated_ref = %s where id = %s",
+                         (self.actor.id, (ref or "").strip() or None, t["id"]))
+            return _plain(self._automated(conn, t["id"]))
+
+    def clear_automated(self, key: str) -> None:
+        with self.db.connect() as conn:
+            t = self._test_row(conn, key)
+            conn.execute("update tests set automated_at = null, automated_by = null, automated_ref = null where id = %s",
+                         (t["id"],))
 
     def clear_needs_change(self, key: str) -> dict:
         with self.db.connect() as conn:
@@ -431,7 +455,7 @@ class TestsMixin(ServiceBase):
             return self._tv(conn, row)
 
     def list_tests(self, project: str, status: str | None = None, area: str | None = None,
-                   marks: str | None = None) -> list[TestVersion]:
+                   marks: str | None = None, automated: bool | None = None) -> list[TestVersion]:
         if marks not in (None, "obsolete", "needs_change"):
             raise Invalid("marks must be obsolete or needs_change")
         with self.db.connect() as conn:
@@ -451,8 +475,12 @@ class TestsMixin(ServiceBase):
                                                                          and m.obsolete_at is not null))
                                          or (%s = 'needs_change' and exists (select 1 from tests m where m.id = cur.test_id
                                                                              and m.needs_change_at is not null)))
+                                    and (%s::boolean is null
+                                         or %s = exists (select 1 from tests m where m.id = cur.test_id
+                                                         and m.automated_at is not null))
                                     order by (select seq from tests where id = cur.test_id)""",
-                                (project, status, status, area, area, area, marks, marks, marks)).fetchall()
+                                (project, status, status, area, area, area, marks, marks, marks,
+                                 automated, automated)).fetchall()
             return [self._tv(conn, r) for r in rows]
 
     def test_history(self, key: str) -> list[TestVersion]:

@@ -119,6 +119,37 @@ def reach_(args):
     return reach.reach(backend().get_project(project_key(args)).settings, with_tools=args.tools)
 
 
+@command("tm", "export-check", help="For each test: whether and how to export it to the test-management tool by the "
+                                     "project's export settings (create, update, leave as it is, or skip), with the "
+                                     "status to set and the version to publish",
+         args=[arg("keys", nargs="+", help="Evisay test keys"), PROJECT_ARG])
+def export_check(args):
+    from evisay.errors import Invalid
+    from evisay.tm import export
+    from evisay.tm import settings as tm_settings
+
+    svc, key = backend(), project_key(args)
+    project = svc.get_project(key)
+    sync =tm_settings.sync_config(project.settings)
+    tool = (project.settings.get("test_management") or {}).get("tool")
+    tests = []
+    for test_key in args.keys:
+        test = svc.get_test(test_key)
+        if test.project_key != key:
+            raise Invalid(f"{test_key} belongs to project {test.project_key}, not {key}")
+        approved = [v.version for v in svc.test_history(test_key) if v.status == "approved"]
+        data = {**test.to_dict(), "approved_version": max(approved) if approved else None}
+        published = bool(tool) and bool(svc.tm_links(key, tool=tool, kind="test", evisay_key=test_key))
+        state = export.state_of(data)
+        out = export.decide(state, bool(data.get("automated")), published, sync)
+        if (state == "draft" and out["export"]) or data["approved_version"] is None:
+            version = test.version  # a draft, or no approved version to publish: the latest one
+        else:
+            version = data["approved_version"]
+        tests.append({"key": test_key, "version": version, **out})
+    return {"tests": tests}
+
+
 @command("tm", "sync-show", help="The project's sync configuration: direction, source of truth, on or off, status "
                                  "and folder mappings, and whether it was set up yet",
          args=[PROJECT_ARG])
@@ -129,12 +160,12 @@ def sync_show(args):
 
 
 @command("tm", "sync-set", help="Change one sync setting (user decision; main session only), e.g. direction from_tool, "
-                                "source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1",
+                                "source_of_truth ask, enabled true, statuses.Deprecated obsolete, folders./Shop ACME-A1, "
+                                "export.draft null, export.obsolete Deprecated, automated.export true",
          args=[arg("path"), arg("value"), PROJECT_ARG])
 def sync_set(args):
     import copy
 
-    from evisay.cli._common import set_dotted
     from evisay.tm import settings as tm_settings
 
     svc, key = backend(), project_key(args)
@@ -142,7 +173,7 @@ def sync_set(args):
     path = f"test_management.sync.{args.path}"
     value = tm_settings.coerce_value(path, args.value)
     tm_settings.check_setting(path, value, project.settings)
-    settings = set_dotted(copy.deepcopy(project.settings), path, value)
+    settings = tm_settings.set_sync_value(copy.deepcopy(project.settings), path, value)
     updated = svc.update_project_settings(key, project.settings_version, settings)
     return {"sync": tm_settings.sync_config(updated.settings)}
 
@@ -163,6 +194,7 @@ def import_(args):
     from evisay.cli._common import read_text
     from evisay.errors import Invalid
     from evisay.tm import importer, reach, readers
+    from evisay.tm import settings as tm_settings
 
     svc = backend()
     if bool(args.plan) == bool(args.apply):
@@ -184,12 +216,14 @@ def import_(args):
     if hasattr(reader, "site_url"):
         reader.site_url = (settings.get("tracker") or {}).get("base_url")
     scope = readers.Scope(None if args.all else tuple(args.folder))
+    rule = tm_settings.sync_config(settings)["automated"]  # how this project's tool marks automated tests
     if args.from_answers:
         folder = Path(args.from_answers).expanduser()
         folder.mkdir(parents=True, exist_ok=True)
         allowed = [*reach.read_tools(tm["server"]), *reach.READER_ONLY_TOOLS.get(tm["server"], {})]
         try:
-            tests = readers.read_all(reader, readers.AnswerFiles(folder, allowed), str(tm.get("project")), scope)
+            tests = readers.read_all(reader, readers.AnswerFiles(folder, allowed), str(tm.get("project")), scope,
+                                     automated=rule)
         except readers.NeedAnswers as need:
             return {"way": "carried", "answers_dir": str(folder), "need": need.calls,
                     "next": "make each call through the server's MCP tools, save its answer unchanged to its file "
@@ -197,7 +231,7 @@ def import_(args):
         way = "carried"
     else:
         with reach.open_reader_client(settings) as client:
-            tests = readers.read_all(reader, client, str(tm.get("project")), scope)
+            tests = readers.read_all(reader, client, str(tm.get("project")), scope, automated=rule)
         way = "direct"
     plan = importer.build_plan(svc, key, scope, tests, way)
     out = Path(args.out).expanduser()

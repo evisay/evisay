@@ -15,8 +15,9 @@ ASSAY_SCHEMA = 42  # old name: the newest migration Assay 0.15.x knows
 def test_the_first_schema_change_past_assay_is_the_cancelled_execution():
     """Decided 2026-12-17 (EVI-44): Evisay changes the database past what Assay 0.15 knows; the migration guide says
     going back works only until then. A new migration is a deliberate step: update this number with it.
-    2026-12-18 (EVI-42): 0044, a test step's System Integration on recorded steps."""
-    assert migrate.bundled_version() == ASSAY_SCHEMA + 2
+    2026-12-18 (EVI-42): 0044, a test step's System Integration on recorded steps.
+    2026-12-21: 0045, a test's automated property (not a mark)."""
+    assert migrate.bundled_version() == ASSAY_SCHEMA + 3
 
 
 def test_the_database_messages_name_the_evisay_command(svc):

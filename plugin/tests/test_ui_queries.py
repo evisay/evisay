@@ -1422,3 +1422,33 @@ def test_trial_runs_count_as_the_last_result(svc, project):
         conn.execute("update runs set finished_at = finished_at + interval '1 minute' where id = %s", (r.id,))
     now = next(i["last"] for i in q.search_tests(svc, "ACME")["items"] if i["key"] == ok.key)
     assert now == {"verdict": "fail", "execution": e.key, "trial": False, "run": str(r.id)}
+
+
+def test_automated_filter(svc, world):
+    svc.mark_automated("ACME-T2", "e2e/remove.spec.ts")
+    assert keys(q.search_tests(svc, "ACME", automated="yes")) == ["ACME-T2"]
+    assert keys(q.search_tests(svc, "ACME", automated="no")) == ["ACME-T1", "ACME-T3", "ACME-T4"]
+    assert len(keys(q.search_tests(svc, "ACME"))) == 4
+    by = {g["key"]: g["count"] for g in q.group_counts(svc, "ACME", group="plan", automated="yes")}
+    assert by == {"ACME-P1": 1}
+    with pytest.raises(Invalid):
+        q.search_tests(svc, "ACME", automated="maybe")
+
+
+def test_bulk_all_matching_by_the_automated_filter(svc, world):
+    svc.mark_automated("ACME-T2")
+    out = q.bulk(svc, "ACME", "mark_obsolete", {"filter": {"automated": "yes"}})
+    assert out["keys"] == ["ACME-T2"] and svc.get_test("ACME-T1").marks["obsolete"] is False
+    assert svc.get_test("ACME-T2").marks["obsolete"] is True
+    with pytest.raises(Invalid):
+        q.bulk(svc, "ACME", "mark_obsolete", {"filter": {"automated": "maybe"}})
+
+
+def test_cli_list_automated_and_not_automated(svc, world, run_cli):
+    svc.mark_automated("ACME-T2")
+    yes = run_cli("test", "list", "--project", "ACME", "--automated")["tests"]
+    no = run_cli("test", "list", "--project", "ACME", "--not-automated")["tests"]
+    assert [t["key"] for t in yes] == ["ACME-T2"] and "ACME-T2" not in [t["key"] for t in no] and len(no) == 3
+    assert run_cli("test", "automate", "ACME-T1", "--ref", "a.spec")["automated"]["ref"] == "a.spec"
+    assert run_cli("test", "automate", "ACME-T1", "--clear")["automated"] is None
+    assert "not both" in str(run_cli("test", "list", "--project", "ACME", "--automated", "--not-automated", ok=False))
