@@ -80,3 +80,25 @@ def test_draft_exported_when_mapped_uses_latest_draft(svc, project, run_cli):
     out = {o["key"]: o for o in run_cli("tm", "export-check", d.key, t.key, "--project", "ACME")["tests"]}
     assert (out[d.key]["state"], out[d.key]["export"], out[d.key]["version"]) == ("draft", True, 2)
     assert out[t.key]["export"] is False and out[t.key]["version"] == 1  # approved row is now "don't export"
+
+
+def test_draft_only_test_with_needs_change_mark_is_a_draft(svc, project):
+    t = svc.draft_test("ACME", "One", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.mark_needs_change(t.key, "label changed")
+    data = {**svc.get_test(t.key).to_dict(), "approved_version": None}
+    assert export.state_of(data) == "draft"
+
+
+def test_published_test_is_updated_or_left_by_its_row(svc, project, run_cli):
+    v = run_cli("project", "show", "ACME")["project"]["settings_version"]
+    run_cli("project", "set", "ACME", "test_management.tool", "testrail", "--base-version", v)
+    t = svc.draft_test("ACME", "One", "", [Step("Open", "Opened")], story_ref="ACME-1")
+    svc.approve_test(t.key, 1)
+    check = lambda: run_cli("tm", "export-check", t.key, "--project", "ACME")["tests"][0]  # noqa: E731
+    assert check()["action"] == "create"
+    run_cli("tm", "link", "--project", "ACME", "--tool", "testrail", "--kind", "test", "--evisay", t.key,
+            "--tool-key", "C1", "--version", 1)
+    assert check()["action"] == "update"
+    run_cli("tm", "sync-set", "export.approved", "null", "--project", "ACME")
+    out = check()
+    assert out["action"] == "leave" and "left as it is in the tool" in out["reason"]
