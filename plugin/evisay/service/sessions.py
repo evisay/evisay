@@ -14,6 +14,7 @@ from evisay.service.base import ServiceBase, resolve_key_row
 GATE_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*-W\d+$")
 STATUSES = ("Running", "Waiting", "Ongoing", "Done", "Cancelled")
+DESIGN_WINDOW_MINUTES = 120  # a test design or review phase holds test-management writes this long at most
 PHASES = ("analysis", "grooming", "challenge", "tech_analysis", "test_design", "test_review", "exploration",
           "execution", "triage", "knowledge")
 S_SELECT = """select s.*, p.key as project_key, u.name as updated_by_name, cu.name as created_by_name,
@@ -184,6 +185,23 @@ class SessionsMixin(ServiceBase):
                              (s["id"], self.actor.id, phase, step, run_id, done, implicit)).fetchone()
         return {"session": s["key"], "actor": self.actor.name, "agent_run_id": str(run_id) if run_id else None,
                 "phase": phase, "step": step, "done": done, "implicit": implicit, "at": r["created_at"]}
+
+    def designing_now(self, project: str | None = None, within_minutes: int = DESIGN_WINDOW_MINUTES) -> str | None:
+        """The key of an open session (in `project`, else in any project) where someone's latest phase is test design
+        or test review, not done and logged within the window; None when no one is designing or reviewing tests.
+        The test-management gate holds writes to the tool only then: outside design and review the user's own work
+        writes there freely. The window keeps a phase someone forgot to end from holding the tool for days."""
+        with self.db.connect() as conn:
+            r = conn.execute(
+                """select s.key from sessions s join projects p on p.id = s.project_id
+                   join lateral (select distinct on (e.actor_id, e.agent_run_id) e.phase, e.done, e.created_at
+                                 from session_events e where e.session_id = s.id and e.kind = 'phase'
+                                 order by e.actor_id, e.agent_run_id, e.created_at desc, e.id desc) last on true
+                   where s.lifecycle = 'open' and (%s::text is null or p.key = %s)
+                     and last.phase in ('test_design', 'test_review') and not last.done
+                     and last.created_at > now() - make_interval(mins => %s)
+                   order by last.created_at desc limit 1""", (project, project, within_minutes)).fetchone()
+        return r["key"] if r else None
 
     def session_now(self, session_id) -> list[dict]:
         """The latest phase event of each person (actor, agent run) in a session, newest first."""
