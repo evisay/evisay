@@ -8,8 +8,12 @@
 #   unbound          — an evisay:* subagent that has not bound yet: every tool is held until it does
 #   <marker agent>   — legacy: the old single active-agent marker, honoured only for an unbound subagent that is not
 #                      evisay:* (an upgrade in the middle of a run); session start imports it as an agent run
-#   subagent-unknown — any other subagent, such as the user's own (never falls back to main)
-# `_subagent` is merged into every profile except main; `_ci` into every profile, main too, when EVISAY_CI=1.
+#   subagent-unknown — a subagent bound to an agent run whose agent Evisay does not know
+#   outsider         — a subagent that is not Evisay's (the user's own skills and agents): only Evisay's approvals,
+#                      secrets and saved sessions are guarded; it writes to the tracker like the main session
+# Evisay's gates are for Evisay's own agents. The main session and outsiders write to the tracker freely: Evisay's own
+# tracker commands (evisay story comment/tag, evisay bug create) check the tracker_write gate themselves.
+# `_subagent` is merged into every profile except main and outsider; `_ci` into every profile, main too, when EVISAY_CI=1.
 #
 # Per profile: deny_tools (fnmatch globs; $group expands tool_groups), deny_bash (regexes on the
 # command), require (when `tools` match, the predicate must hold). Tool globs are suffix-based
@@ -137,53 +141,10 @@ bash_patterns:
 # tech-analyst and when EVISAY_CI=1.
 
 profiles:
+  # The user's session: Evisay never gates its tracker writes, whichever skill or agent makes them (a ticket with a QA
+  # session included). Evisay's own tracker commands check the tracker_write gate themselves.
   main:
-    require:
-      - tools: [$tracker_write]
-        predicate: gate_present
-        gate: tracker_write
-        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
-      - bash: ['\baz\s+boards\s+work-item\s+(update|delete|relation\s+(add|remove))\b']
-        trackers: [azure]
-        predicate: gate_present
-        gate: tracker_write
-        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
-      - bash: ['\baz\s+boards\s+work-item\s+create\b']
-        trackers: [azure]
-        predicate: deny
-        message: "Create work items through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
-      # Coarse on purpose (no flag grammar): a glab run that mentions issue/incident/work-items and then a write verb,
-      # or a glab api write to an issue. The key format's cli_key reads the line as the shell would; what it cannot
-      # read is refused (need_key). `(?s)` and `.*`: a separator or newline inside a quoted value must not hide the verb.
-      # Linear on long input: `\A(?:(?!X).)*X` takes the first glab, then the first issue word after it (the earliest
-      # leaves the most room, so the match is the same as `\bglab\b.*\bissue\b.*\bverb\b`), with nothing to retry.
-      - bash: ['(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\b(?:issue|incident)\b).)*\b(?:issue|incident)\b.*\b(?:note|comment|update|close|reopen|open|delete|del)\b',
-               '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\bwork-items\b).)*\bwork-items\b.*\b(?:update|delete)\b',
-               $glab_api_issue_write, $glab_api_graphql_write]
-        trackers: [gitlab]
-        predicate: gate_present
-        gate: tracker_write
-        need_key: true
-        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
-      - bash: ['(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\bissue\b).)*\bissue\b.*\b(?:create|new)\b',
-               '(?s)\A(?:(?!\bglab\b).)*\bglab\b(?:(?!\bwork-items\b).)*\bwork-items\b.*\bcreate\b',
-               $glab_api_issue_create]
-        trackers: [gitlab]
-        predicate: deny
-        message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
-      # GitHub's CLI: each issue the line writes to needs its approval; a line the parser cannot read is refused; a
-      # create goes through bug triage (`cli: create`: the rule applies only to a line the parser reads as a create).
-      - bash: [$gh_any]
-        trackers: [github]
-        predicate: gate_present
-        gate: tracker_write
-        need_key: true
-        message: "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
-      - bash: [$gh_any]
-        trackers: [github]
-        cli: create
-        predicate: deny
-        message: "Create issues through bug triage: it files the approved draft (evisay bug create with API access, the MCP create tool with MCP access)."
+    require: []
 
   # Merged into every profile, main included, when EVISAY_CI=1: the CI Claude run only drafts; the action's own
   # steps (`evisay ci publish`, `evisay ci outdated`, `evisay ci react`) post, outside the hook. The action's own step
@@ -276,6 +237,21 @@ profiles:
   subagent-unknown:
     deny_tools: [$browser, $desktop]
     deny_bash: [$browser, $secret_fill, $flag_set]
+
+  # Not Evisay's agent: Evisay's approvals, secrets and saved browser sessions only. Everything else is its own work.
+  outsider:
+    deny_tools: [$browser, $desktop]
+    deny_bash:
+      - $approve
+      - $browser
+      - $secret_fill
+      - $flag_set
+      - '\b(?:evisay|assay)["'']?\s+secret\s+(set|forget|env|capture-totp)\b'
+      - '\b(?:evisay|assay)["'']?\s+credential\s+(add|remove)\b'
+      - 'active-agent\.json'
+      - 'state/agents\b'
+      - 'secrets\.yml'
+      - '(?:^|(?<=[|;&]))(?=([^|;&]*?\b(?:cat|cp|mv|base64|curl|head|tail|less|more|xxd|od|strings|scp|rsync|zip|tar)\b))\1[^|;&]*state/browser'
 
   tech-analyst:
     deny_tools: [$browser, $desktop, Agent]

@@ -95,12 +95,16 @@ def load_policy(path: Path | None = None) -> dict:
 def effective_rules(policy: dict, profile: str) -> dict:
     empty = {"deny_tools": [], "deny_bash": [], "require": []}
     base = policy["profiles"].get(profile) or empty
-    layers = [] if profile == "main" else [policy["profiles"].get("_subagent") or empty]
+    layers = [] if profile in SESSION_WIDE else [policy["profiles"].get("_subagent") or empty]
     if os.environ.get("EVISAY_CI") == "1":  # in CI nobody approves or posts from the Claude run, the main one included
         layers.append(policy["profiles"].get("_ci") or empty)
     if not layers:
         return base
     return {k: [*(x for layer in layers for x in layer.get(k, [])), *base.get(k, [])] for k in empty}
+
+
+OUTSIDER = "outsider"  # a subagent that is not Evisay's: no binding, no evisay: type, no marker
+SESSION_WIDE = ("main", OUTSIDER)  # profiles that get no subagent rules: Evisay's gates stay out of their work
 
 
 def _subagent(payload: dict) -> tuple[str, dict | None]:
@@ -119,7 +123,8 @@ def _subagent(payload: dict) -> tuple[str, dict | None]:
     marker = dispatch.read_marker()
     if marker and marker.get("agent") in MARKER_AGENTS:
         return str(marker["agent"]), {"item": marker.get("key")}
-    return "subagent-unknown", None
+    # Not one of Evisay's agents (the user's own skills and agents): only Evisay's approvals and secrets are guarded.
+    return OUTSIDER, None
 
 
 def resolve_profile(payload: dict) -> str:
@@ -729,7 +734,7 @@ def _tm_gate(tool: str, profile: str, project: str | None = None) -> str | None:
             return None
         if _tm_not_this_projects_tool(tool, project):
             return None
-        if profile != "main":
+        if profile not in SESSION_WIDE:
             return (f"Writing to {tool} is reserved for the main session: return the request to it; it runs "
                     "evisay tm approve after the user said yes.")
         if operation.current() is not None:
@@ -773,6 +778,8 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
             mapped = list(trackers.names())
         except Exception:  # noqa: BLE001
             mapped = []
+    if profile in SESSION_WIDE:
+        return None  # the user's session and their own agents write to their tracker freely (Evisay's own commands check)
     if not mapped:
         return None
     found: dict = {}
