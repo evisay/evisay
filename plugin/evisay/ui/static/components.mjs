@@ -348,12 +348,12 @@ export function copyLine(opts) {
   return openDialog(CopyLineBody, opts);
 }
 
-// "Copy export command": the chat line that exports tests or an execution to the test-management tool. The UI never
+// "Publish to <tool>…": the chat line that publishes tests or an execution to the test-management tool. The UI never
 // writes to the tool: the session shows the preview, by the project's export statuses, and asks once.
-export function copyExportCommand(subject) {
-  return copyLine({ title: "Copy export command", line: `export ${subject} to the test-management tool`,
-    note: "Paste it into Claude Code: it shows what goes to the test-management tool (by your export statuses) "
-      + "and asks you once before it writes anything." });
+export function copyPublishCommand(subject, tool) {
+  return copyLine({ title: `Publish to ${tool}`, line: `publish ${subject} to ${tool}`,
+    note: `Paste it into Claude Code: it shows what goes to ${tool} (by your export statuses) and asks you once `
+      + "before it writes anything." });
 }
 
 // "Copy run command": the chat line to paste into Claude Code. The UI never runs anything itself.
@@ -623,6 +623,7 @@ export function Shell({ project, tab, children }) {
     key: project,
     name: sum.data ? sum.data.project.name : null,
     environments: sum.data ? sum.data.environments : [],
+    tmTool: sum.data ? sum.data.tm_tool || null : null,  // the test-management tool's name; null: none set up
     summary,
     user,
     archived: !!(sum.data && sum.data.project.archived_at),

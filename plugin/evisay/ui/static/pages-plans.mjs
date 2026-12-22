@@ -185,7 +185,7 @@ export function PlanDetailPage({ project, planKey }) {
     </div>
     ${tab === "tests" ? html`<${TestList} project=${project} fetchParams=${{ group: "plan", group_key: planKey }}
       columns=${[COLUMNS.key, COLUMNS.title, COLUMNS.areas, latestRound]} filters=${["status", "marks"]}
-      actions=${[bulk.removeFromPlan(planKey), bulk.copyRunCommand, bulk.runManually, bulk.exportMd, bulk.copyExportCommand]}
+      actions=${[bulk.removeFromPlan(planKey), bulk.copyRunCommand, bulk.runManually, bulk.exportMd, bulk.publish]}
       emptyText=${d.tests.length ? "No test of this plan matches." : "No tests in this plan yet: Add tests… or Add a set's tests."} />`
       : html`<${RoundsTab} project=${project} history=${d.history} />`}
   </div>`;

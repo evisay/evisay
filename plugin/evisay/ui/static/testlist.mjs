@@ -6,7 +6,7 @@ import { get, post, query } from "./api.mjs";
 import {
   html, enc, plural, useFetch, useProject, attempt, notify, confirmDialog, textDialog, pickDialog, copyRunCommand,
   openDialog, Marks, Verdict,
-  runManually, download, copyExportCommand,
+  runManually, download, copyPublishCommand,
 } from "./components.mjs";
 
 export const PAGE_SIZES = [50, 100, 200];
@@ -190,7 +190,7 @@ export function TestList({ project, fetchParams = {}, actions = [], columns = DE
   };
   const selection = all ? { filter: all } : { keys: [...picked] };
   const actx = {
-    project, selection, count, clear, environments: ctxProject.environments || [],
+    project, selection, count, clear, environments: ctxProject.environments || [], tmTool: ctxProject.tmTool,
     keys: () => selectionKeys(project, selection),
   };
   const run = async (a) => {
@@ -215,9 +215,11 @@ export function TestList({ project, fetchParams = {}, actions = [], columns = DE
         onClear=${clear} />
       <b>${all ? `All ${total} matching selected` : `${count} selected`}</b>
       <span class="spacer"></span>
-      ${actions.map((a) => html`<button type="button" key=${a.label}
+      ${actions.filter((a) => !a.tool || ctxProject.tmTool).map((a) => {
+        const label = typeof a.label === "function" ? a.label({ tmTool: ctxProject.tmTool }) : a.label;
+        return html`<button type="button" key=${label}
           class=${"btn" + (a.primary ? " primary" : "") + (a.danger ? " danger" : "")}
-          disabled=${!count || busy} onClick=${() => run(a)}>${a.label}</button>`)}
+          disabled=${!count || busy} onClick=${() => run(a)}>${label}</button>`; })}
     </div>
     ${data.error && !d ? html`<p class="error">${data.error.message}</p>` : null}
     <table class="tbl">
@@ -396,9 +398,10 @@ export const bulk = {
     const keys = await ctx.keys();
     if (keys.length) await copyRunCommand(`tests ${keys.join(" ")}`, ctx.environments);
   } },
-  copyExportCommand: { label: "Copy export command", run: async (ctx) => {
+  // Shown only when the project has a test-management tool (`tool`: an action TestList drops without one).
+  publish: { label: (ctx) => `Publish to ${ctx.tmTool}…`, tool: true, run: async (ctx) => {
     const keys = await ctx.keys();
-    if (keys.length) await copyExportCommand(`tests ${keys.join(" ")}`);
+    if (keys.length) await copyPublishCommand(`tests ${keys.join(" ")}`, ctx.tmTool);
   } },
   // The user runs the chosen tests by hand, recording each step in the UI.
   runManually: { label: "Run manually…", run: async (ctx) => {

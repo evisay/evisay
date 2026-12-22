@@ -259,8 +259,8 @@ one-time link.
   once among live areas under the same parent: a second area with it is refused, and suggestions that name it (or
   name a new area several times) all land in one area. Duplicates made before this rule: merge them into one.
 
-The page never runs anything and never writes to the test-management tool: "Copy run command" and "Copy export
-command" (selected tests, or a finished execution) give you the line to paste into Claude Code, which shows the
+The page never runs anything and never writes to the test-management tool: "Copy run command" and "Publish to
+<tool>…" (selected tests, or a finished execution; shown once the project has a test-management tool) give you the line to paste into Claude Code, which shows the
 preview and asks you once. `evisay ui --stop` stops it.
 
 ## Keeping the data tidy

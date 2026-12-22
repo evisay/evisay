@@ -2865,23 +2865,29 @@ def test_execution_page_finishes_cancels_and_reopens(seeded, svc):
     assert "cancelled" in listing["text"]
 
 
-def test_copy_export_command_for_selected_tests_and_a_finished_execution(seeded, svc):
-    """The UI never writes to the test-management tool: it gives the chat line that exports there."""
+def test_publish_to_tool_for_selected_tests_and_a_finished_execution(seeded, svc):
+    """The UI never writes to the test-management tool: "Publish to <tool>…" gives the chat line that does, and only
+    once the project has a tool."""
     t1, t2 = seeded["t1"], seeded["t2"]
     _, open_e, _ = _manual_exec(svc, steps=1)
     _, done, _ = _manual_exec(svc, steps=1)
     svc.finish_execution(done)
+    none = _render(seeded, [{"hash": "#/p/ACME/tests"}, {"hash": f"#/p/ACME/executions/{done}"}])["steps"]
+    for page in none:
+        assert not [b for b in page["buttons"] if b.startswith("Publish to")], page["buttons"]
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
     result = _render(seeded, [
-        {"hash": "#/p/ACME/tests", "actions": [{"check": f"Select {t1}"}, {"wait": 100}, {"check": f"Select {t2}"}, {"wait": 100},
-                                               {"click": "Copy export command"}, {"wait": 100}, {"click": "Copy"},
-                                               {"wait": 100}]},
-        {"hash": f"#/p/ACME/executions/{done}", "click": ["Copy export command", "Copy"]},
+        {"hash": "#/p/ACME/tests", "actions": [{"check": f"Select {t1}"}, {"wait": 100}, {"check": f"Select {t2}"},
+                                               {"wait": 100}, {"click": "Publish to TestRail…"}, {"wait": 100},
+                                               {"click": "Copy"}, {"wait": 100}]},
+        {"hash": f"#/p/ACME/executions/{done}", "click": ["Publish to TestRail…", "Copy"]},
         {"hash": f"#/p/ACME/executions/{open_e}"}])
     tests, finished, still_open = result["steps"]
-    assert f"export tests {t1} {t2} to the test-management tool" in tests["acted"][5]
+    assert f"publish tests {t1} {t2} to TestRail" in tests["acted"][5]
     assert "asks you once before it writes anything" in tests["acted"][5] and "Copied." in tests["after"]
-    assert f"export execution {done} to the test-management tool" in finished["clicked"][0]
-    assert "Copy export command" not in still_open["buttons"]
+    assert f"publish execution {done} to TestRail" in finished["clicked"][0]
+    assert "Publish to TestRail…" not in still_open["buttons"]
+    assert "Export .md" in tests["buttons"]
     assert result["posts"] == []
 
 

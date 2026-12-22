@@ -89,7 +89,7 @@ export function TestsPage({ project }) {
     <section class="grow">
       <${TestList} project=${project} fetchParams=${fetchParams} filter=${filter} onFilterChange=${setFilter}
         actions=${[bulk.addToSet, bulk.addToPlan, bulk.addArea(), bulk.markObsolete, bulk.markNeedsChange,
-                   bulk.copyRunCommand, bulk.runManually, bulk.exportMd, bulk.copyExportCommand]} />
+                   bulk.copyRunCommand, bulk.runManually, bulk.exportMd, bulk.publish]} />
     </section>
   </div>`;
 }
