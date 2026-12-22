@@ -11,6 +11,8 @@ from evisay.trackers import active
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
 KEY12 = "acme/notes#12"
 APPROVE12 = "evisay gate approve acme/notes#12 tracker_write"
 NEED_KEY = "could not read which issue this command writes to"
@@ -126,15 +128,12 @@ def test_obfuscated_glab_writes_are_denied_to_ci_the_tech_analyst_and_a_subagent
             assert not decide(bash(f"{form} {args}")).allow, ("ci", form, args)
 
 
-def test_obfuscated_glab_issue_write_is_gated_on_its_issue_in_the_main_session(gitlab, svc, project):
-    svc.open_session("ACME", KEY12, "A", "analysis")
-    for form, readable in forms("glab").items():
-        d = decide(bash(f"{form} issue close 12 -R acme/notes"), svc)
-        assert not d.allow, form
-        assert (APPROVE12 if readable else NEED_KEY) in d.message, (form, d.message)
-    svc.approve_gate(KEY12, "tracker_write")
-    for form, readable in forms("glab").items():
-        assert decide(bash(f"{form} issue close 12 -R acme/notes"), svc).allow is readable, form
+def test_obfuscated_glab_issue_write_is_not_gated_in_the_main_session_or_for_the_users_own_agent(gitlab, svc, project):
+    svc.open_session("ACME", KEY12, "A", "analysis")  # a QA session with no tracker_write gate
+    for form in forms("glab"):
+        assert decide(bash(f"{form} issue close 12 -R acme/notes"), svc).allow, form
+        assert decide(bash(f"{form} issue close 12 -R acme/notes", **OUTSIDER), svc).allow, form
+        assert not decide(bash(f"{form} issue close 12 -R acme/notes", **SUB), svc).allow, form
 
 
 def test_obfuscated_gh_and_az_writes_are_denied_to_the_tech_analyst_and_ci(gitlab, monkeypatch):
@@ -171,7 +170,7 @@ PLAIN = {
     "glab mr view 7": (True, True, True, True),
     "glab mr note 7 -m hi": (False, False, False, True),
     "glab issue view 12": (True, True, True, True),
-    "glab issue close 12": (False, False, False, False),
+    "glab issue close 12": (False, False, False, True),
     "glab ci status": (True, True, True, True),
     "glab api projects/acme%2Fnotes/issues/12": (False, False, False, True),
 }
@@ -188,11 +187,17 @@ def test_plain_gh_az_and_glab_commands_keep_their_decisions(gitlab, monkeypatch)
         assert decide(bash(cmd)).allow is want_ci, ("ci", cmd)
 
 
+def test_the_users_own_agent_may_run_every_plain_command_main_may(gitlab):
+    """The outsider is no Evisay agent: it follows main (not CI), whatever the tracker."""
+    for cmd, (_ta, _sub, _ci, want_main) in PLAIN.items():
+        assert decide(bash(cmd, **OUTSIDER)).allow is want_main, cmd
+
+
 # command: (main session in a Jira-tracker project, in an Azure-tracker project), with the database down
 PLAIN_OTHER_TRACKERS = {
     "glab issue close 12": (True, True),
     "gh pr create --title x": (True, True),
-    "az boards work-item update --id 5": (True, False),
+    "az boards work-item update --id 5": (True, True),
     "az boards work-item show --id 5": (True, True),
     "glab api -X POST projects/x/issues/1/notes": (True, True),
 }

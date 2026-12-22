@@ -13,6 +13,8 @@ from evisay.errors import Unavailable
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
 PLUGIN = Path(__file__).resolve().parent.parent
 
 
@@ -91,14 +93,16 @@ def test_cli_unexpected_exception_still_prints_json(run_cli, tmp_path):
 
 
 # I5
-def test_main_tracker_write_outside_qa_sessions_is_not_gated(svc, project):
+def test_main_tracker_write_is_not_gated_inside_or_outside_qa_sessions(svc, project):
     create = {"tool_name": "mcp__atlassian__createJiraIssue", "tool_input": {"projectKey": "OPS", "summary": "x"}}
     assert decide(create, svc).allow
     other = {"tool_name": "mcp__yt__add_issue_comment", "tool_input": {"issueId": "OPS-7", "text": "hi"}}
     assert decide(other, svc).allow
     svc.open_session("ACME", "ACME-12", "A", "analysis")
     gated = {"tool_name": "mcp__yt__add_issue_comment", "tool_input": {"issueId": "ACME-12", "text": "hi"}}
-    assert not decide(gated, svc).allow
+    assert decide(gated, svc).allow  # a QA session with no tracker_write gate: the user's session is not gated
+    assert decide({**gated, **OUTSIDER}, svc).allow  # nor is the user's own agent
+    assert not decide({**gated, **SUB}, svc).allow  # Evisay's own agents never write to the tracker
 
 
 def test_main_does_not_borrow_marker_key(svc, project):

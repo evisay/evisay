@@ -10,8 +10,9 @@ from evisay.trackers import active
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
 GITLAB = "mcp__GitLab__"
-AZURE = "mcp__azure-devops__"
+AZURE ="mcp__azure-devops__"
 GITLAB_DENY = "writing to GitLab is reserved for the main session: return the request to it"
 AZURE_DENY = "writing to Azure Boards is reserved for the main session: return the request to it"
 
@@ -32,6 +33,13 @@ def bound(agent="explorer", project="ACME"):
     agent_bindings.write("agent-b", {"agent_run_id": "r1", "agent": agent, "item": "ACME-12", "mode": "story",
                                      "project": project})
     return {"agent_id": "agent-b"}
+
+
+@pytest.fixture(autouse=True)
+def _sub_is_one_of_evisays_agents(qa_home):
+    """SUB stands for one of Evisay's own agents: a run binding whose agent name is unknown (no item, no project)."""
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
 
 
 @pytest.fixture
@@ -121,11 +129,14 @@ def test_unreadable_issue_write_is_denied_to_subagents_in_a_jira_project(jira):
     assert not d.allow and GITLAB_DENY in d.message
 
 
-def test_main_session_is_unchanged(gitlab, svc, project):
-    assert decide(call(GITLAB, "save_merge_request", project_id="acme/notes", title="t")).allow
-    svc.open_session("ACME", "acme/notes#5", "A", "analysis")
-    d = decide(call(GITLAB, "save_note", project_id="acme/notes", work_item_iid=5, body="hi"), svc)
-    assert not d.allow and "evisay gate approve acme/notes#5 tracker_write" in d.message
+@pytest.mark.parametrize("who", [{}, OUTSIDER], ids=["main", "outsider"])
+def test_main_and_the_users_own_agents_write_freely(gitlab, svc, project, who):
+    assert decide({**call(GITLAB, "save_merge_request", project_id="acme/notes", title="t"), **who}).allow
+    svc.open_session("ACME", "acme/notes#5", "A", "analysis")  # a QA session with no tracker_write gate
+    for payload in (call(GITLAB, "save_note", project_id="acme/notes", work_item_iid=5, body="hi"),
+                    call(GITLAB, "save_work_item", url="https://gitlab.com/acme/notes", title="Bug"),
+                    call(GITLAB, "brand_new_tool", project_id="acme/notes")):
+        assert decide({**payload, **who}, svc).allow, payload
 
 
 def test_tracker_names_tool(qa_home):

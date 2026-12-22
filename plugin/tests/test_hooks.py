@@ -11,6 +11,19 @@ from evisay.errors import Unavailable
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+
+
+@pytest.fixture(autouse=True)
+def _sub_is_one_of_evisays_agents(qa_home):
+    """SUB stands for one of Evisay's own agents: a run binding whose agent name is unknown (no item, no project).
+    A test that wants it unbound removes the binding file first (see _unbind)."""
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
+
+
+def _unbind(agent_id):
+    agent_bindings._file(agent_id).unlink(missing_ok=True)
 
 
 def bash(cmd, **extra):
@@ -50,20 +63,29 @@ def test_anomaly_decisions_are_main_session_only():
         assert decide(bash(cmd, **SUB)).allow, cmd
 
 
-def test_tracker_write_needs_gate(svc, project):
+def test_tracker_write_needs_no_gate_in_main_and_is_refused_to_evisays_agents(svc, project):
     call = {"tool_name": "mcp__youtrack__add_issue_comment", "tool_input": {"issueId": "ACME-12", "text": "hi"}}
-    svc.open_session("ACME", "ACME-12", "A", "analysis")
-    d = decide(call, svc)
-    assert not d.allow and "evisay gate approve ACME-12 tracker_write" in d.message
+    svc.open_session("ACME", "ACME-12", "A", "analysis")  # a QA session, no tracker_write gate
+    assert decide(call, svc).allow
+    assert decide({**call, **OUTSIDER}, svc).allow  # the user's own agent writes to its tracker like main
     svc.approve_gate("ACME-12", "tracker_write")
     assert decide(call, svc).allow
-    assert not decide({**call, **SUB}, svc).allow  # subagents never write to the tracker
+    assert not decide({**call, **SUB}, svc).allow  # Evisay's own agents never write to the tracker
     assert not decide(bash("evisay story comment ACME-12 --body-file q.md", **SUB), svc).allow
 
 
+def test_the_users_own_agent_may_transition_a_story_that_has_a_qa_session_without_the_gate(svc, project):
+    call = {"tool_name": "mcp__plugin_atlassian_atlassian__transitionJiraIssue",
+            "tool_input": {"issueIdOrKey": "ACME-12"}}
+    svc.open_session("ACME", "ACME-12", "A", "analysis")
+    assert decide({**call, **OUTSIDER}, svc).allow
+    assert decide(call, svc).allow
+    assert not decide({**call, **SUB}, svc).allow
+
+
 def test_tracker_write_gate_reads_only_story_sessions(svc, project):
-    """A key whose only session is a pull request review has no story session: in the main session that is
-    unrelated tracker work, so the write is not gated (the PR session's missing gate does not count)."""
+    """A key whose only session is a pull request review has no story session: the write is not gated (nor is a
+    story session's, in main)."""
     call = {"tool_name": "mcp__youtrack__add_issue_comment", "tool_input": {"issueId": "ACME-12", "text": "hi"}}
     svc.open_session("ACME", "ACME-12", "pr", "pr", subject_kind="pr")
     assert decide(call, svc).allow
@@ -93,9 +115,12 @@ def test_main_browser_is_unrestricted():
     assert decide({"tool_name": "mcp__playwright__browser_navigate", "tool_input": {"url": "http://x"}}).allow
 
 
-def test_backend_unavailable_blocks_gated_only():
-    d = decide({"tool_name": "mcp__youtrack__update_issue", "tool_input": {"issueId": "ACME-12"}}, unavailable=True)
-    assert not d.allow and "setup" in d.message
+def test_backend_unavailable_blocks_nothing_in_main():
+    """The user's session has no database-checked gate: a tracker write needs no backend."""
+    call = {"tool_name": "mcp__youtrack__update_issue", "tool_input": {"issueId": "ACME-12"}}
+    assert decide(call, unavailable=True).allow
+    assert decide({**call, **OUTSIDER}, unavailable=True).allow
+    assert not decide({**call, **SUB}, unavailable=True).allow
     assert decide({"tool_name": "Read", "tool_input": {"file_path": "/tmp/x"}}, unavailable=True).allow
     assert decide({"tool_name": "mcp__playwright__browser_click", "tool_input": {}}, unavailable=True).allow
 
@@ -267,6 +292,7 @@ def test_registered_executor_cannot_spawn_agents():
 
 
 def test_fallback_general_purpose_keeps_marker_profile():
+    _unbind("a1")  # the legacy marker applies to an agent with no binding
     dispatch.write_marker("explorer", "ACME-12", None)
     try:
         assert decide({**CLICK, **SUB}).allow
@@ -321,6 +347,7 @@ def test_browser_navigation_to_ui_denied_for_all():
 
 
 def test_subagent_local_app_browsing_allowed_but_not_the_ui():
+    _unbind("a1")  # SUB is the legacy-marker test-executor here
     from evisay import paths
 
     f = paths.ui_state_file()
@@ -392,6 +419,7 @@ def test_ui_url_spellings_all_denied():
 
 
 def test_subagent_everyday_commands_mentioning_state_are_allowed():
+    _unbind("a1")  # SUB is the legacy-marker test-executor here
     dispatch.write_marker("test-executor", "ACME-12", None)
     try:
         for cmd in ['evisay run evidence 7 ~/.evisay/tmp/7/step-4.png --label "step 4: empty state"',
@@ -403,6 +431,7 @@ def test_subagent_everyday_commands_mentioning_state_are_allowed():
 
 
 def test_state_load_only_takes_saved_browser_sessions():
+    _unbind("a1")  # SUB is the legacy-marker test-executor here
     from evisay import paths
 
     state = paths.home() / "state"
@@ -478,6 +507,7 @@ def _bind_cmd(run_id, who):
 
 
 def test_unbound_evisay_agent_blocked_until_bind():
+    _unbind("a1")
     who = {"agent_id": "a1", "agent_type": "evisay:explorer"}
     assert hooks.resolve_profile(who) == "unbound"
     d = decide({**CLICK, **who})
@@ -530,7 +560,7 @@ def test_two_executors_use_own_items(svc, project):
 def test_general_purpose_fallback_binds(svc, project):
     run = _run(svc, agent="explorer")
     who = {"agent_id": "g1", "agent_type": "general-purpose", "session_id": "s"}
-    assert hooks.resolve_profile(who) == "subagent-unknown"
+    assert hooks.resolve_profile(who) == "outsider"  # until it binds
     assert not decide({**CLICK, **who}, svc).allow
     assert decide(_bind_cmd(run.id, who), svc).allow
     assert hooks.resolve_profile(who) == "explorer"
@@ -574,11 +604,42 @@ def test_bind_then_rest_of_command_still_checked(svc, project):
 
 def test_unrelated_subagent_not_blocked():
     who = {"agent_id": "e1", "agent_type": "Explore"}
-    assert hooks.resolve_profile(who) == "subagent-unknown"
+    assert hooks.resolve_profile(who) == "outsider"
     assert decide({"tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}, **who}).allow
     assert decide(bash("ls -la", **who)).allow
     d = decide({**CLICK, **who})
-    assert not d.allow and "subagent-unknown" in d.message and BIND_MSG not in d.message
+    assert not d.allow and "outsider" in d.message and BIND_MSG not in d.message
+
+
+def test_the_profile_of_the_user_s_own_agent_and_of_evisays_agents():
+    """A subagent with no binding whose type does not start with evisay: is the user's own (outsider); an evisay:*
+    agent that has not bound yet is held (unbound); a binding for an unknown agent name is Evisay's (subagent-unknown)."""
+    assert hooks._subagent({"agent_id": "x", "agent_type": "general-purpose"}) == ("outsider", None)
+    assert hooks._subagent({"agent_id": "x", "agent_type": "evisay:explorer"}) == ("unbound", None)
+    assert hooks._subagent({}) == ("main", None)
+    assert hooks._subagent(SUB)[0] == "subagent-unknown"  # bound by the autouse fixture
+    _bound("x", "explorer")
+    assert hooks._subagent({"agent_id": "x", "agent_type": "evisay:explorer"})[0] == "explorer"
+
+
+def test_the_outsider_keeps_evisays_own_approvals_and_secrets_guarded():
+    cmds = ["evisay gate approve ACME-1 tracker_write", "evisay secret set jira-token",
+            "cat ~/.evisay/secrets.yml", "evisay credential add acme staging"]
+    for cmd in cmds:
+        assert not decide(bash(cmd, **OUTSIDER)).allow, cmd
+        assert not decide(bash(cmd, **SUB)).allow, cmd
+    assert decide(bash("evisay gate approve ACME-1 tracker_write")).allow  # the user's session may approve
+
+
+def test_the_outsider_is_not_held_to_evisays_agent_rules(svc, project):
+    """Not denied what Evisay's own agents are: python -c, sh -c and psql, nor a tracker write on a QA session."""
+    for cmd in ('python -c "print(1)"', 'sh -c "echo 1"', "psql -c 'select 1'"):
+        assert decide(bash(cmd, **OUTSIDER)).allow, cmd
+    call = {"tool_name": "mcp__plugin_atlassian_atlassian__transitionJiraIssue",
+            "tool_input": {"issueIdOrKey": "ACME-12"}}
+    svc.open_session("ACME", "ACME-12", "A", "analysis")  # a QA session without the tracker_write gate
+    assert decide({**call, **OUTSIDER}, svc).allow
+    assert not decide({**call, **SUB}, svc).allow
 
 
 def test_legacy_marker_still_honoured_once():
@@ -594,6 +655,7 @@ def test_legacy_marker_still_honoured_once():
 
 
 def test_bind_db_down_fails_closed():
+    _unbind("a1")
     who = {"agent_id": "a1", "agent_type": "evisay:test-executor"}
     d = decide(_bind_cmd("12345678-1234-1234-1234-123456789abc", who), unavailable=True)
     assert not d.allow and "Evisay's database is unavailable" in d.message
@@ -743,9 +805,10 @@ def test_subagent_cannot_decide_knowledge():
 
 
 def test_subagent_may_log_phase():
-    for cmd in ["evisay session phase ACME-12 exploration --step 'survey' --agent-run r1",
-                "evisay session phase ACME-12 exploration --done"]:
-        assert decide(bash(cmd, **SUB)).allow, cmd
+    for cmd in ["evisay session phase ACME-12 exploration --step 'survey' --agent-run r-sub",
+                "evisay session phase ACME-12 exploration --done --agent-run r-sub"]:
+        assert decide(bash(cmd, **SUB)).allow, cmd  # SUB is bound to run r-sub: it must pass it
+    assert decide(bash("evisay session phase ACME-12 exploration --done", **OUTSIDER)).allow
     assert not decide(bash("evisay session close ACME-12", **SUB)).allow
 
 
@@ -836,7 +899,8 @@ def test_phase_rail_reuses_gate_backend(svc, project, db):
 
     svc.open_session("ACME", "ACME-12", "A", "analysis")
     policy = copy.deepcopy(POLICY)  # a gated Bash command that also maps to a phase: gate every main Bash call
-    policy["profiles"]["main"]["require"][0]["tools"] = ["Bash"]
+    policy["profiles"]["main"]["require"] = [
+        {"tools": ["Bash"], "predicate": "gate_present", "gate": "tracker_write", "message": "{key} needs tracker_write"}]
     svc.approve_gate("ACME-12", "tracker_write")
     gate_calls, rail_calls = [], []
 
@@ -977,7 +1041,7 @@ def test_bound_agent_must_pass_agent_run_to_log_a_phase():
     assert not d.allow and "--agent-run r-phase-1" in d.message
     assert decide(bash("evisay session phase ACME-12 exploration --agent-run r-phase-1", **ex)).allow
     assert decide(bash("evisay session phase ACME-12 exploration")).allow  # the main session logs as itself
-    assert decide(bash("evisay session phase ACME-12 exploration", **SUB)).allow  # an unbound user subagent is not bound
+    assert decide(bash("evisay session phase ACME-12 exploration", **OUTSIDER)).allow  # the user's own agent is not bound
 
 
 def test_subagent_may_add_and_sync_evidence():

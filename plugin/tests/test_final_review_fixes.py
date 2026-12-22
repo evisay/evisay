@@ -44,21 +44,14 @@ def two_projects(svc, project):
     svc.approve_gate("XY-1", "tracker_write", project="ACME")
 
 
-def test_ambiguous_tracker_write_uses_the_active_project(svc, two_projects):
-    config.set_value("active_project", "ACME")
-    d = hooks.pre_tool_use(JIRA_COMMENT, POLICY, lambda: svc)
-    assert d.allow, d.message
-    config.set_value("active_project", "BETA")  # BETA's session has no tracker_write approval
-    d = hooks.pre_tool_use(JIRA_COMMENT, POLICY, lambda: svc)
-    assert not d.allow and "tracker_write" in d.message and "unavailable" not in d.message, d.message
-
-
-def test_ambiguous_tracker_write_without_active_project_is_denied_with_its_own_message(svc, two_projects):
-    d = hooks.pre_tool_use(JIRA_COMMENT, POLICY, lambda: svc)
-    assert not d.allow
-    assert ("XY-1 has QA sessions in several projects (ACME, BETA); set the active project "
-            "(evisay project use KEY) so the gate can be checked") in d.message, d.message
-    assert "unavailable" not in d.message and "/evisay:setup" not in d.message
+def test_ambiguous_tracker_write_passes_in_main_whichever_project_is_active(svc, two_projects):
+    """The user's session is not gated, so a subject with sessions in two projects (one approved, one not) is no
+    reason to refuse: the project that is active, or none, makes no difference."""
+    for active_project in ("ACME", "BETA", None):
+        if active_project:
+            config.set_value("active_project", active_project)
+        d = hooks.pre_tool_use(JIRA_COMMENT, POLICY, lambda: svc)
+        assert d.allow, (active_project, d.message)
 
 
 class FakeTracker:

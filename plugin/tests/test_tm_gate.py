@@ -11,6 +11,7 @@ from evisay.tm import operation
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
 XRAY_WRITE = "mcp__plugin_xray-cloud_xray__create_test"
 XRAY_READ = "mcp__plugin_xray-cloud_xray__get_test"
 FROZEN = Path(__file__).parent / "fixtures" / "xray_cloud_plugin_tools.txt"
@@ -21,6 +22,14 @@ def active_project(qa_home):
     """An active project whose test-management tool is not remembered yet: every test-management server is gated."""
     from evisay import config
     config.set_value("active_project", "ACME")
+
+
+@pytest.fixture(autouse=True)
+def _sub_is_one_of_evisays_agents(qa_home):
+    """SUB stands for one of Evisay's own agents: a run binding whose agent name is unknown (no item, no project)."""
+    from evisay import agent_bindings
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
 
 
 def call(tool, **extra):
@@ -236,7 +245,9 @@ def test_mapping_approved_for_a_known_server_replaces_its_empty_catalog_entry(mo
 
 def test_malformed_entry_for_a_known_server_does_not_replace_it(monkeypatch):
     monkeypatch.setattr(integrations, "custom", lambda cat: {"pestrail": "oops"})
-    assert not decide(call("mcp__pestrail__get_case")).allow
+    # the publish gate alone decides for main now (main has no tracker gate): a write stays gated, a plain read passes
+    assert not decide(call("mcp__pestrail__add_case")).allow
+    assert decide(call("mcp__pestrail__get_case")).allow
 
 
 def test_far_future_or_forged_expiry_is_closed():
@@ -288,6 +299,20 @@ def test_subagent_cannot_write_to_test_management_even_in_an_open_operation():
     operation.open("publish")
     assert not decide(call(XRAY_WRITE, **SUB)).allow
     assert decide(call(XRAY_READ, **SUB)).allow
+
+
+def test_the_outsider_follows_main_in_the_publish_gate():
+    """The user's own agent is gated like the main session: a write needs an open publish operation, a read does not."""
+    d = decide(call(XRAY_WRITE, **OUTSIDER))
+    assert not d.allow and "evisay tm approve" in d.message  # main's message, not "reserved for the main session"
+    assert decide(call(XRAY_READ, **OUTSIDER)).allow
+    operation.open("publish")
+    assert decide(call(XRAY_WRITE, **OUTSIDER)).allow
+    assert not decide(call(XRAY_WRITE, **SUB)).allow
+
+
+def test_the_outsider_cannot_open_or_forge_the_publish_operation():
+    assert not decide(bash('evisay tm approve --scope "publish all"', **OUTSIDER)).allow
 
 
 def test_ci_claude_cannot_open_publish_operation(monkeypatch):

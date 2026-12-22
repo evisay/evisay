@@ -22,6 +22,10 @@ from evisay.storage.db import Database
 from evisay.ui import api
 from tests.test_hooks import SUB, bash, decide
 
+# a test here that uses SUB asks for the fixture: SUB is one of Evisay's own agents (see conftest)
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")
+
+
 def _today() -> str:
     """Today as the code under test sees it: read when asserted, never at import (a suite that starts before
     midnight and reaches these tests after it would compare against yesterday)."""
