@@ -36,10 +36,19 @@ def call(tool, **extra):
     return {"tool_name": tool, "tool_input": {"summary": "x"}, **extra}
 
 
-def decide(payload):
-    def factory():
-        raise AssertionError("the publish gate needs no database")
-    return hooks.pre_tool_use(payload, POLICY, factory)
+class _Designing:
+    """The only database question the publish gate asks: is someone designing or reviewing tests right now?"""
+    def __init__(self, key):
+        self.key, self.asked = key, []
+
+    def designing_now(self, project=None):
+        self.asked.append(project)
+        return self.key
+
+
+def decide(payload, designing="ACME-S1"):
+    """By default a test design is going on (ACME-S1): writes wait for the publish operation."""
+    return hooks.pre_tool_use(payload, POLICY, lambda: _Designing(designing))
 
 
 def bash(cmd, **extra):
@@ -52,6 +61,28 @@ def test_tm_write_denied_without_operation():
     operation.open("publish ACME-T1")
     operation.close()
     assert not decide(call(XRAY_WRITE)).allow
+
+
+def test_tm_write_passes_when_no_one_is_designing_or_reviewing_tests():
+    """Outside test design and review the user's session and their own agents write to the tool freely; Evisay's own
+    agents never do."""
+    for who in ({}, OUTSIDER):
+        assert decide(call(XRAY_WRITE, **who), designing=None).allow
+    d = decide(call(XRAY_WRITE))
+    assert not d.allow and "ACME-S1" in d.message and "evisay tm approve" in d.message
+    assert not decide(call(XRAY_WRITE, **SUB), designing=None).allow
+    assert decide(call(XRAY_READ), designing="ACME-S1").allow  # reads never ask
+
+
+def test_the_design_check_is_for_the_active_project_and_fails_closed():
+    stub = _Designing(None)
+    assert hooks.pre_tool_use(call(XRAY_WRITE), POLICY, lambda: stub).allow
+    assert stub.asked == ["ACME"]
+
+    def broken():
+        raise RuntimeError("database down")
+    d = hooks.pre_tool_use(call(XRAY_WRITE), POLICY, broken)
+    assert not d.allow and "could not be checked" in d.message
 
 
 def test_tm_write_allowed_in_open_operation():
@@ -334,9 +365,10 @@ def test_hook_cli_denies_with_exit_2(tmp_path):
 
     env = dict(__import__("os").environ)  # this test's EVISAY_HOME, whose active project uses Xray
     _uses("xray-cloud")
-    p = subprocess.run([sys.executable, "-m", "evisay", "hook", "pre-tool-use"], input=json.dumps(call(XRAY_WRITE)),
+    p = subprocess.run([sys.executable, "-m", "evisay", "hook", "pre-tool-use"],
+                       input=json.dumps(call(XRAY_WRITE, **SUB)),  # one of Evisay's agents: always refused
                        capture_output=True, text=True, env=env, cwd=str(Path(hooks.__file__).parent.parent))
-    assert p.returncode == 2 and "evisay tm approve" in p.stderr
+    assert p.returncode == 2 and "reserved for the main session" in p.stderr
 
 
 def _uses(tool):

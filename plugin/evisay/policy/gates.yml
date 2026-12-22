@@ -238,12 +238,13 @@ profiles:
     deny_tools: [$browser, $desktop]
     deny_bash: [$browser, $secret_fill, $flag_set]
 
-  # Not Evisay's agent: Evisay's approvals, secrets and saved browser sessions only. Everything else is its own work.
+  # Not Evisay's agent: Evisay's approvals, secrets and saved browser sessions only. Everything else is its own work,
+  # the browser included (the Evisay UI's address stays refused to everyone).
   outsider:
-    deny_tools: [$browser, $desktop]
+    deny_tools: [$desktop]
     deny_bash:
       - $approve
-      - $browser
+      - '(?:^|(?<=[|;&]))(?=([^|;&]*?\bplaywright-cli\b))\1[^|;&]*\s(cookie-(list|get)|(local|session)storage-(list|get)|state-save)\b'
       - $secret_fill
       - $flag_set
       - '\b(?:evisay|assay)["'']?\s+secret\s+(set|forget|env|capture-totp)\b'

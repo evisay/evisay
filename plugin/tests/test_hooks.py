@@ -561,7 +561,7 @@ def test_general_purpose_fallback_binds(svc, project):
     run = _run(svc, agent="explorer")
     who = {"agent_id": "g1", "agent_type": "general-purpose", "session_id": "s"}
     assert hooks.resolve_profile(who) == "outsider"  # until it binds
-    assert not decide({**CLICK, **who}, svc).allow
+    assert decide({**CLICK, **who}, svc).allow  # the user's own agent may use the browser
     assert decide(_bind_cmd(run.id, who), svc).allow
     assert hooks.resolve_profile(who) == "explorer"
     assert decide({**CLICK, **who}, svc).allow
@@ -607,8 +607,9 @@ def test_unrelated_subagent_not_blocked():
     assert hooks.resolve_profile(who) == "outsider"
     assert decide({"tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}, **who}).allow
     assert decide(bash("ls -la", **who)).allow
-    d = decide({**CLICK, **who})
-    assert not d.allow and "outsider" in d.message and BIND_MSG not in d.message
+    assert decide({**CLICK, **who}).allow  # the browser too (the Evisay UI's address stays refused)
+    d = decide(bash("playwright-cli state-save /tmp/s.json", **who))
+    assert not d.allow and "outsider" in d.message and BIND_MSG not in d.message  # saved sessions stay guarded
 
 
 def test_the_profile_of_the_user_s_own_agent_and_of_evisays_agents():

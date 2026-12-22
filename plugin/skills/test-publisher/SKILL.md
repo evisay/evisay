@@ -5,8 +5,9 @@ description: Use (inline, from evisay:orchestrator) to publish Evisay tests (the
 
 # Test publisher
 
-Runs **inline in the main session**, never a subagent: the publish gate denies every test-management write to a
-subagent, and a subagent can never open the publish operation. `evisay` means `"${CLAUDE_PLUGIN_ROOT}/bin/evisay"`.
+Runs **inline in the main session**, never a subagent: it asks the user's one yes in this
+session, the publish gate denies every test-management write to Evisay's own agents, and no agent can open the publish
+operation. `evisay` means `"${CLAUDE_PLUGIN_ROOT}/bin/evisay"`.
 You publish only what the user approves in one question. Evisay has no API client for these tools: every write
 is an MCP call.
 
