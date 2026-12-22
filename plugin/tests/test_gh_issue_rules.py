@@ -15,6 +15,8 @@ K = GitHubKeys()
 CTX = KeyContext(default_repo="o/r")
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
 NEED_KEY = "could not read which issue this command writes to"
 CREATE = "Create issues through bug triage"
 SUB_DENY = "Writing to GitHub issues is reserved for the main session"
@@ -555,9 +557,8 @@ def test_cli_keys_round_4(command, keys, readable):
         assert got_keys == keys, command
 
 
-def test_the_github_refusal_names_owner_and_repo(github, svc, project):
-    d = decide(bash("gh issue close $N"), svc)
-    assert not d.allow and "-R owner/repo" in d.message and NEED_KEY in d.message
+def test_an_unreadable_gh_line_passes_in_main_and_the_gitlab_text_is_unchanged(github, svc, project):
+    assert decide(bash("gh issue close $N"), svc).allow
     assert hooks.NEED_KEY_MSG.count("-R group/project") == 1  # GitLab's text is unchanged
 
 
@@ -670,40 +671,19 @@ def jira(qa_home):
     active.remember("ACME", "jira")
 
 
-def test_main_session_comment_needs_the_issues_approval(github, svc, project):
-    svc.open_session("ACME", "o/r#5", "A", "analysis")
-    d = decide(bash("gh issue comment 5 -b hi"), svc)
-    assert not d.allow and "evisay gate approve o/r#5 tracker_write" in d.message
-    svc.approve_gate("o/r#5", "tracker_write")
-    assert decide(bash("gh issue comment 5 -b hi"), svc).allow
-
-
-def test_main_session_edit_of_two_issues_needs_both(github, svc, project):
+@pytest.mark.parametrize("who", [{}, OUTSIDER], ids=["main", "outsider"])
+def test_main_and_the_users_own_agent_write_to_github_issues_freely(github, svc, project, who):
+    """A QA session on #5 and #6 with no tracker_write gate: comments, edits of two issues, issues without a session,
+    writes whose issue cannot be read, and creates all pass, with the database up or down."""
     svc.open_session("ACME", "o/r#5", "A", "analysis")
     svc.open_session("ACME", "o/r#6", "A", "analysis")
-    svc.approve_gate("o/r#5", "tracker_write")
-    d = decide(bash("gh issue edit 5 6 --add-label bug"), svc)
-    assert not d.allow and "o/r#6" in d.message
-    svc.approve_gate("o/r#6", "tracker_write")
-    assert decide(bash("gh issue edit 5 6 --add-label bug"), svc).allow
-
-
-def test_main_session_issue_without_a_session_passes(github, svc, project):
-    assert decide(bash("gh issue comment 77 -b hi"), svc).allow
-
-
-def test_main_session_unreadable_write_is_refused_with_the_fix(github, svc, project):
-    for command in ("gh issue comment 5 -b \"unbalanced", "gh issue close 5 -R gitlab.com/x/y",
+    for command in ("gh issue comment 5 -b hi", "gh issue edit 5 6 --add-label bug", "gh issue comment 77 -b hi",
+                    "gh issue comment 5 -b \"unbalanced", "gh issue close 5 -R gitlab.com/x/y",
                     "gh api repos/x/y/issues/comments/9 -X PATCH -f body=x",
                     "gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'"):
-        d = decide(bash(command), svc)
-        assert not d.allow and NEED_KEY in d.message, command
-
-
-def test_main_session_create_is_refused_before_any_backend_call(github):
+        assert decide(bash(command, **who), svc).allow, command
     for command in ("gh issue create -t x -b y", "gh issue new", "gh api repos/x/y/issues -f title=t"):
-        d = decide(bash(command))
-        assert not d.allow and CREATE in d.message, command
+        assert decide(bash(command, **who)).allow, command  # no backend call
 
 
 def test_main_session_reads_pass(github):
@@ -739,8 +719,7 @@ def test_a_line_the_parser_reads_as_no_issue_write_passes_for_everyone(github, c
                                      "gh api -X PATCH repos/o/r/iss''ues/5 -f state=closed"])
 def test_quoted_words_do_not_hide_a_write(github, svc, project, command):
     svc.open_session("ACME", "o/r#5", "A", "analysis")
-    d = decide(bash(command), svc)
-    assert not d.allow and "evisay gate approve o/r#5 tracker_write" in d.message
+    assert decide(bash(command), svc).allow
     d = decide(bash(command, **SUB))
     assert not d.allow and SUB_DENY in d.message
 
@@ -750,17 +729,15 @@ def test_quoted_words_do_not_hide_a_write(github, svc, project, command):
                                      "gh issue close 5; sh -c 'gh issue close 6'", "eval 'gh issue close 6'",
                                      "gh api graphql -F query=@m.graphql", "cd ../other && gh issue close 6",
                                      "gh api -X PATCH repositories/123/issues/5 -f state=closed"])
-def test_hidden_or_unaccounted_writes_are_refused(github, svc, project, command):
-    d = decide(bash(command), svc)
-    assert not d.allow and NEED_KEY in d.message, command
+def test_hidden_or_unaccounted_writes_pass_in_main(github, svc, project, command):
+    assert decide(bash(command), svc).allow, command
     d = decide(bash(command, **SUB))  # sh -c and eval are already refused to subagents by their own patterns
     assert not d.allow and (SUB_DENY in d.message or "reserved for the main session (pattern" in d.message), command
 
 
 def test_a_body_with_the_word_new_is_not_a_create(github, svc, project):
     svc.open_session("ACME", "o/r#5", "A", "analysis")
-    d = decide(bash("gh issue comment 5 -b 'a new bug, create it'"), svc)
-    assert not d.allow and "evisay gate approve o/r#5 tracker_write" in d.message
+    assert decide(bash("gh issue comment 5 -b 'a new bug, create it'"), svc).allow
 
 
 def test_unknown_tracker_type_with_the_database_down(qa_home):
@@ -771,20 +748,17 @@ def test_unknown_tracker_type_with_the_database_down(qa_home):
         assert decide(bash(command)).allow, command
     for command in ("gh issue close 5", "gh issue create -t x", "gh api -X PATCH repos/x/y/issues/5",
                     "gl" + "ab issue close 5 -R a/b"):
-        d = decide(bash(command))
-        assert not d.allow and "Run /evisay:setup" in d.message, command
+        assert decide(bash(command)).allow, command
     assert decide(bash("gl" + "ab issue view 5")).allow
 
 
 @pytest.mark.parametrize("exe", ["GH", '"gh"', "gh.exe", "env X=1 gh"])
 def test_the_executable_however_written_is_caught(github, svc, project, exe):
     svc.open_session("ACME", "o/r#5", "A", "analysis")
-    d = decide(bash(f"{exe} issue comment 5 -b hi"), svc)
-    assert not d.allow and ("o/r#5" in d.message or NEED_KEY in d.message), exe
+    assert decide(bash(f"{exe} issue comment 5 -b hi"), svc).allow
     d = decide(bash(f"{exe} issue comment 5 -b hi", **SUB))
     assert not d.allow and SUB_DENY in d.message, exe
-    d = decide(bash(f"{exe} issue create -t x"))
-    assert not d.allow and CREATE in d.message, exe
+    assert decide(bash(f"{exe} issue create -t x")).allow
 
 
 JIRA_COMMANDS = ["gh issue comment 5 -b hi", "gh issue edit 5 6 --add-label bug", "gh issue create -t x",
@@ -832,10 +806,9 @@ ROUND_2_REFUSED = [
 
 
 @pytest.mark.parametrize("command", ROUND_2_REFUSED)
-def test_round_2_forms_are_refused(github, svc, project, command):
+def test_round_2_forms_pass_in_main(github, svc, project, command):
     svc.open_session("ACME", "o/r#6", "A", "analysis")
-    d = decide(bash(command), svc)
-    assert not d.allow and NEED_KEY in d.message, command
+    assert decide(bash(command), svc).allow, command
     d = decide(bash(command, **SUB))
     assert not d.allow and (SUB_DENY in d.message or "reserved for the main session (pattern" in d.message), command
 
@@ -843,8 +816,7 @@ def test_round_2_forms_are_refused(github, svc, project, command):
 def test_a_literal_body_ending_early_leaves_the_next_command_read(github, svc, project):
     svc.open_session("ACME", "o/r#6", "A", "analysis")
     command = "git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\nEOF\n)\"; gh issue close 6"
-    d = decide(bash(command), svc)
-    assert not d.allow and "evisay gate approve o/r#6 tracker_write" in d.message
+    assert decide(bash(command), svc).allow
     d = decide(bash(command, **SUB))
     assert not d.allow and SUB_DENY in d.message
 
@@ -861,22 +833,22 @@ ADVERSARIAL = {  # review round 2, finding 1: shapes that were quadratic, each f
 
 
 @pytest.mark.parametrize("name", list(ADVERSARIAL))
-def test_a_200_kb_line_is_decided_quickly_and_refused(github, svc, project, name):
-    """Under a second through the hook (a hook that times out lets the call run), and never passed."""
+def test_a_200_kb_line_is_decided_quickly(github, svc, project, name):
+    """Under a second through the hook (a hook that times out lets the call run), and never passed for Evisay's own
+    agents; the user's session and the user's own agent are not gated, so they pass."""
     svc.open_session("ACME", "o/r#6", "A", "analysis")
     line = ADVERSARIAL[name]
     assert len(line) >= SIZE * 0.95
-    for who in ({}, SUB):
+    for who in ({}, OUTSIDER, SUB):
         for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
             cached.cache_clear()  # each decision from cold
         start = time.perf_counter()
         d = decide(bash(line, **who), svc)
         assert time.perf_counter() - start < 1.0, (name, who)
-        assert not d.allow, (name, who)
-        if who:
-            assert SUB_DENY in d.message, name
+        if who is SUB:
+            assert not d.allow and SUB_DENY in d.message, name
         else:
-            assert hooks.TOO_LONG_HINT in d.message, name  # over the cap: not read at all
+            assert d.allow, (name, who)
 
 
 def _pending_heredocs(size):  # review round 3, finding 1: many heredocs pending while substitutions close
@@ -888,25 +860,31 @@ def test_many_pending_heredocs_are_read_quickly(github, svc, project):
     svc.open_session("ACME", "o/r#6", "A", "analysis")
     line = _pending_heredocs(30_000)
     assert 28_000 < len(line) < hooks.CLI_MAX_LINE
-    for who in ({}, SUB):
+    for who in ({}, OUTSIDER, SUB):
         for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
             cached.cache_clear()
         start = time.perf_counter()
         d = decide(bash(line, **who), svc)
         assert time.perf_counter() - start < 1.0, who
-        assert not d.allow and ((SUB_DENY if who else "evisay gate approve o/r#6 tracker_write") in d.message), who
+        if who is SUB:
+            assert not d.allow and SUB_DENY in d.message, who
+        else:
+            assert d.allow, who
 
 
 @pytest.mark.parametrize("size", [200_000, 1_000_000])
-def test_a_line_over_the_cap_is_refused_at_once(github, svc, project, size):
+def test_a_line_over_the_cap_is_decided_at_once(github, svc, project, size):
     line = _pending_heredocs(size)
-    for who in ({}, SUB):
+    for who in ({}, OUTSIDER, SUB):
         for cached in (hooks._command_forms, hooks._parser_forms, github_keys._read_line):
             cached.cache_clear()
         start = time.perf_counter()
         d = decide(bash(line, **who), svc)
         took = time.perf_counter() - start
-        assert not d.allow and (SUB_DENY if who else hooks.TOO_LONG_HINT) in d.message, who
+        if who is SUB:
+            assert not d.allow and SUB_DENY in d.message, who
+        else:
+            assert d.allow, who  # not gated: the over-long line is not read at all
         # the parser does no work; what is left is the hook's own normaliser (origin/main), linear: about 0.15 s per
         # 200 KB here, with room for a loaded machine
         assert took < (1.0 if size <= 200_000 else 10.0), (size, who, took)

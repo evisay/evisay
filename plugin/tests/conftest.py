@@ -61,6 +61,17 @@ def qa_home(tmp_path, monkeypatch):
     stop_home_database(home)
 
 
+@pytest.fixture
+def sub_is_evisays_agent(qa_home):
+    """The gate tests' SUB payload ({"agent_id": "a1", "agent_type": "general-purpose"}) stands for one of Evisay's own
+    agents: a run binding whose agent name is unknown (no item, no project), so it gets every subagent rule. Unbound,
+    the same payload is the user's own agent (the outsider), which Evisay's gates leave alone."""
+    from evisay import agent_bindings
+
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
+
+
 @pytest.fixture(scope="session")
 def pg_data(tmp_path_factory):
     """The data directory of the session's Postgres."""

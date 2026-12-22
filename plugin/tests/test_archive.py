@@ -17,6 +17,8 @@ from evisay.storage import registry
 from test_restore import db_b_uri, svc_b  # noqa: F401  (fixtures: a second, empty database)
 
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
 NOTE = "replaced by SHOP"
 MSG = f"project ACME is archived ({NOTE}); unarchive it with: evisay project unarchive ACME"
 

@@ -10,6 +10,8 @@ from evisay.models import RefTarget, Step
 RULE = "A notebook title may not be longer than 80 characters and may not be empty when saving a notebook"
 QUOTED = "A says 'A notebook title may not be longer than 80 characters'; B says 'empty when saving a notebook today'"
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
 
 
 def _item(svc, title, body=RULE):

@@ -9,6 +9,7 @@ from evisay.trackers import active
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
 NEED_KEY = "could not read which issue this command writes to"
 GITLAB = "mcp__GitLab__"
 AZURE = "mcp__azure-devops__"
@@ -35,6 +36,13 @@ def call(server, tool, **tool_input):
     return {"tool_name": server + tool, "tool_input": tool_input}
 
 
+@pytest.fixture(autouse=True)
+def _sub_is_one_of_evisays_agents(qa_home):
+    """SUB stands for one of Evisay's own agents: a run binding whose agent name is unknown (no item, no project)."""
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
+
+
 def bound(agent="explorer", project="ACME"):
     agent_bindings.write("agent-b", {"agent_run_id": "r1", "agent": agent, "item": "ACME-12", "mode": "story",
                                      "project": project})
@@ -53,14 +61,17 @@ NOT_ABOUT_ISSUES = ["./scripts/gh-release.sh", "sudo apt install gh", "find . | 
 
 
 @pytest.mark.parametrize("command", NOT_ABOUT_ISSUES)
-def test_a_refused_line_that_is_not_about_issues_says_how_to_run_it(qa_home, svc, project, command):
+def test_a_line_that_is_not_about_issues_passes_in_main_and_the_hint_says_how_to_run_it(qa_home, svc, project, command):
+    """Main and the user's own agent are not gated, so no gh line is refused; the hint a policy rule with need_key
+    would give for an unreadable line is unchanged."""
     use("github", "o/r")
-    d = decide(bash(command), svc)
-    assert not d.allow, command
-    assert NEED_KEY in d.message
-    assert "mentions gh and could not be read as written" in d.message
-    assert "run the gh command on its own line with literal arguments" in d.message
-    assert "if it writes to an issue, give the issue number and -R owner/repo" in d.message
+    assert decide(bash(command), svc).allow, command
+    assert decide(bash(command, **OUTSIDER), svc).allow, command
+    message = hooks._need_key_msg(command, [("github", None)])
+    assert NEED_KEY in message
+    assert "mentions gh and could not be read as written" in message
+    assert "run the gh command on its own line with literal arguments" in message
+    assert "if it writes to an issue, give the issue number and -R owner/repo" in message
 
 
 def test_the_over_cap_refusal_keeps_its_body_file_hint():
@@ -136,6 +147,14 @@ def test_tech_analyst_and_ci_on_githubs_server_in_a_jira_project(qa_home, monkey
     for sub in (SUB, bound("explorer")):
         d = decide({**tool, **sub})
         assert not d.allow and GITHUB_ISSUES_DENY in d.message, d.message
+
+
+@pytest.mark.parametrize("server", [GITLAB, AZURE, GITHUB])
+def test_the_users_own_agent_may_call_an_unnamed_tool_on_any_trackers_server(qa_home, server):
+    use("jira")
+    tool = call(server, "brand_new_tool", project_id="acme/notes", project="acme", owner="evisay", repo="acme-notes")
+    assert decide({**tool, **OUTSIDER}).allow
+    assert decide(tool).allow
 
 
 # --- I4b: an Azure project's subagent scope write ----------------------------------------------------------------------

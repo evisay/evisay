@@ -16,6 +16,8 @@ from evisay.trackers import active
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
 SERVERS = ("mcp__github__", "mcp__plugin_github_github__")
 LABEL_DENY = "writing to GitHub Issues is reserved for the main session: return the request to it"
 REPO_DENY = ("writing to GitHub is reserved for the main session: return the request to it (repository writes are not "
@@ -63,13 +65,13 @@ def jira(qa_home):
 # --- main session, Jira project: as on origin/main ----------------------------------------------------------------
 
 @pytest.mark.parametrize("server", SERVERS)
-def test_main_comment_asks_for_the_jira_storys_gate(jira, svc, project, server):
-    svc.open_session("ACME", "ACME-12", "A", "analysis")
+def test_main_comment_needs_no_gate_on_the_jira_story(jira, svc, project, server):
+    svc.open_session("ACME", "ACME-12", "A", "analysis")  # a QA session with no tracker_write gate
     call = mcp("add_issue_comment", server, **REPO, issue_number=5, body="Fixes ACME-12")
-    d = decide(call, svc)
-    assert not d.allow and "evisay gate approve ACME-12 tracker_write" in d.message
-    svc.approve_gate("ACME-12", "tracker_write")
     assert decide(call, svc).allow
+    assert decide({**call, **OUTSIDER}, svc).allow  # nor does the user's own agent
+    d = decide({**call, **SUB}, svc)
+    assert not d.allow  # Evisay's own agents never write to the tracker
 
 
 def test_main_comment_without_a_jira_key_passes(jira, svc, project):

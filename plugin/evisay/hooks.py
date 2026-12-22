@@ -95,12 +95,16 @@ def load_policy(path: Path | None = None) -> dict:
 def effective_rules(policy: dict, profile: str) -> dict:
     empty = {"deny_tools": [], "deny_bash": [], "require": []}
     base = policy["profiles"].get(profile) or empty
-    layers = [] if profile == "main" else [policy["profiles"].get("_subagent") or empty]
+    layers = [] if profile in SESSION_WIDE else [policy["profiles"].get("_subagent") or empty]
     if os.environ.get("EVISAY_CI") == "1":  # in CI nobody approves or posts from the Claude run, the main one included
         layers.append(policy["profiles"].get("_ci") or empty)
     if not layers:
         return base
     return {k: [*(x for layer in layers for x in layer.get(k, [])), *base.get(k, [])] for k in empty}
+
+
+OUTSIDER = "outsider"  # a subagent that is not Evisay's: no binding, no evisay: type, no marker
+SESSION_WIDE = ("main", OUTSIDER)  # profiles that get no subagent rules: Evisay's gates stay out of their work
 
 
 def _subagent(payload: dict) -> tuple[str, dict | None]:
@@ -119,7 +123,8 @@ def _subagent(payload: dict) -> tuple[str, dict | None]:
     marker = dispatch.read_marker()
     if marker and marker.get("agent") in MARKER_AGENTS:
         return str(marker["agent"]), {"item": marker.get("key")}
-    return "subagent-unknown", None
+    # Not one of Evisay's agents (the user's own skills and agents): only Evisay's approvals and secrets are guarded.
+    return OUTSIDER, None
 
 
 def resolve_profile(payload: dict) -> str:
@@ -716,11 +721,13 @@ def _tm_not_this_projects_tool(tool: str, project: str | None) -> bool:
     return bool(ids) and all(i in tools_of for i in ids) and used not in {tools_of[i] for i in ids}
 
 
-def _tm_gate(tool: str, profile: str, project: str | None = None) -> str | None:
-    """The publish gate: a tool of a test-management MCP server that is not on its read allow-list is a write, and
-    is refused unless the main session has a publish operation open (evisay tm approve, after the user's yes).
-    Subagents never write there, open operation or not. Only the active (or bound) project's own tool is gated: work
-    outside Evisay passes. A failure to decide refuses the call."""
+def _tm_gate(tool: str, profile: str, project: str | None = None,
+             designing: Callable[[str | None], str | None] | None = None) -> str | None:
+    """The publish gate: a tool of a test-management MCP server that is not on its read allow-list is a write.
+    Evisay's own agents never write there, open operation or not. The user's session and their own agents write there
+    freely, except while someone is designing or reviewing tests in an open Evisay session (`designing`: that
+    session's key, or None): then only under a publish operation (evisay tm approve, after the user's yes). Only the
+    active (or bound) project's own tool is gated: work outside Evisay passes. A failure to decide refuses the call."""
     try:
         from evisay.tm import operation
 
@@ -729,15 +736,18 @@ def _tm_gate(tool: str, profile: str, project: str | None = None) -> str | None:
             return None
         if _tm_not_this_projects_tool(tool, project):
             return None
-        if profile != "main":
+        if profile not in SESSION_WIDE:
             return (f"Writing to {tool} is reserved for the main session: return the request to it; it runs "
                     "evisay tm approve after the user said yes.")
         if operation.current() is not None:
             return None
+        busy = designing(project) if designing else None
+        if busy is None:
+            return None  # no test design or review going on: the user's own work
     except Exception as exc:
         return f"Writing to {tool} needs your approval first (the publish gate could not be checked: {exc})."
-    return (f"Writing to {tool} needs your approval first: the main session runs evisay tm approve after you "
-            "said yes.")
+    return (f"Tests are being designed or reviewed in {busy}: writing to {tool} needs your approval first (the main "
+            "session runs evisay tm approve after you said yes).")
 
 
 TRACKER_WRITE_MSG = "Writing to {key} in the tracker needs the user's approval first: evisay gate approve {key} tracker_write"
@@ -773,6 +783,8 @@ def _tracker_mcp_gate(tool: str, tool_input: dict, profile: str, rules: dict, tt
             mapped = list(trackers.names())
         except Exception:  # noqa: BLE001
             mapped = []
+    if profile in SESSION_WIDE:
+        return None  # the user's session and their own agents write to their tracker freely (Evisay's own commands check)
     if not mapped:
         return None
     found: dict = {}
@@ -918,7 +930,12 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
 
     if tool.startswith("mcp__"):
         bound = (context or {}).get("project") if profile != "main" else None
-        refused = _tm_gate(tool, profile, str(bound) if bound else None)
+        def designing(proj: str | None) -> str | None:
+            svc = svc_box[0] if svc_box else backend_factory()
+            svc_box[:] = [svc]
+            return svc.designing_now(proj or _active_project())
+
+        refused = _tm_gate(tool, profile, str(bound) if bound else None, designing)
         if refused:
             return deny(refused)
         refused = _tracker_mcp_gate(tool, _tool_input(payload), profile, rules, ttype, ttype_cache, svc_box,
@@ -1010,6 +1027,12 @@ def pre_tool_use(payload: dict, policy: dict, backend_factory: Callable[[], Any]
                 return deny(message)
     _log_implicit_phase(payload, context, lambda: svc)  # reuse the backend the gate check already built
     return Decision(True)
+
+
+def _active_project() -> str | None:
+    from evisay import config
+
+    return config.load().get("active_project")
 
 
 def _gates_in_active_project(svc, key: str):

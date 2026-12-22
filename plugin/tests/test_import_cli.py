@@ -10,6 +10,8 @@ from evisay.bundle.backup import backup
 from tests.test_hooks import SUB, bash, decide
 from tests.test_merge_plan import _mk, _pid, make_bundle, svc_b  # noqa: F401
 
+pytestmark = pytest.mark.usefixtures("sub_is_evisays_agent")  # SUB is one of Evisay's own agents (see conftest)
+
 def _today() -> str:
     """Today as the code under test sees it: read when asserted, never at import (a suite that starts before
     midnight and reaches these tests after it would compare against yesterday)."""

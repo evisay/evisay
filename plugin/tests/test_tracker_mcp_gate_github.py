@@ -1,7 +1,8 @@
-"""The tracker MCP gate for GitHub's MCP server in a GitHub-tracker project: a key write needs the story's
-tracker_write gate, creates and scope writes (pull requests, repository, labels...) pass in the main session; a
-subagent never writes or creates issues, and its scope writes pass except for tech-analyst and in CI. A write whose
-issue cannot be read is refused. The decision for every tool of each class is pinned against the catalog's own lists."""
+"""The tracker MCP gate for GitHub's MCP server in a GitHub-tracker project: the user's session (main) and the user's
+own agents (the outsider) write freely: key writes, creates, scope writes (pull requests, repository, labels...) and
+writes whose issue cannot be read all pass, gate or no gate. Evisay's own agents never write or create issues, and
+their scope writes pass except for tech-analyst and in CI. The decision for every tool of each class is pinned against
+the catalog's own lists."""
 import json
 from pathlib import Path
 
@@ -15,6 +16,7 @@ REAL_MCP_SERVERS = plugin_config._mcp_servers  # conftest hides this machine's s
 POLICY = hooks.load_policy()
 FIXTURE = Path(__file__).parent / "fixtures" / "mcp" / "github-mcp-2.3.0.json"
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
 SERVER = "mcp__github__"
 SERVERS = ("mcp__github__", "mcp__plugin_github_github__")
 LABEL_DENY = "writing to GitHub Issues is reserved for the main session: return the request to it"
@@ -77,6 +79,13 @@ def refused_input(tool):
     return {**REPO, "comment_id": 123456789, "body": "hi"}
 
 
+@pytest.fixture(autouse=True)
+def _sub_is_one_of_evisays_agents(qa_home):
+    """SUB stands for one of Evisay's own agents: a run binding whose agent name is unknown (no item, no project)."""
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
+
+
 @pytest.fixture
 def ght(qa_home):
     config.set_value("active_project", "GHT")
@@ -112,32 +121,31 @@ def subagent_denial(tool):
 
 
 @pytest.mark.parametrize("tool", KEY_WRITES)
-def test_every_key_write_is_gated(session, tool):
-    """The main session needs the story's approval for the exact key (the related issue of a dependency is #99,
-    which has no QA session); a subagent is refused."""
+def test_every_key_write_needs_no_gate_in_main(session, tool):
+    """The main session and the user's own agent write to a story with a QA session and no tracker_write gate; one of
+    Evisay's own agents is refused."""
     call = mcp(tool, **key_write_input(tool))
     if tool == "issue_dependency_write":
         call["tool_input"]["related_issue_number"] = 99
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message, d.message
-    session.approve_gate(KEY, "tracker_write")
     assert decide(call, session).allow
+    assert decide({**call, **OUTSIDER}, session).allow
     d = decide({**call, **SUB})
     assert not d.allow and subagent_denial(tool) in d.message, d.message
 
 
 @pytest.mark.parametrize("tool", KEY_WRITES)
-def test_every_key_write_is_refused_with_the_database_down(ght, tool):
-    d = decide(mcp(tool, **key_write_input(tool)), unavailable=True)
-    assert not d.allow and "local database could not start" in d.message, d.message
+def test_a_key_write_needs_no_database_in_main_and_is_refused_to_evisays_agents(ght, tool):
+    call = mcp(tool, **key_write_input(tool))
+    assert decide(call, unavailable=True).allow  # main is not gated, so nothing reads the database
+    assert decide({**call, **OUTSIDER}, unavailable=True).allow
+    assert not decide({**call, **SUB}, unavailable=True).allow
 
 
 @pytest.mark.parametrize("tool", REFUSED)
-def test_every_unreadable_tool_is_refused(ght, tool):
+def test_every_unreadable_tool_is_allowed_in_main_and_refused_to_evisays_agents(ght, tool):
     call = mcp(tool, **refused_input(tool))
-    d = decide(call, unavailable=True)  # refused before any database call
-    assert not d.allow and f"could not read the issue in {SERVER}{tool}" in d.message, d.message
-    assert "work item" not in d.message
+    assert decide(call, unavailable=True).allow  # no database call: main is not gated
+    assert decide({**call, **OUTSIDER}, unavailable=True).allow
     d = decide({**call, **SUB})
     assert not d.allow and subagent_denial(tool) in d.message, d.message
 
@@ -155,33 +163,20 @@ TWO_ISSUES = [
 ]
 
 
-@pytest.mark.parametrize("approved", [KEY, KEY6])
-@pytest.mark.parametrize("tool, ti", TWO_ISSUES)
-def test_a_call_naming_two_issues_needs_an_approval_for_each(session, tool, ti, approved):
-    """QA sessions on #5 and #6: with one approved the call is refused naming the other; with both it passes."""
+@pytest.mark.parametrize("approved", [None, KEY, KEY6])
+@pytest.mark.parametrize("tool, ti", TWO_ISSUES + [("issue_write", {"method": "create", "title": "Bug",
+                                                                      "parent_issue_number": 6}),
+                                                   ("create_issue", {"title": "Bug", "parent_issue_number": 6})])
+def test_a_call_naming_two_issues_passes_in_main_whatever_is_approved(session, tool, ti, approved):
+    """QA sessions on #5 and #6, with none, one or the other approved: the user's session is not gated, nor is the
+    user's own agent; Evisay's own agent is refused."""
     session.open_session("GHT", KEY6, "A", "analysis")
-    call = mcp(tool, **ti)
-    session.approve_gate(approved, "tracker_write")
-    d = decide(call, session)
-    other = APPROVE6 if approved == KEY else APPROVE
-    assert not d.allow and other in d.message, d.message
-    session.approve_gate(KEY6 if approved == KEY else KEY, "tracker_write")
-    assert decide(call, session).allow
-
-
-@pytest.mark.parametrize("approved", [KEY, KEY6])
-@pytest.mark.parametrize("tool, extra", [("issue_write", {"method": "create"}), ("create_issue", {})])
-def test_a_create_with_a_parent_needs_the_parents_approval(session, tool, extra, approved):
-    """A create names one existing issue, its parent (#6): the gate checks #6 only. With #5 approved and #6 not, the
-    call is refused naming #6; with #6 approved it passes, whatever #5's state."""
-    session.open_session("GHT", KEY6, "A", "analysis")
-    call = mcp(tool, **REPO, title="Bug", parent_issue_number=6, **extra)
-    session.approve_gate(approved, "tracker_write")
-    d = decide(call, session)
-    if approved == KEY:
-        assert not d.allow and APPROVE6 in d.message and APPROVE not in d.message, d.message
-    else:
-        assert d.allow, d.message
+    call = mcp(tool, **{**REPO, **ti})
+    if approved:
+        session.approve_gate(approved, "tracker_write")
+    assert decide(call, session).allow, call
+    assert decide({**call, **OUTSIDER}, session).allow, call
+    assert not decide({**call, **SUB}, session).allow, call
 
 
 @pytest.mark.parametrize("tool", SCOPE)
@@ -213,20 +208,16 @@ def test_issue_read_passes(ght, server):
 
 
 @pytest.mark.parametrize("server", SERVERS)
-def test_a_comment_needs_the_gate_until_approved(session, server):
+def test_a_comment_needs_no_gate_in_main(session, server):
     call = mcp("add_issue_comment", server, **REPO, issue_number=5, body="hi")
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message
-    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
     assert decide(call, session).allow
     assert not decide({**call, **SUB}).allow
 
 
 def test_owner_case_is_the_same_key(session):
     call = mcp("add_issue_comment", owner="Evisay", repo="Acme-Notes", issue_number=5, body="hi")
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message
-    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
     assert decide(call, session).allow
     assert not decide({**call, **SUB}).allow
 
@@ -239,28 +230,26 @@ def test_an_issue_without_a_qa_session_passes_for_main(session):
 
 def test_no_owner_or_repo_reads_the_default_repository(session):
     call = mcp("add_issue_comment", issue_number=5, body="hi")
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message
-    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
     assert decide(call, session).allow
     assert not decide({**call, **SUB}).allow
 
 
-def test_repo_without_owner_is_refused_with_the_fix(ght):
+def test_repo_without_owner_is_allowed_in_main(ght):
     call = mcp("add_issue_comment", repo="acme-notes", issue_number=5, body="hi")
-    d = decide(call, unavailable=True)
-    assert not d.allow and "pass owner and repo" in d.message
+    assert decide(call, unavailable=True).allow
+    assert decide({**call, **OUTSIDER}, unavailable=True).allow
     assert not decide({**call, **SUB}).allow
 
 
-def test_a_half_given_parent_is_refused_with_the_classifier_hint(ght):
+def test_a_half_given_parent_is_unreadable_to_the_classifier_and_allowed_in_main(ght):
     c = integrations.tracker_classify(SERVER + "issue_write", {**REPO, "method": "update", "issue_number": 5,
                                                                "parent_owner": "evisay", "parent_issue_number": 7},
                                       "github")
     assert c.get("unreadable") and c.get("hint")
-    d = decide(mcp("issue_write", **REPO, method="update", issue_number=5, parent_owner="evisay",
-                   parent_issue_number=7), unavailable=True)
-    assert not d.allow and c["hint"] in d.message
+    call = mcp("issue_write", **REPO, method="update", issue_number=5, parent_owner="evisay", parent_issue_number=7)
+    assert decide(call, unavailable=True).allow
+    assert not decide({**call, **SUB}, unavailable=True).allow
 
 
 @pytest.mark.parametrize("tool, extra", [("issue_write", {"method": "create"}), ("create_issue", {})])
@@ -277,60 +266,48 @@ def test_issue_write_create_is_denied_with_the_github_message(ght):
     assert not d.allow and LABEL_DENY in d.message
 
 
-def test_issue_write_update_needs_the_gate(session):
+def test_issue_write_update_needs_no_gate_in_main(session):
     call = mcp("issue_write", **REPO, method="update", issue_number=5, state="closed")
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message
-    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
     assert decide(call, session).allow
     d = decide({**call, **SUB})
     assert not d.allow and LABEL_DENY in d.message
 
 
-def test_issue_write_with_a_parent_is_gated_on_the_parent(session):
+def test_issue_write_with_a_parent_needs_no_gate_in_main(session):
     call = mcp("issue_write", **REPO, method="update", issue_number=99, parent_issue_number=5)
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message
-    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
     assert decide(call, session).allow
     assert not decide({**call, **SUB}).allow
 
 
-def test_update_issue_state_needs_the_gate(session):
+def test_update_issue_state_needs_no_gate_in_main(session):
     call = mcp("update_issue_state", **REPO, issue_number=5, state="closed")
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message
+    assert decide(call, session).allow
     d = decide({**call, **SUB})
     assert not d.allow and LABEL_DENY in d.message
 
 
 @pytest.mark.parametrize("tool", ["update_issue_comment", "sub_issue_write"])
-def test_comment_and_sub_issue_ids_are_refused(ght, tool):
-    d = decide(mcp(tool, **refused_input(tool)), unavailable=True)
-    assert not d.allow and "could not read" in d.message
+def test_comment_and_sub_issue_ids_are_allowed_in_main(ght, tool):
+    assert decide(mcp(tool, **refused_input(tool)), unavailable=True).allow
     d = decide({**mcp(tool, **refused_input(tool)), **SUB})
     assert not d.allow and LABEL_DENY in d.message
 
 
-MAIN_TEXT = ("could not read the work item id in {tool}; ask the user to approve with evisay gate approve <KEY> "
-             "tracker_write after naming the work item")  # as on origin/main
-GITHUB_TEXT = ("could not read the issue in {tool}; ask the user to approve with evisay gate approve <KEY> "
-               "tracker_write after naming the issue")
-
-
-@pytest.mark.parametrize("ttype, default_repo, tool, ti, text", [
-    ("github", "evisay/acme-notes", SERVER + "update_issue_comment", {**REPO, "comment_id": 1, "body": "hi"},
-     GITHUB_TEXT),
+@pytest.mark.parametrize("ttype, default_repo, tool, ti", [
+    ("github", "evisay/acme-notes", SERVER + "update_issue_comment", {**REPO, "comment_id": 1, "body": "hi"}),
     ("gitlab", "acme/notes", "mcp__GitLab__save_note", {"project_id": "acme/notes", "work_item_iid": 5.5,
-                                                         "body": "hi"}, MAIN_TEXT),
-    ("azure", None, "mcp__azure-devops__wit_work_item_write", {"action": "update", "id": 4521.5}, MAIN_TEXT),
+                                                         "body": "hi"}),
+    ("azure", None, "mcp__azure-devops__wit_work_item_write", {"action": "update", "id": 4521.5}),
 ])
-def test_only_github_names_the_issue_in_the_unreadable_refusal(qa_home, ttype, default_repo, tool, ti, text):
+def test_an_unreadable_write_passes_in_main_for_every_tracker(qa_home, ttype, default_repo, tool, ti):
     config.set_value("active_project", "ACME")
     active.remember("ACME", ttype, default_repo)
-    assert "hint" not in integrations.tracker_classify(tool, ti, ttype)  # the generic text, not a hint
-    d = decide({"tool_name": tool, "tool_input": ti}, unavailable=True)
-    assert not d.allow and d.message.endswith(text.format(tool=tool)), d.message
+    call = {"tool_name": tool, "tool_input": ti}
+    assert decide(call, unavailable=True).allow
+    assert decide({**call, **OUTSIDER}, unavailable=True).allow
+    assert not decide({**call, **SUB}, unavailable=True).allow
 
 
 @pytest.mark.parametrize("tool", ["create_pull_request", "label_write"])
@@ -348,21 +325,19 @@ def test_a_tool_the_fixture_does_not_have(ght):
     assert not d.allow and LABEL_DENY in d.message
 
 
-def test_only_the_commented_issue_is_checked(session):
+def test_a_comment_naming_another_issue_passes_in_main(session):
     """The MCP gate reads only #5; after its approval the glob rule (tracker_write on add_issue_comment) reads the
     key with the tracker's mcp_issue_key, also #5: the key named in the body is not gated."""
     session.open_session("GHT", "evisay/acme-notes#6", "A", "analysis")
     call = mcp("add_issue_comment", **REPO, issue_number=5, body="see evisay/acme-notes#6")
-    d = decide(call, session)
-    assert not d.allow and APPROVE in d.message and "acme-notes#6" not in d.message
-    session.approve_gate(KEY, "tracker_write")
+    assert decide(call, session).allow
     assert decide(call, session).allow
 
 
-def test_database_down_refuses_a_key_write(ght):
+def test_database_down_does_not_stop_a_key_write_in_main(ght):
     call = mcp("add_issue_comment", **REPO, issue_number=5, body="hi")
-    d = decide(call, unavailable=True)
-    assert not d.allow and "local database could not start" in d.message
+    assert decide(call, unavailable=True).allow
+    assert decide({**call, **OUTSIDER}, unavailable=True).allow
     assert not decide({**call, **SUB}).allow
     # a read, a create and a scope write need no database
     assert decide(mcp("issue_read", method="get", **REPO, issue_number=5), unavailable=True).allow

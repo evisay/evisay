@@ -11,6 +11,7 @@ from evisay.tm import operation
 
 POLICY = hooks.load_policy()
 SUB = {"agent_id": "a1", "agent_type": "general-purpose"}
+OUTSIDER = {"agent_id": "o1", "agent_type": "general-purpose"}  # the user's own agent: no binding, not evisay:*
 XRAY_WRITE = "mcp__plugin_xray-cloud_xray__create_test"
 XRAY_READ = "mcp__plugin_xray-cloud_xray__get_test"
 FROZEN = Path(__file__).parent / "fixtures" / "xray_cloud_plugin_tools.txt"
@@ -23,14 +24,31 @@ def active_project(qa_home):
     config.set_value("active_project", "ACME")
 
 
+@pytest.fixture(autouse=True)
+def _sub_is_one_of_evisays_agents(qa_home):
+    """SUB stands for one of Evisay's own agents: a run binding whose agent name is unknown (no item, no project)."""
+    from evisay import agent_bindings
+    agent_bindings.write("a1", {"agent_run_id": "r-sub", "agent": "unknown-agent", "item": None, "mode": None,
+                                "project": None})
+
+
 def call(tool, **extra):
     return {"tool_name": tool, "tool_input": {"summary": "x"}, **extra}
 
 
-def decide(payload):
-    def factory():
-        raise AssertionError("the publish gate needs no database")
-    return hooks.pre_tool_use(payload, POLICY, factory)
+class _Designing:
+    """The only database question the publish gate asks: is someone designing or reviewing tests right now?"""
+    def __init__(self, key):
+        self.key, self.asked = key, []
+
+    def designing_now(self, project=None):
+        self.asked.append(project)
+        return self.key
+
+
+def decide(payload, designing="ACME-S1"):
+    """By default a test design is going on (ACME-S1): writes wait for the publish operation."""
+    return hooks.pre_tool_use(payload, POLICY, lambda: _Designing(designing))
 
 
 def bash(cmd, **extra):
@@ -43,6 +61,28 @@ def test_tm_write_denied_without_operation():
     operation.open("publish ACME-T1")
     operation.close()
     assert not decide(call(XRAY_WRITE)).allow
+
+
+def test_tm_write_passes_when_no_one_is_designing_or_reviewing_tests():
+    """Outside test design and review the user's session and their own agents write to the tool freely; Evisay's own
+    agents never do."""
+    for who in ({}, OUTSIDER):
+        assert decide(call(XRAY_WRITE, **who), designing=None).allow
+    d = decide(call(XRAY_WRITE))
+    assert not d.allow and "ACME-S1" in d.message and "evisay tm approve" in d.message
+    assert not decide(call(XRAY_WRITE, **SUB), designing=None).allow
+    assert decide(call(XRAY_READ), designing="ACME-S1").allow  # reads never ask
+
+
+def test_the_design_check_is_for_the_active_project_and_fails_closed():
+    stub = _Designing(None)
+    assert hooks.pre_tool_use(call(XRAY_WRITE), POLICY, lambda: stub).allow
+    assert stub.asked == ["ACME"]
+
+    def broken():
+        raise RuntimeError("database down")
+    d = hooks.pre_tool_use(call(XRAY_WRITE), POLICY, broken)
+    assert not d.allow and "could not be checked" in d.message
 
 
 def test_tm_write_allowed_in_open_operation():
@@ -236,7 +276,9 @@ def test_mapping_approved_for_a_known_server_replaces_its_empty_catalog_entry(mo
 
 def test_malformed_entry_for_a_known_server_does_not_replace_it(monkeypatch):
     monkeypatch.setattr(integrations, "custom", lambda cat: {"pestrail": "oops"})
-    assert not decide(call("mcp__pestrail__get_case")).allow
+    # the publish gate alone decides for main now (main has no tracker gate): a write stays gated, a plain read passes
+    assert not decide(call("mcp__pestrail__add_case")).allow
+    assert decide(call("mcp__pestrail__get_case")).allow
 
 
 def test_far_future_or_forged_expiry_is_closed():
@@ -290,6 +332,20 @@ def test_subagent_cannot_write_to_test_management_even_in_an_open_operation():
     assert decide(call(XRAY_READ, **SUB)).allow
 
 
+def test_the_outsider_follows_main_in_the_publish_gate():
+    """The user's own agent is gated like the main session: a write needs an open publish operation, a read does not."""
+    d = decide(call(XRAY_WRITE, **OUTSIDER))
+    assert not d.allow and "evisay tm approve" in d.message  # main's message, not "reserved for the main session"
+    assert decide(call(XRAY_READ, **OUTSIDER)).allow
+    operation.open("publish")
+    assert decide(call(XRAY_WRITE, **OUTSIDER)).allow
+    assert not decide(call(XRAY_WRITE, **SUB)).allow
+
+
+def test_the_outsider_cannot_open_or_forge_the_publish_operation():
+    assert not decide(bash('evisay tm approve --scope "publish all"', **OUTSIDER)).allow
+
+
 def test_ci_claude_cannot_open_publish_operation(monkeypatch):
     monkeypatch.setenv("EVISAY_CI", "1")
     d = decide(bash('evisay tm approve --scope "publish"'))
@@ -309,9 +365,10 @@ def test_hook_cli_denies_with_exit_2(tmp_path):
 
     env = dict(__import__("os").environ)  # this test's EVISAY_HOME, whose active project uses Xray
     _uses("xray-cloud")
-    p = subprocess.run([sys.executable, "-m", "evisay", "hook", "pre-tool-use"], input=json.dumps(call(XRAY_WRITE)),
+    p = subprocess.run([sys.executable, "-m", "evisay", "hook", "pre-tool-use"],
+                       input=json.dumps(call(XRAY_WRITE, **SUB)),  # one of Evisay's agents: always refused
                        capture_output=True, text=True, env=env, cwd=str(Path(hooks.__file__).parent.parent))
-    assert p.returncode == 2 and "evisay tm approve" in p.stderr
+    assert p.returncode == 2 and "reserved for the main session" in p.stderr
 
 
 def _uses(tool):

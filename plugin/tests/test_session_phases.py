@@ -73,3 +73,28 @@ def test_implicit_phase_skips_closed_and_cancelled_sessions(svc, project):
     for ref in ("ACME-20", "ACME-21"):
         assert svc.log_phase(ref, "execution", implicit=True, project="ACME") is None
     assert svc.log_phase("ACME-20", "execution", project="ACME")["phase"] == "execution"  # explicit still logs
+
+
+def test_designing_now_only_while_a_design_or_review_phase_is_open_and_recent(svc, db, sess):
+    """The test-management gate holds writes to the tool only while tests are being designed or reviewed."""
+    assert svc.designing_now("ACME") is None  # no phase yet
+    svc.log_phase("ACME-12", "analysis", project="ACME")
+    assert svc.designing_now("ACME") is None
+    svc.log_phase("ACME-12", "test_design", project="ACME")
+    assert svc.designing_now("ACME") == sess.key and svc.designing_now() == sess.key
+    assert svc.designing_now("OTHER") is None
+    svc.log_phase("ACME-12", "test_design", done=True, project="ACME")
+    assert svc.designing_now("ACME") is None  # finished
+    run = _run(svc, sess)
+    svc.log_phase("ACME-12", "test_review", agent_run_id=str(run.id), project="ACME")
+    assert svc.designing_now("ACME") == sess.key  # the reviewer agent's phase counts too
+    svc.log_phase("ACME-12", "exploration", agent_run_id=str(run.id), project="ACME")
+    assert svc.designing_now("ACME") is None  # its latest phase moved on
+    svc.log_phase("ACME-12", "test_review", project="ACME")
+    with db.connect() as conn:  # forgotten for three hours: no longer holds the tool
+        conn.execute("update session_events set created_at = now() - interval '3 hours' where session_id = %s",
+                     (sess.id,))
+    assert svc.designing_now("ACME") is None
+    svc.log_phase("ACME-12", "test_review", project="ACME")
+    svc.close_session("ACME-12", "ACME")
+    assert svc.designing_now("ACME") is None  # closed session

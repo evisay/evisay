@@ -123,7 +123,10 @@ or not) already holds is refused, since both would publish and import the same t
 
 The approval gate covers only the test-management tool of the active Evisay project. Calls to other tools' servers,
 or any call while no project with test management is active, pass untouched. On the project's own server, plain reads
-(`get_`, `list_`, `search_`…) always pass; everything else waits for your yes (`evisay tm approve`).
+(`get_`, `list_`, `search_`…) always pass. Writes from your session and your own agents and skills pass too, except
+while tests are being designed or reviewed in an open Evisay session (a `test_design` or `test_review` phase not yet
+ended and logged in the last 2 hours): then they wait for your yes (`evisay tm approve`). Evisay's own agents never
+write to the tool.
 
 - "publish ACME-T1 to Xray", or a set, plan or execution key — publishes approved tests only; a draft is refused.
   A test already published is updated through its saved link, never created twice; a set or plan adds its missing

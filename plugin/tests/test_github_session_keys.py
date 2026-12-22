@@ -39,17 +39,20 @@ def test_init_stores_the_canonical_key(ght, run_cli, spelling):
 
 
 @pytest.mark.parametrize("spelling", SPELLINGS)
-def test_after_such_an_init_the_hooks_ask_and_the_approval_lets_the_write_pass(ght, run_cli, spelling):
+def test_after_such_an_init_the_approval_is_found_under_any_spelling_and_the_hooks_do_not_ask(ght, run_cli, spelling):
+    """The user's session is not gated by the hooks (Evisay's own tracker commands check the approval), so the write
+    passes before and after; the approval is stored, found and cleared under the canonical key whatever the spelling."""
     run_cli("session", "init", spelling, "--flow", "A", "--mode", "analysis")
     for payload in (bash("gh issue comment 5 -b x"), comment_mcp()):
-        d = decide(payload, ght)
-        assert not d.allow and f"evisay gate approve {KEY} tracker_write" in d.message, d.message
+        assert decide(payload, ght).allow
+    assert "tracker_write" not in run_cli("gate", "status", "#5")["gates"]
     run_cli("gate", "approve", "Evisay/Acme-Notes#5", "tracker_write")
     assert "tracker_write" in run_cli("gate", "status", "#5")["gates"]
     for payload in (bash("gh issue comment 5 -b x"), comment_mcp()):
         assert decide(payload, ght).allow
     assert run_cli("gate", "clear", "https://github.com/Evisay/Acme-Notes/issues/5", "tracker_write")["cleared"]
-    assert not decide(bash("gh issue comment 5 -b x"), ght).allow
+    assert "tracker_write" not in run_cli("gate", "status", "#5")["gates"]
+    assert decide(bash("gh issue comment 5 -b x"), ght).allow
 
 
 def test_a_reference_that_is_not_a_key_is_kept(ght, run_cli):
@@ -94,8 +97,8 @@ def test_explore_start_story_stores_the_canonical_key(qa_home, svc, run_cli, spe
     session = _explore_story(run_cli, "GHT", spelling)
     s = svc.get_session(session)
     assert (s.subject_kind, s.subject_ref) == ("story", KEY)
-    d = decide(bash("gh issue comment 5 -b x"), svc)
-    assert not d.allow and f"evisay gate approve {KEY} tracker_write" in d.message, d.message
+    assert decide(bash("gh issue comment 5 -b x"), svc).allow  # main is not gated by the hooks
+    assert "tracker_write" not in run_cli("gate", "status", KEY)["gates"]
 
 
 @pytest.mark.parametrize("tracker, story", [("jira", "ACME-12"), ("gitlab", "Acme/Web#5")])

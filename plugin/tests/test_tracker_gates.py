@@ -189,7 +189,9 @@ def test_tracker_rule_uses_subagent_bound_project(tmp_path, faketr):
 
 def test_shipped_policy_loads():
     policy = hooks.load_policy()
-    assert policy["profiles"]["main"]["require"]
+    assert policy["profiles"]["main"]["require"] == []  # the user's session is not gated
+    assert policy["profiles"]["outsider"]["require"] == []  # nor is the user's own agent
+    assert policy["profiles"]["_subagent"]["require"]  # Evisay's own agents are
 
 
 def test_unknown_bash_pattern_name_is_an_error(tmp_path):
@@ -202,18 +204,15 @@ def test_unknown_bash_pattern_name_is_an_error(tmp_path):
 
 def test_shipped_bash_rules_are_scoped_to_one_tracker_github_too():
     """The shipped vendor-CLI rules (the Azure CLI's, GitLab's and GitHub's) never apply to a Jira or YouTrack
-    project: each names its tracker, and none names tools, so the glob rules are unchanged. GitHub's: the main
-    session's gated write and denied create, and the subagents' denied writes."""
+    project: each names its tracker, and none names tools, so the glob rules are unchanged. The main session and the
+    user's own agents have no such rule; GitHub's is the Evisay agents' denied writes."""
     profiles = hooks.load_policy()["profiles"]
     rules = [r for block in profiles.values() for r in block["require"] if r["bash"]]
-    assert len(rules) == 7
+    assert len(rules) == 1
     assert all(r.get("trackers") in (["azure"], ["gitlab"], ["github"]) and not r["tools"] for r in rules)
-    assert sorted(r["trackers"][0] for r in rules) == ["azure", "azure", "github", "github", "github", "gitlab",
-                                                         "gitlab"]
     github = {name: [(r["predicate"], bool(r.get("need_key")), r.get("cli")) for r in block["require"]
                      if r.get("trackers") == ["github"]] for name, block in profiles.items()}
-    assert {k: v for k, v in github.items() if v} == {
-        "main": [("gate_present", True, None), ("deny", False, "create")], "_subagent": [("deny", False, None)]}
+    assert {k: v for k, v in github.items() if v} == {"_subagent": [("deny", False, None)]}
 
 
 MULTI_RULES = r"""

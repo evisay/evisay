@@ -24,7 +24,7 @@ Tracker details:
 - **Azure Boards:** an API token (a personal access token with Work Items read & write), or Microsoft's Azure DevOps MCP server (Azure DevOps Services only).
 - **GitLab issues:** an API token (a personal access token with `api`), or GitLab's own MCP server at `/api/v4/mcp`. GitLab's MCP server signs in with OAuth through `/mcp` and rejects legacy personal access tokens; MCP access must be allowed on the top-level group (GitLab.com) or the instance (self-managed). Issue keys are `group/project#12`, or `#12` with `tracker.default_repo`.
 - **GitHub Issues (API):** an API token (a fine-grained personal access token with Issues read and write on the repository, or a classic token with `repo`), stored with `evisay secret set github`. Issue keys are `owner/repo#12`, or `#12` with `tracker.default_repo`. Setup: [GitHub Issues setup](#github-issues-setup).
-- **GitHub Issues (MCP):** GitHub's own MCP server, verified at v2.3.0: remote at `https://api.githubcopilot.com/mcp/` (GitHub.com and ghe.com, which only this remote server supports, with OAuth through `/mcp` or an `Authorization: Bearer <token>` header; not Enterprise Server), or local with `docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_HOST ghcr.io/github/github-mcp-server` (`GITHUB_HOST` for Enterprise Server). An empty token variable shows as "Authorization header is badly formatted": set it and restart Claude Code. The default toolsets are enough. Evisay gates the server's issue writes by issue (`owner/repo#12`): `issue_write`, `add_issue_comment`, `update_issue_state`, the granular `update_issue_*` tools, `set_issue_fields`, issue reactions, `assign_copilot_to_issue`, `issue_artifact_write` and `issue_dependency_write` need that issue's `tracker_write` approval in the main session; creating an issue (`issue_write` with `method: create`, `create_issue`) goes through bug triage; the comment-id and sub-issue-id tools (`update_issue_comment`, `hide_issue_comment`, comment reactions, `sub_issue_write`, `add_sub_issue`, `remove_sub_issue`, `reprioritize_sub_issue`) name a comment or a sub-issue, not an issue, and are refused; pull request, repository, label and Projects tools are not tracker writes. `add_issue_comment` is the one tool for both issue and pull request conversations; the gate cannot tell them apart without a network call, so it is always a tracker write (a subagent cannot post a pull request conversation comment through it; review comments and the other pull request tools are not affected). The deprecated `@modelcontextprotocol/server-github` is recognised as GitHub's server: the tools it shares with GitHub's server are read by that map, and every other tool of it counts as a tracker write.
+- **GitHub Issues (MCP):** GitHub's own MCP server, verified at v2.3.0: remote at `https://api.githubcopilot.com/mcp/` (GitHub.com and ghe.com, which only this remote server supports, with OAuth through `/mcp` or an `Authorization: Bearer <token>` header; not Enterprise Server), or local with `docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN -e GITHUB_HOST ghcr.io/github/github-mcp-server` (`GITHUB_HOST` for Enterprise Server). An empty token variable shows as "Authorization header is badly formatted": set it and restart Claude Code. The default toolsets are enough. Your own session and your own agents write to the server's issues freely, with no approval from Evisay. Evisay's own agents never do: `issue_write`, `add_issue_comment`, `update_issue_state`, the granular `update_issue_*` tools, `set_issue_fields`, issue reactions, `assign_copilot_to_issue`, `issue_artifact_write`, `issue_dependency_write`, creating an issue (`issue_write` with `method: create`, `create_issue`) and the comment-id and sub-issue-id tools (`update_issue_comment`, `hide_issue_comment`, comment reactions, `sub_issue_write`, `add_sub_issue`, `remove_sub_issue`, `reprioritize_sub_issue`) are refused to them; pull request, repository, label and Projects tools are not tracker writes. Evisay's own tracker commands (such as `evisay story comment`) check the issue's `tracker_write` approval themselves. `add_issue_comment` is the one tool for both issue and pull request conversations; Evisay cannot tell them apart without a network call, so it is always a tracker write for Evisay's own agents (they cannot post a pull request conversation comment through it; review comments and the other pull request tools are not affected). The deprecated `@modelcontextprotocol/server-github` is recognised as GitHub's server: the tools it shares with GitHub's server are read by that map, and every other tool of it counts as a tracker write.
 
 The tracker and the code host are chosen separately, so Jira or YouTrack with code on GitLab or Azure Repos works.
 
@@ -37,23 +37,23 @@ request conversation comments and the gate cannot tell the two apart, so a helpe
 
 ### GitHub: the `gh` command line
 
-Evisay does not need `gh` for issues. If it is installed, Claude may use it, and when GitHub Issues is the
-project's tracker Evisay reads every `gh` command line and treats an issue write through it like a write through the
-API or the MCP server. (Reading pull requests with `evisay pr view` and `evisay pr diff` takes its token from
+Evisay does not need `gh` for issues. If it is installed, Claude may use it. Your own session and your own agents run
+`gh` freely: Evisay's gates are for Evisay's own agents, which are refused an issue write through `gh` like a write
+through the API or the MCP server. (Reading pull requests with `evisay pr view` and `evisay pr diff` takes its token from
 `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or from `gh auth login`; the token stored with
 `evisay secret set github` is not used for that.)
 
 | Situation | What Evisay does |
 |---|---|
-| Reads, and commands that are not about issues: `gh issue view` or `list`, `gh pr ...` (pull request commands are repository writes, not tracker writes), `gh repo`, `gh run`, `gh api` reads | Not refused by the GitHub issue rule, except `gh repo set-default`, `gh config set`, `gh alias set\|import\|delete`, `gh extension exec\|install`, `gh copilot`, aliases and extensions, which are refused as unreadable. (CI and the `tech-analyst` agent still refuse repository writes.) |
-| Writing to an issue: `gh issue comment`, `edit`, `close`, `reopen`, `delete`, `transfer`, `pin`, `unpin`, `lock`, `unlock`, `develop`, or the same through `gh api` | The main session needs `tracker_write` approval for each issue the command names first: `evisay gate approve owner/repo#12 tracker_write`. Helper agents are refused. |
-| Creating an issue: `gh issue create` | Refused. Bugs are filed through bug triage, which shows you the draft first. |
-| A line Evisay cannot read | Refused. Rewrite it with literal arguments and `-R owner/repo`. |
+| Your own session or your own agent runs any `gh` command, issue writes and creates included | Nothing: Evisay does not gate it. Evisay's own `evisay` commands that write to the tracker check the story's `tracker_write` approval themselves. |
+| Reads, and commands that are not about issues, by Evisay's own agents: `gh issue view` or `list`, `gh pr ...` (pull request commands are repository writes, not tracker writes), `gh repo`, `gh run`, `gh api` reads | Not refused by the GitHub issue rule. (CI and the `tech-analyst` agent still refuse repository writes.) |
+| Writing to an issue, by Evisay's own agents: `gh issue comment`, `edit`, `close`, `reopen`, `delete`, `transfer`, `pin`, `unpin`, `lock`, `unlock`, `develop`, or the same through `gh api` | Refused. Return the request to the main session. |
+| Creating an issue, by Evisay's own agents: `gh issue create` | Refused. Bugs are filed through bug triage, which shows you the draft first. |
 
 With another tracker, `gh` is decided exactly as before. A bare issue number is read in `tracker.default_repo`, while
 `gh` itself uses the working directory's repository.
 
-Known limits. A line that hides what `gh` runs or which issue it names is refused: in a `gh issue` or `gh api`
+Known limits, for what Evisay's own agents run through `gh`. A line that hides what `gh` runs or which issue it names is refused: in a `gh issue` or `gh api`
 command, a variable or substitution outside a quoted body, title, comment or field value; a variable as gh's first
 word; `xargs`, `sh -c`, `eval`, a shell or script run in the same line, aliases and extensions, shell settings that
 change what a command means (`alias`, `PATH=...`), function definitions, and any word naming `PATH`, `GH_REPO`,
@@ -70,32 +70,30 @@ command built to hide `gh` from it (for example a script written earlier and run
 
 ### GitLab: the `glab` command line
 
-Evisay does not need `glab`, GitLab's command line. If it is installed, Claude may use it, and when GitLab is the
-project's tracker Evisay treats an issue write through `glab` like a write through the API or the MCP server:
+Evisay does not need `glab`, GitLab's command line. If it is installed, Claude may use it. Your own session and your
+own agents run `glab` freely, issue writes and creates included: Evisay's gates are for Evisay's own agents, which are
+refused an issue write through `glab` like a write through the API or the MCP server. Evisay's own `evisay` commands
+that write to the tracker check the story's `tracker_write` approval themselves.
 
 | Situation | What Evisay does |
 |---|---|
 | Plain reads: `glab issue view` or `list`, `glab mr view`, `list` or `diff`, `glab ci view`, `list` or `status`, `glab work-items list` | Allowed for everyone. |
-| Writing to an issue, incident or work item: `note`, `update`, `close`, `reopen` or `delete`, or the same through `glab api` (a POST, PUT, PATCH or DELETE under `projects/<group%2Fproject>/issues/<number>`) | The main session needs the story's approval first: `evisay gate approve <key> tracker_write`. Helper agents and the CI run are refused. |
-| Creating an issue or a work item: `glab issue create`, `glab work-items create`, or a POST to `projects/<project>/issues` | Refused. Bugs are filed through bug triage, which shows you the draft first. |
-| A write whose issue Evisay cannot read: no issue number, two numbers, a numeric project ID or a `:fullpath` placeholder in `glab api`, a `glab api graphql` call whose text in the command is a mutation naming a work item, issue or note, a group's work item | Refused, with the fix: give the issue number and `-R group/project`, then approve that key. |
-| Any other `glab` command: merge request and pipeline writes, `glab api` reads | Not a tracker write, so allowed in the main session. Helper agents and the CI run may use only the plain reads above. |
+| Writing to an issue, incident or work item: `note`, `update`, `close`, `reopen` or `delete`, or the same through `glab api` (a POST, PUT, PATCH or DELETE under `projects/<group%2Fproject>/issues/<number>`) | Refused to Evisay's own agents and to the CI run. Your session and your own agents are not gated. |
+| Creating an issue or a work item: `glab issue create`, `glab work-items create`, or a POST to `projects/<project>/issues` | Refused to Evisay's own agents. Bugs are filed through bug triage, which shows you the draft first. |
+| Any other `glab` command: merge request and pipeline writes, `glab api` reads | Not a tracker write, so allowed in the main session. Evisay's own agents and the CI run may use only the plain reads above. |
 
-Limits:
+Limits, for what Evisay's own agents and the CI run run through `glab`:
 
-- With no `-R`, Evisay takes the issue to be in the project's default repository (`tracker.default_repo`), even when
-  Claude runs `glab` inside another project's checkout.
 - A GraphQL mutation that `glab api` reads from a file or a variable (`--input`, `-F query=@file`, `$QUERY`) is not
-  seen, so it is not gated in the main session.
+  seen.
 - The `glab` program itself is recognised when it is quoted or escaped (`"glab"`, `$'glab'`, `g\lab`), in capitals,
   as `glab.exe`, with a path, and after `env`, `command`, `sudo`, `time`, `nohup`, `exec`, `xargs`, `nice`,
-  `timeout`, `stdbuf`, `ionice` or `caffeinate` (also when those are given with a path, such as `/usr/bin/env`). A
-  command line whose issue Evisay cannot read safely is refused rather than guessed.
-- Quoting tricks inside the arguments (for example `cl''ose` or `iss''ues`) can still hide a write from the main
-  session's rules. Helper agents and the CI run are not affected: they may use only the plain read forms above.
+  `timeout`, `stdbuf`, `ionice` or `caffeinate` (also when those are given with a path, such as `/usr/bin/env`).
+- Quoting tricks inside the arguments (for example `cl''ose` or `iss''ues`) are not seen by the main session's rules,
+  but Evisay's own agents and the CI run may use only the plain read forms above.
 - These rules apply only when GitLab is the project's tracker. With Jira, YouTrack or Azure Boards as the tracker,
-  `glab issue` commands are not gated in the main session, and helper agents and the CI run are still limited to the
-  plain reads.
+  `glab issue` commands are not gated in the main session, and Evisay's own agents and the CI run are still limited to
+  the plain reads.
 
 Tests, runs and evidence live in Evisay's own database; bugs are filed in your tracker on your yes.
 
@@ -169,8 +167,8 @@ Choose tracker `gitlab` at install. Two ways in:
 Issue keys are written `group/project#12`, or `#12` when `tracker.default_repo` is set. Merge requests are
 `group/project!7`. Repositories on GitLab go in `code.repos` with `host: gitlab` and `remote` set to `group/project`.
 
-If `glab` is installed, issue writes through it need the same approval as any other tracker write: see
-[GitLab: the `glab` command line](#gitlab-the-glab-command-line).
+If `glab` is installed, you and your own agents may use it freely; Evisay's own agents are refused issue writes through
+it: see [GitLab: the `glab` command line](#gitlab-the-glab-command-line).
 
 Code on GitLab with Jira or YouTrack as the tracker: give each repository `host: gitlab` and `remote: group/project`
 in `code.repos`, and add a `code_hosts.gitlab` block with `base_url` (the instance URL) and `token_alias`; store
@@ -207,10 +205,11 @@ Pull requests in CI: with `tracker: github` on GitHub the check uses the workflo
 Pull request reads (`evisay pr view`, `evisay pr diff`) need `GITHUB_TOKEN` or `GH_TOKEN` in the environment, or
 `gh auth login`; the stored `github` token is not used for them.
 
-If `gh` is installed, issue writes through it need the same approval as any other tracker write: see
-[GitHub: the `gh` command line](#github-the-gh-command-line).
+If `gh` is installed, you and your own agents may use it freely; Evisay's own agents are refused issue writes through
+it: see [GitHub: the `gh` command line](#github-the-gh-command-line).
 
-`evisay gate approve owner/repo#12 tracker_write` records the approval on the story's Evisay session.
+`evisay gate approve owner/repo#12 tracker_write` records the approval on the story's Evisay session; Evisay's own
+tracker commands check it.
 
 Known limits:
 
