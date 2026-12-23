@@ -232,7 +232,37 @@ export function textDialog(opts) {
 }
 
 // Pick one of `options` [{value, label, detail}], or (with newLabel) name a new one. Resolves to {value} or {name}.
-function PickBody({ title, options, okLabel, newLabel, emptyText, close }) {
+// Several choices at once (`multiple`): one checkbox per option, none ticked first. Resolves to {values: [...]}.
+function PickManyBody({ title, options, okLabel, emptyText, close }) {
+  const [picked, setPicked] = useState([]);
+  const toggle = (v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
+  const submit = (e) => {
+    e.preventDefault();
+    if (picked.length) close({ values: options.map((o) => o.value).filter((v) => picked.includes(v)) });
+  };
+  return html`<${Autofocus}><form onSubmit=${submit}>
+    <h3>${title}</h3>
+    ${!options.length && emptyText ? html`<p class="muted">${emptyText}</p>` : null}
+    ${options.length ? html`<div class="choices">
+      ${options.map((o) => html`<label key=${o.value} class="choice">
+        <input type="checkbox" aria-label=${o.label} checked=${picked.includes(o.value)}
+               onChange=${() => toggle(o.value)} />
+        <span><b>${o.label}</b> ${o.detail ? html`<span class="muted">${o.detail}</span>` : null}</span>
+      </label>`)}
+    </div>` : null}
+    <div class="dialog-buttons">
+      ${picked.length > 1 ? html`<span class="muted">${picked.length} chosen</span>` : null}
+      <button type="button" class="btn" onClick=${() => close(null)}>Cancel</button>
+      <button type="submit" class="btn primary" disabled=${!picked.length}>${okLabel || "OK"}</button>
+    </div>
+  </form><//>`;
+}
+
+function PickBody({ title, options, okLabel, newLabel, emptyText, multiple, close }) {
+  if (multiple) {
+    return html`<${PickManyBody} title=${title} options=${options} okLabel=${okLabel} emptyText=${emptyText}
+                                 close=${close} />`;
+  }
   const [value, setValue] = useState(options.length ? options[0].value : "");
   const [name, setName] = useState("");
   const useNew = !options.length || value === "__new__";
@@ -316,6 +346,14 @@ function CopyLineBody({ title, line, note, close }) {
 
 export function copyLine(opts) {
   return openDialog(CopyLineBody, opts);
+}
+
+// "Publish to <tool>…": the chat line that publishes tests or an execution to the test-management tool. The UI never
+// writes to the tool: the session shows the preview, by the project's export statuses, and asks once.
+export function copyPublishCommand(subject, tool) {
+  return copyLine({ title: `Publish to ${tool}`, line: `publish ${subject} to ${tool}`,
+    note: `Paste it into Claude Code: it shows what goes to ${tool} (by your export statuses) and asks you once `
+      + "before it writes anything." });
 }
 
 // "Copy run command": the chat line to paste into Claude Code. The UI never runs anything itself.
@@ -585,6 +623,7 @@ export function Shell({ project, tab, children }) {
     key: project,
     name: sum.data ? sum.data.project.name : null,
     environments: sum.data ? sum.data.environments : [],
+    tmTool: sum.data ? sum.data.tm_tool || null : null,  // the test-management tool's name; null: none set up
     summary,
     user,
     archived: !!(sum.data && sum.data.project.archived_at),

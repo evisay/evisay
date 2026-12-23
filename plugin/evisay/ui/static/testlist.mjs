@@ -6,7 +6,7 @@ import { get, post, query } from "./api.mjs";
 import {
   html, enc, plural, useFetch, useProject, attempt, notify, confirmDialog, textDialog, pickDialog, copyRunCommand,
   openDialog, Marks, Verdict,
-  runManually, download,
+  runManually, download, copyPublishCommand,
 } from "./components.mjs";
 
 export const PAGE_SIZES = [50, 100, 200];
@@ -190,7 +190,7 @@ export function TestList({ project, fetchParams = {}, actions = [], columns = DE
   };
   const selection = all ? { filter: all } : { keys: [...picked] };
   const actx = {
-    project, selection, count, clear, environments: ctxProject.environments || [],
+    project, selection, count, clear, environments: ctxProject.environments || [], tmTool: ctxProject.tmTool,
     keys: () => selectionKeys(project, selection),
   };
   const run = async (a) => {
@@ -215,9 +215,11 @@ export function TestList({ project, fetchParams = {}, actions = [], columns = DE
         onClear=${clear} />
       <b>${all ? `All ${total} matching selected` : `${count} selected`}</b>
       <span class="spacer"></span>
-      ${actions.map((a) => html`<button type="button" key=${a.label}
+      ${actions.filter((a) => !a.tool || ctxProject.tmTool).map((a) => {
+        const label = typeof a.label === "function" ? a.label({ tmTool: ctxProject.tmTool }) : a.label;
+        return html`<button type="button" key=${label}
           class=${"btn" + (a.primary ? " primary" : "") + (a.danger ? " danger" : "")}
-          disabled=${!count || busy} onClick=${() => run(a)}>${a.label}</button>`)}
+          disabled=${!count || busy} onClick=${() => run(a)}>${label}</button>`; })}
     </div>
     ${data.error && !d ? html`<p class="error">${data.error.message}</p>` : null}
     <table class="tbl">
@@ -319,9 +321,9 @@ export function withDescendants(areas, key) {
 
 // Pick a live area of the project (proposed or confirmed; never a retired one). `exclude`: keys not offered;
 // `excludeBelow`: an area not offered, nor any area below it (a move or merge target). `top`: also offer "Top level"
-// (resolves to {key: null}). Resolves to {key, name} or null.
+// (resolves to {key: null}). Resolves to {key, name} or null; with `multiple`, checkboxes and a list of {key, name}.
 export async function pickArea(project, { title, okLabel, exclude = [], excludeBelow = null, top = false,
-                                          emptyText, none = null } = {}) {
+                                          emptyText, none = null, multiple = false } = {}) {
   const d = await get(`/api/p/${enc(project)}/areas`);
   const live = d.areas.filter((a) => a.status !== "retired");
   const skip = new Set([...exclude, ...(excludeBelow ? withDescendants(live, excludeBelow) : [])]);
@@ -330,18 +332,24 @@ export async function pickArea(project, { title, okLabel, exclude = [], excludeB
     detail: area.status === "proposed" ? `${area.key} · proposed` : area.key }));
   if (top) options.unshift({ value: "__top__", label: "Top level", detail: "no parent" });
   if (none) options.unshift({ value: "__none__", label: none, detail: "" });
-  const choice = await pickDialog({ title, okLabel: okLabel || "OK", options,
+  const choice = await pickDialog({ title, okLabel: okLabel || "OK", options, multiple,
                                     emptyText: emptyText || "There is no other live area to choose." });
+  const named = (k) => ({ key: k, name: (live.find((a) => a.key === k) || {}).name || k });
+  if (multiple) return choice && choice.values && choice.values.length ? choice.values.map(named) : null;
   if (!choice || !choice.value) return null;
   if (choice.value === "__top__") return { key: null, name: "the top level" };
   if (choice.value === "__none__") return { key: null, name: "no area" };
-  return { key: choice.value, name: (live.find((a) => a.key === choice.value) || {}).name || choice.value };
+  return named(choice.value);
 }
 
+// Several areas at once: a test may belong to any number of areas.
 async function addArea(ctx, except) {
-  const a = await pickArea(ctx.project, { title: `Add ${plural(ctx.count, "test")} to an area`, okLabel: "Add",
-                                          exclude: except ? [except] : [] });
-  if (a) await doBulk(ctx, "add_area", { target: a.key }, (n) => `${plural(n, "test")} added to ${a.name}`);
+  const picked = await pickArea(ctx.project, { title: `Add ${plural(ctx.count, "test")} to areas`, okLabel: "Add",
+                                               exclude: except ? [except] : [], multiple: true });
+  if (!picked) return;
+  const target = picked.length === 1 ? picked[0].key : picked.map((a) => a.key);
+  await doBulk(ctx, "add_area", { target },
+               (n) => `${plural(n, "test")} added to ${picked.map((a) => a.name).join(", ")}`);
 }
 
 export const bulk = {
@@ -389,6 +397,11 @@ export const bulk = {
   copyRunCommand: { label: "Copy run command", run: async (ctx) => {
     const keys = await ctx.keys();
     if (keys.length) await copyRunCommand(`tests ${keys.join(" ")}`, ctx.environments);
+  } },
+  // Shown only when the project has a test-management tool (`tool`: an action TestList drops without one).
+  publish: { label: (ctx) => `Publish to ${ctx.tmTool}…`, tool: true, run: async (ctx) => {
+    const keys = await ctx.keys();
+    if (keys.length) await copyPublishCommand(`tests ${keys.join(" ")}`, ctx.tmTool);
   } },
   // The user runs the chosen tests by hand, recording each step in the UI.
   runManually: { label: "Run manually…", run: async (ctx) => {

@@ -718,20 +718,24 @@ def test_area_chips_add_remove_post_bodies(mapped):
     t2 = m["t2"]
     result = _render(m, [
         {"hash": "#/p/ACME/tests"},
-        {"hash": f"#/p/ACME/tests/{t2}", "click": ["+ Area", "Add"]},
+        {"hash": f"#/p/ACME/tests/{t2}", "actions": [
+            {"click": "+ Area"}, {"wait": 100},
+            {"check": "Sellers"}, {"check": "Checkout › Delivery address"}, {"wait": 50},
+            {"click": "Add"}, {"wait": 150}]},
         {"click": ["×"]},
     ], canned={f"POST /api/tests/{t2}/areas": {"ok": True, "areas": []}})
     tests, detail, removed = result["steps"]
     assert "Areas" in tests["text"] and "Checkout" in tests["text"] and "Payment" in tests["text"]
     assert "Areas: Checkout" in detail["text"] and "Payment" in detail["text"] and "+ Area" in detail["text"]
-    picker = detail["clicked"][0]
+    picker = detail["acted"][1]
     assert m["sellers"] in picker and m["delivery"] in picker
     for gone in (m["checkout"], m["payment"], m["old"]):  # its own areas and retired ones are not offered
         assert gone not in picker, gone
-    assert f"{t2} added to Sellers" in detail["clicked"][1]
+    assert "2 chosen" in detail["acted"][4]  # several areas at once
+    assert f"{t2} added to Sellers, Delivery address" in detail["after"]
     assert f"{t2} removed from Checkout" in removed["clicked"][0]
     assert result["posts"] == [
-        {"path": f"/api/tests/{t2}/areas", "body": {"add": [m["sellers"]]}, "headers": HEADERS},
+        {"path": f"/api/tests/{t2}/areas", "body": {"add": [m["sellers"], m["delivery"]]}, "headers": HEADERS},
         {"path": f"/api/tests/{t2}/areas", "body": {"remove": [m["checkout"]]}, "headers": HEADERS}]
 
 
@@ -742,7 +746,8 @@ def test_bulk_move_area_body(mapped):
     result = _render(m, [
         {"hash": f"#/p/ACME/areas/{checkout}",
          "actions": [*pick, {"click": "Move to area…"}, {"wait": 100}, {"click": "Move"}, {"wait": 150}]},
-        {"actions": [*pick, {"click": "Add area…"}, {"wait": 100}, {"click": "Add"}, {"wait": 150}]},
+        {"actions": [*pick, {"click": "Add area…"}, {"wait": 100}, {"check": "Sellers"},
+                     {"check": "Checkout › Payment"}, {"wait": 50}, {"click": "Add"}, {"wait": 150}]},
         {"actions": [*pick, {"click": "Remove from this area"}, {"wait": 150}]},
     ], canned={"POST /api/p/ACME/bulk": {"ok": True, "applied": 1, "keys": [t2], "skipped": []}})
     move, add, remove = result["steps"]
@@ -750,14 +755,14 @@ def test_bulk_move_area_body(mapped):
     assert "Move 1 test from Checkout to" in picker and m["sellers"] in picker and m["payment"] in picker
     assert m["old"] not in picker
     assert "1 test moved from Checkout to Sellers" in move["after"]
-    assert "1 test added to Sellers" in add["after"]
+    assert "1 test added to Sellers, Payment" in add["after"]
     assert "1 test removed from Checkout" in remove["after"]
     sel = {"keys": [t2]}
     assert result["posts"] == [
         {"path": "/api/p/ACME/bulk", "headers": HEADERS,
          "body": {"action": "move_area", "selection": sel, "target": {"from": checkout, "to": m["sellers"]}}},
         {"path": "/api/p/ACME/bulk", "headers": HEADERS,
-         "body": {"action": "add_area", "selection": sel, "target": m["sellers"]}},
+         "body": {"action": "add_area", "selection": sel, "target": [m["sellers"], m["payment"]]}},
         {"path": "/api/p/ACME/bulk", "headers": HEADERS,
          "body": {"action": "remove_area", "selection": sel, "target": checkout}}]
 
@@ -2858,6 +2863,32 @@ def test_execution_page_finishes_cancels_and_reopens(seeded, svc):
     assert [(p["path"], p["body"]) for p in result["posts"]] == [
         (f"/api/executions/{e}/cancel", {"reason": "Wrong build"}), (f"/api/executions/{done}/reopen", {})]
     assert "cancelled" in listing["text"]
+
+
+def test_publish_to_tool_for_selected_tests_and_a_finished_execution(seeded, svc):
+    """The UI never writes to the test-management tool: "Publish to <tool>…" gives the chat line that does, and only
+    once the project has a tool."""
+    t1, t2 = seeded["t1"], seeded["t2"]
+    _, open_e, _ = _manual_exec(svc, steps=1)
+    _, done, _ = _manual_exec(svc, steps=1)
+    svc.finish_execution(done)
+    none = _render(seeded, [{"hash": "#/p/ACME/tests"}, {"hash": f"#/p/ACME/executions/{done}"}])["steps"]
+    for page in none:
+        assert not [b for b in page["buttons"] if b.startswith("Publish to")], page["buttons"]
+    _tm_settings(svc, tool="testrail", server="uarlouski-testrail-mcp-server", project="1")
+    result = _render(seeded, [
+        {"hash": "#/p/ACME/tests", "actions": [{"check": f"Select {t1}"}, {"wait": 100}, {"check": f"Select {t2}"},
+                                               {"wait": 100}, {"click": "Publish to TestRail…"}, {"wait": 100},
+                                               {"click": "Copy"}, {"wait": 100}]},
+        {"hash": f"#/p/ACME/executions/{done}", "click": ["Publish to TestRail…", "Copy"]},
+        {"hash": f"#/p/ACME/executions/{open_e}"}])
+    tests, finished, still_open = result["steps"]
+    assert f"publish tests {t1} {t2} to TestRail" in tests["acted"][5]
+    assert "asks you once before it writes anything" in tests["acted"][5] and "Copied." in tests["after"]
+    assert f"publish execution {done} to TestRail" in finished["clicked"][0]
+    assert "Publish to TestRail…" not in still_open["buttons"]
+    assert "Export .md" in tests["buttons"]
+    assert result["posts"] == []
 
 
 def test_tm_tool_can_be_set_back_to_none(seeded, svc):

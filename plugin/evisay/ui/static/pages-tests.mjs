@@ -89,7 +89,7 @@ export function TestsPage({ project }) {
     <section class="grow">
       <${TestList} project=${project} fetchParams=${fetchParams} filter=${filter} onFilterChange=${setFilter}
         actions=${[bulk.addToSet, bulk.addToPlan, bulk.addArea(), bulk.markObsolete, bulk.markNeedsChange,
-                   bulk.copyRunCommand, bulk.runManually, bulk.exportMd]} />
+                   bulk.copyRunCommand, bulk.runManually, bulk.exportMd, bulk.publish]} />
     </section>
   </div>`;
 }
@@ -394,11 +394,11 @@ export function TestDetailPage({ project, testKey }) {
   // Areas: organising only, so a change is instant (no new version, no approval).
   const areas = d.areas || [];
   const addArea = guard(async () => {
-    const a = await pickArea(project, { title: `Add ${testKey} to an area`, okLabel: "Add",
-                                        exclude: areas.map((x) => x.key) });
-    if (!a) return;
-    await post(`/api/tests/${enc(testKey)}/areas`, { add: [a.key] });
-    notify(`${testKey} added to ${a.name}`);
+    const picked = await pickArea(project, { title: `Add ${testKey} to areas`, okLabel: "Add",
+                                             exclude: areas.map((x) => x.key), multiple: true });
+    if (!picked) return;
+    await post(`/api/tests/${enc(testKey)}/areas`, { add: picked.map((a) => a.key) });
+    notify(`${testKey} added to ${picked.map((a) => a.name).join(", ")}`);
   });
   const removeArea = (a) => guard(async () => {
     await post(`/api/tests/${enc(testKey)}/areas`, { remove: [a.key] });

@@ -4,7 +4,7 @@
 import { useState } from "./vendor/htm-preact-standalone.mjs";
 import { query, post } from "./api.mjs";
 import {
-  html, enc, when, plural, useFetch, useProject, useGuard, Loading, copyRunCommand, copyLine, countLine, TmLink,
+  html, enc, when, plural, useFetch, useProject, useGuard, Loading, copyRunCommand, copyLine, copyPublishCommand, countLine, TmLink,
   verdictClass, openDialog, copyText, ExportButton, SearchBox, matches, notify, textDialog, confirmDialog,
 } from "./components.mjs";
 import { BugChips } from "./pages-bugs.mjs";
@@ -272,7 +272,7 @@ function RerunBody({ round, items, titles, environments, close }) {
 }
 
 export function ExecutionDetailPage({ project, execKey }) {
-  const { environments } = useProject();
+  const { environments, tmTool } = useProject();
   const state = useFetch(`/api/executions/${enc(execKey)}`);
   // A rerun's page reads its round (the top-level execution) for the round's final results and tests.
   const parentKey = state.data ? state.data.execution.parent_key : null;
@@ -353,6 +353,8 @@ export function ExecutionDetailPage({ project, execKey }) {
                                                       environments: envs }))}>Rerun…</button>
       <button type="button" class="btn" disabled=${busy || !e.items.length}
         onClick=${guard(() => copyRunCommand(subject, envs))}>Copy run command</button>
+      ${e.status === "finished" && tmTool ? html`<button type="button" class="btn" disabled=${busy}
+        onClick=${guard(() => copyPublishCommand(`execution ${e.key}`, tmTool))}>Publish to ${tmTool}…</button>` : null}
       ${e.status === "open" && !e.standalone ? html`<button type="button" class="btn primary"
         onClick=${() => { location.hash = `#/p/${enc(project)}/executions/${enc(e.key)}/manual`; }}>Run manually</button>`
         : null}

@@ -316,7 +316,7 @@ def resolve_selection(svc, project: str, selection: dict) -> list[str]:
 
 def bulk(svc, project: str, action: str, selection: dict, target=None, note: str | None = None) -> dict:
     """Apply one action to a selection, all or nothing. The target is a set or plan key, an area key (`add_area`,
-    `remove_area`), or `{"from": area, "to": area}` (`move_area`). Area actions organise: no new test version.
+    `remove_area`; `add_area` also takes a list of area keys), or `{"from": area, "to": area}` (`move_area`). Area actions organise: no new test version.
     `remove_area` and `move_area` skip tests not directly in the area and list them as `skipped`."""
     if action not in BULK_ACTIONS:
         raise Invalid(f"action must be one of {list(BULK_ACTIONS)}")
@@ -324,6 +324,9 @@ def bulk(svc, project: str, action: str, selection: dict, target=None, note: str
         if (not isinstance(target, dict) or set(target) != {"from", "to"}
                 or not all(isinstance(v, str) and v for v in target.values())):
             raise Invalid('move_area needs a target {"from": area, "to": area}')
+    elif action == "add_area" and isinstance(target, list):  # several areas at once
+        if not target or not all(isinstance(v, str) and v for v in target):
+            raise Invalid("add_area needs a target area or a list of areas")
     elif target is not None and not isinstance(target, str):
         raise Invalid(f"{action} needs a target key")
     needs_target = action in ("add_to_set", "remove_from_set", "add_to_plan", "remove_from_plan")
@@ -349,8 +352,9 @@ def bulk(svc, project: str, action: str, selection: dict, target=None, note: str
             if action in ("mark_obsolete", "restore", "mark_needs_change"):
                 svc._apply_marks(conn, keys, action, note)
             elif action == "add_area":
+                areas = target if isinstance(target, list) else [target]
                 for key in keys:
-                    svc._add_test_areas(conn, key, [target])
+                    svc._add_test_areas(conn, key, areas)
             elif action == "remove_area":
                 for key in keys:
                     svc._remove_test_areas(conn, key, [target])

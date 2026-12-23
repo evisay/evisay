@@ -146,11 +146,16 @@ def _test_detail(svc, key: str) -> dict:
             "knowledge": [_plain(dict(k)) for k in knowledge]}
 
 
+# The name a "Publish to …" button uses; a tool outside the catalog shows its own id.
+TM_TOOL_NAMES = {"xray-cloud": "Xray", "testrail": "TestRail", "allure-testops": "Allure TestOps"}
+
+
 def _summary(svc, key: str) -> dict:
     summary = queries.project_summary(svc, key)
     project = svc.get_project(key)
     envs = (project.settings or {}).get("environments") or {}
-    return {"summary": summary, "project": {"key": project.key, "name": project.name,
+    tool = ((project.settings or {}).get("test_management") or {}).get("tool") or None
+    return {"summary": summary, "tm_tool": TM_TOOL_NAMES.get(tool, tool) if isinstance(tool, str) else None, "project": {"key": project.key, "name": project.name,
                                                       "archived_at": _plain(project.archived_at),
                                                       "archive_note": project.archive_note},
             "environments": sorted(envs) if isinstance(envs, dict) else []}
